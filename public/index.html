@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🎓 RMClass Manager — Raumania Class Manager</title>
+  <link rel="stylesheet" href="/css/main.css"/>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+</head>
+<body>
+  <!-- Loading Screen -->
+  <div id="loading-screen" class="loading-screen">
+    <div class="loading-content">
+      <div class="school-logo">🏫</div>
+      <h2>RMClass Manager</h2>
+      <p style="font-size:13px;opacity:0.85;margin-bottom:16px">Raumania Class Manager</p>
+      <div class="loading-bar"><div class="loading-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- App Container -->
+  <div id="app" style="display:none">
+    <!-- Navbar -->
+    <nav class="navbar" id="navbar">
+      <div class="navbar-brand">
+        <span class="brand-icon">🎓</span>
+        <span class="brand-text">RMClass Manager</span>
+      </div>
+      <div class="navbar-menu" id="navbar-menu">
+        <a href="#" class="nav-link" data-page="home"><i class="fas fa-home"></i> <span>Trang chủ</span></a>
+        <a href="#" class="nav-link" data-page="grades"><i class="fas fa-table"></i> <span>Bảng điểm</span></a>
+        <a href="#" class="nav-link" data-page="conduct"><i class="fas fa-star"></i> <span>Trật tự</span></a>
+        <a href="#" class="nav-link" data-page="seating"><i class="fas fa-th"></i> <span>Sơ đồ lớp</span></a>
+        <a href="#" class="nav-link staff-only" data-page="admin" style="display:none"><i class="fas fa-cog"></i> <span>Quản lý</span></a>
+        <a href="#" class="nav-link" data-page="about"><i class="fas fa-info-circle"></i> <span>Giới thiệu</span></a>
+      </div>
+      <div class="navbar-user" id="navbar-user">
+        <div class="user-avatar" id="user-avatar" onclick="openAccountSettings()" title="Cài đặt tài khoản">👤</div>
+        <span id="user-name-nav" onclick="openAccountSettings()" style="cursor:pointer" title="Cài đặt tài khoản">Chưa đăng nhập</span>
+        <button class="btn-logout" id="btn-settings" onclick="openAccountSettings()" style="display:none" title="Cài đặt tài khoản"><i class="fas fa-user-cog"></i></button>
+        <button class="btn-logout" id="btn-logout" style="display:none" title="Đăng xuất"><i class="fas fa-sign-out-alt"></i></button>
+      </div>
+    </nav>
+
+    <!-- Pages -->
+    <main class="main-content">
+      <!-- Auth Page -->
+      <div id="page-auth" class="page active">
+        <div class="auth-container">
+          <!-- Tên trang web nổi bật ngay trên giữa trang đăng nhập -->
+          <div class="auth-hero-title">
+            <div class="auth-hero-badge">🏫 HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH</div>
+            <h1>RMClass Manager</h1>
+            <p class="auth-hero-sub">Raumania Class Manager — Kết nối Giáo viên, Ban cán sự &amp; Học sinh</p>
+          </div>
+
+          <div class="auth-card">
+            <div class="auth-header">
+              <div class="school-emblem">🎓</div>
+              <h2>Chào mừng trở lại!</h2>
+              <p>Đăng nhập hoặc tạo tài khoản để bắt đầu</p>
+            </div>
+            
+            <!-- Tab switcher -->
+            <div class="auth-tabs">
+              <button class="auth-tab active" data-tab="login">Đăng nhập</button>
+              <button class="auth-tab" data-tab="register">Đăng ký</button>
+              <button class="auth-tab" data-tab="teacher-register">TK Giáo viên</button>
+              <button class="auth-tab" data-tab="admin-register">TK Admin</button>
+            </div>
+
+            <!-- Login Form -->
+            <div class="auth-form" id="tab-login">
+              <div class="form-group">
+                <label><i class="fas fa-envelope"></i> Email</label>
+                <input type="email" id="login-email" placeholder="Nhập email của bạn..." class="form-input"/>
+              </div>
+              <div class="form-group">
+                <label><i class="fas fa-lock"></i> Mật khẩu</label>
+                <div class="password-wrapper">
+                  <input type="password" id="login-password" placeholder="Nhập mật khẩu..." class="form-input" onkeydown="if(event.key==='Enter') handleLogin()"/>
+                  <button class="toggle-pass" type="button" onclick="togglePass('login-password')"><i class="fas fa-eye"></i></button>
+                </div>
+              </div>
+              <div class="form-group" style="display:flex;align-items:center;gap:8px;margin-bottom:18px">
+                <input type="checkbox" id="login-remember" checked style="width:16px;height:16px;cursor:pointer"/>
+                <label for="login-remember" style="margin:0;cursor:pointer;font-weight:500">Ghi nhớ đăng nhập</label>
+              </div>
+              <button class="btn-primary btn-full" onclick="handleLogin()">
+                <i class="fas fa-sign-in-alt"></i> Đăng nhập
+              </button>
+              <div id="login-error" class="error-msg" style="display:none"></div>
+            </div>
+
+            <!-- Register Form -->
+            <div class="auth-form hidden" id="tab-register">
+              <div class="form-group">
+                <label><i class="fas fa-user"></i> Họ và tên</label>
+                <input type="text" id="reg-name" placeholder="Nguyễn Văn A..." class="form-input"/>
+              </div>
+              <div class="form-group">
+                <label><i class="fas fa-id-card"></i> Mã học sinh (tùy chọn)</label>
+                <input type="text" id="reg-code" placeholder="HS001..." class="form-input"/>
+              </div>
+              <div class="form-group">
+                <label><i class="fas fa-envelope"></i> Email</label>
+                <input type="email" id="reg-email" placeholder="email@example.com" class="form-input"/>
+              </div>
+              <div class="form-group">
+                <label><i class="fas fa-lock"></i> Mật khẩu</label>
+                <div class="password-wrapper">
+                  <input type="password" id="reg-password" placeholder="Ít nhất 6 ký tự..." class="form-input"/>
+                  <button class="toggle-pass" onclick="togglePass('reg-password')"><i class="fas fa-eye"></i></button>
+                </div>
+              </div>
+              <div class="form-group" style="display:flex;align-items:flex-start;gap:8px;margin-bottom:16px">
+                <input type="checkbox" id="reg-terms" style="width:16px;height:16px;margin-top:2px;cursor:pointer"/>
+                <label for="reg-terms" style="margin:0;cursor:pointer;font-weight:500;font-size:12px;line-height:1.4">
+                  Tôi đã đọc và đồng ý với <a href="#" onclick="openTermsModal(); return false;" style="color:var(--primary);font-weight:700">Điều khoản người dùng &amp; Chính sách sử dụng</a>.
+                </label>
+              </div>
+              <button class="btn-primary btn-full" onclick="handleRegister()">
+                <i class="fas fa-user-plus"></i> Đăng ký tài khoản
+              </button>
+              <div id="reg-error" class="error-msg" style="display:none"></div>
+              <div id="reg-success" class="success-msg" style="display:none"></div>
+            </div>
+
+            <!-- Teacher Register Form -->
+            <div class="auth-form hidden" id="tab-teacher-register">
+              <div class="admin-notice" style="background:linear-gradient(135deg,#E0F2F1,#B2DFDB);border-color:#80CBC4;color:#004D40">
+                <i class="fas fa-chalkboard-teacher"></i>
+                Tạo tài khoản Giáo viên. Yêu cầu mật khẩu xác thực của trường/lớp.
+              </div>
+              <div class="form-group">
+                <label><i class="fas fa-chalkboard-teacher"></i> Họ và tên Giáo viên</label>
+                <input type="text" id="teacher-name" placeholder="Nhập tên giáo viên..." class="form-input"/>
+              </div>
+              <div class="form-group">
+                <label><i class="fas fa-envelope"></i> Email Giáo viên</label>
+                <input type="email" id="teacher-email" placeholder="giaovien@example.com" class="form-input"/>
+              </div>
+              <div class="form-group">
+                <label><i class="fas fa-lock"></i> Mật khẩu tài khoản</label>
+                <div class="password-wrapper">
+                  <input type="password" id="teacher-password" placeholder="Ít nhất 6 ký tự..." class="form-input"/>
+                  <button class="toggle-pass" type="button" onclick="togglePass('teacher-password')"><i class="fas fa-eye"></i></button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label><i class="fas fa-key"></i> Mật khẩu xác thực Giáo viên</label>
+                <div class="password-wrapper">
+                  <input type="password" id="teacher-secret" placeholder="Nhập mật khẩu xác thực..." class="form-input"/>
+                  <button class="toggle-pass" type="button" onclick="togglePass('teacher-secret')"><i class="fas fa-eye"></i></button>
+                </div>
+              </div>
+              <button class="btn-teacher btn-full" onclick="handleTeacherRegister()">
+                <i class="fas fa-chalkboard-teacher"></i> Tạo tài khoản Giáo viên
+              </button>
+              <div id="teacher-error" class="error-msg" style="display:none"></div>
+              <div id="teacher-success" class="success-msg" style="display:none"></div>
+            </div>
+
+            <!-- Admin Register Form -->
+            <div class="auth-form hidden" id="tab-admin-register">
+              <div class="admin-notice">
+                <i class="fas fa-shield-alt"></i>
+                Chỉ dành cho quản trị viên. Yêu cầu mật khẩu xác thực đặc biệt.
+              </div>
+              <div class="form-group">
+                <label><i class="fas fa-user-shield"></i> Họ và tên Admin</label>
+                <input type="text" id="admin-name" placeholder="Nhập tên..." class="form-input"/>
+              </div>
+              <div class="form-group">
+                <label><i class="fas fa-envelope"></i> Email Admin</label>
+                <input type="email" id="admin-email" placeholder="admin@example.com" class="form-input"/>
+              </div>
+              <div class="form-group">
+                <label><i class="fas fa-lock"></i> Mật khẩu tài khoản</label>
+                <div class="password-wrapper">
+                  <input type="password" id="admin-password" placeholder="Ít nhất 6 ký tự..." class="form-input"/>
+                  <button class="toggle-pass" onclick="togglePass('admin-password')"><i class="fas fa-eye"></i></button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label><i class="fas fa-key"></i> Mật khẩu xác thực Admin</label>
+                <div class="password-wrapper">
+                  <input type="password" id="admin-secret" placeholder="Nhập mật khẩu xác thực..." class="form-input"/>
+                  <button class="toggle-pass" onclick="togglePass('admin-secret')"><i class="fas fa-eye"></i></button>
+                </div>
+              </div>
+              <button class="btn-admin btn-full" onclick="handleAdminRegister()">
+                <i class="fas fa-user-shield"></i> Tạo tài khoản Admin
+              </button>
+              <div id="admin-error" class="error-msg" style="display:none"></div>
+              <div id="admin-success" class="success-msg" style="display:none"></div>
+            </div>
+
+            <div class="auth-card-footer">
+              <a href="#" onclick="openTermsModal(); return false;"><i class="fas fa-file-contract"></i> Điều khoản sử dụng</a>
+              <span>•</span>
+              <a href="#" onclick="openAboutPreviewModal(); return false;"><i class="fas fa-info-circle"></i> Giới thiệu &amp; Tác giả</a>
+            </div>
+          </div>
+
+          <!-- Decoration -->
+          <div class="auth-decoration">
+            <div class="deco-item">📖</div>
+            <div class="deco-item">✏️</div>
+            <div class="deco-item">📐</div>
+            <div class="deco-item">🔬</div>
+            <div class="deco-item">🎨</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Home Page -->
+      <div id="page-home" class="page hidden">
+        <div class="page-container">
+          <div class="welcome-banner">
+            <div class="welcome-text">
+              <h2 id="welcome-greeting">Chào mừng! 👋</h2>
+              <p id="welcome-sub">Đây là trang quản lý điểm học tập của lớp.</p>
+            </div>
+            <div class="welcome-deco">🏫</div>
+          </div>
+
+          <div class="stats-grid" id="stats-grid">
+            <!-- filled by JS -->
+          </div>
+
+          <div class="honor-section" id="weekly-honor-board">
+            <!-- filled by JS -->
+          </div>
+
+          <div class="class-list" id="class-list-home">
+            <h3><i class="fas fa-chalkboard"></i> Danh sách lớp học</h3>
+            <div class="class-cards" id="class-cards"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Grades Page -->
+      <div id="page-grades" class="page hidden">
+        <div class="page-container">
+          <div class="page-header">
+            <h2><i class="fas fa-table"></i> Bảng điểm</h2>
+            <div class="page-controls">
+              <select id="grades-class-select" class="form-select" onchange="loadGradesForClass()">
+                <option value="">-- Chọn lớp --</option>
+              </select>
+              <select id="grades-student-select" class="form-select" onchange="loadStudentGrades()">
+                <option value="">-- Chọn học sinh --</option>
+              </select>
+            </div>
+          </div>
+          <div id="grades-content">
+            <div class="empty-state">
+              <span>📋</span>
+              <p>Chọn lớp và học sinh để xem điểm</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Conduct (Trật tự) Page -->
+      <div id="page-conduct" class="page hidden">
+        <div class="page-container">
+          <div class="page-header">
+            <h2><i class="fas fa-star"></i> Quản lý điểm trật tự & Nề nếp</h2>
+            <div class="page-controls">
+              <select id="conduct-class-select" class="form-select" onchange="loadConductForClass()">
+                <option value="">-- Chọn lớp --</option>
+              </select>
+              <select id="conduct-week-select" class="form-select" onchange="loadConductForClass()">
+                <option value="">Tuần hiện tại</option>
+              </select>
+            </div>
+          </div>
+          <div id="conduct-content">
+            <div class="empty-state"><span>📋</span><p>Chọn lớp để xem điểm trật tự & xếp loại tuần/tháng</p></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Seating Map Page -->
+      <div id="page-seating" class="page hidden">
+        <div class="page-container">
+          <div class="page-header">
+            <h2><i class="fas fa-th"></i> Sơ đồ lớp học</h2>
+            <div class="page-controls">
+              <select id="seating-class-select" class="form-select" onchange="loadSeatingMap()">
+                <option value="">-- Chọn lớp --</option>
+              </select>
+              <div class="admin-controls staff-only" id="seating-admin-controls" style="display:none">
+                <button class="btn-secondary" onclick="openSeatingConfig()">
+                  <i class="fas fa-sliders-h"></i> Cấu hình 2 dãy
+                </button>
+              </div>
+            </div>
+          </div>
+          <div id="seating-content">
+            <div class="empty-state"><span>🗺️</span><p>Chọn lớp để xem sơ đồ</p></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Admin Page -->
+      <div id="page-admin" class="page hidden">
+        <div class="page-container">
+          <h2><i class="fas fa-cog"></i> Quản lý hệ thống</h2>
+          <div class="admin-tabs">
+            <button class="admin-tab active" data-atab="classes" onclick="switchAdminTab('classes')"><i class="fas fa-chalkboard"></i> Lớp học</button>
+            <button class="admin-tab" data-atab="students" onclick="switchAdminTab('students')"><i class="fas fa-users"></i> Học sinh</button>
+            <button class="admin-tab admin-only" data-atab="accounts" onclick="switchAdminTab('accounts')" style="display:none"><i class="fas fa-user-shield"></i> Tài khoản</button>
+            <button class="admin-tab" data-atab="groups" onclick="switchAdminTab('groups')"><i class="fas fa-layer-group"></i> Tổ nhóm</button>
+            <button class="admin-tab" data-atab="subjects" onclick="switchAdminTab('subjects')"><i class="fas fa-book"></i> Môn học</button>
+            <button class="admin-tab" data-atab="grades-manage" onclick="switchAdminTab('grades-manage')"><i class="fas fa-edit"></i> Nhập điểm</button>
+          </div>
+          <div id="admin-content">
+            <!-- Filled by JS -->
+          </div>
+        </div>
+      </div>
+
+      <!-- About Page -->
+      <div id="page-about" class="page hidden">
+        <div class="page-container">
+          <div class="about-hero">
+            <div class="about-badge">🏫 GIỚI THIỆU HỆ THỐNG</div>
+            <h1>RMClass Manager</h1>
+            <p class="about-subtitle">Raumania Class Manager — Nền tảng quản lý điểm số, sơ đồ lớp và nề nếp học đường theo thời gian thực</p>
+            <div class="author-chip">
+              <span>✍️ Tác giả:</span>
+              <strong>Raumania Le^</strong>
+            </div>
+          </div>
+
+          <div class="about-grid">
+            <div class="about-feature-card">
+              <div class="about-icon">📊</div>
+              <h3>Bảng Điểm Chuẩn 2 Học Kỳ</h3>
+              <p>Hỗ trợ đầy đủ 11 môn học (điểm số &amp; Đạt/Chưa đạt), 2 ô dự phòng, điểm cộng thêm, tự động tính TB và xuất Excel / Word / In ấn.</p>
+            </div>
+            <div class="about-feature-card">
+              <div class="about-icon">🗺️</div>
+              <h3>Sơ Đồ Lớp 2 Dãy Trực Quan</h3>
+              <p>Tùy chỉnh số hàng, số cột riêng cho từng dãy, gán chỗ ngồi và truy cập nhanh bảng điểm của từng học sinh ngay trên sơ đồ.</p>
+            </div>
+            <div class="about-feature-card">
+              <div class="about-icon">🏆</div>
+              <h3>Xếp Hạng &amp; Nề Nếp Hàng Tuần</h3>
+              <p>Vinh danh Top điểm tuần ở trang chủ; theo dõi điểm trật tự 100đ gốc theo chu kỳ Thứ 6 → Thứ 5 và xếp loại tháng 4 tuần.</p>
+            </div>
+            <div class="about-feature-card">
+              <div class="about-icon">🛡️</div>
+              <h3>Bảo Mật &amp; Phân Quyền Chặt Chẽ</h3>
+              <p>Phân tách rõ quyền Admin, Giáo viên, Ban cán sự và Học sinh; bảo vệ dữ liệu điểm cá nhân và quản lý tài khoản tập trung.</p>
+            </div>
+          </div>
+
+          <div class="admin-section mt-16" style="text-align:center">
+            <p style="margin-bottom:14px;color:var(--text-secondary)">Vui lòng đọc kỹ quy định sử dụng để đảm bảo môi trường học đường văn minh và an toàn.</p>
+            <button class="btn-primary" style="margin:0 auto" onclick="openTermsModal()">
+              <i class="fas fa-file-contract"></i> Xem Điều Khoản Người Dùng &amp; Sử Dụng
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="app-footer no-print">
+      <div class="footer-inner">
+        <span>🎓 <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
+        <div class="footer-links">
+          <a href="#" onclick="openTermsModal(); return false;">Điều khoản sử dụng</a>
+          <span>•</span>
+          <a href="#" onclick="navigateTo('about'); return false;">Giới thiệu</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Modals -->
+  <div id="modal-overlay" class="modal-overlay hidden" onclick="closeModal(event)">
+    <div class="modal" id="modal-box" onclick="event.stopPropagation()">
+      <button class="modal-close" onclick="closeModal()"><i class="fas fa-times"></i></button>
+      <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast-container"></div>
+
+  <!-- Scripts -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <script src="/js/firebase-init.js"></script>
+  <script src="/js/auth.js"></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/grades.js"></script>
+  <script src="/js/conduct.js"></script>
+  <script src="/js/seating.js"></script>
+  <script src="/js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,725 @@
+// grades.js — Bảng điểm dọc theo học kỳ, 2 ô dự phòng, điểm cộng, học sinh nhập (Enter lưu & khóa), xuất Excel/Word & In
+
+let currentGradesClassId = null;
+let currentGradesUid = null;
+let currentGradesData = {};
+let gradesListener = null;
+let saveTimer = null;
+let activeSemesterFilter = 'all'; // 'all' | '1' | '2'
+
+function initGradesPage() {
+  const sel = document.getElementById('grades-class-select');
+  sel.innerHTML = '<option value="">-- Chọn lớp --</option>' +
+    Object.values(allClasses).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+}
+
+async function loadGradesForClass() {
+  const classId = document.getElementById('grades-class-select').value;
+  if (!classId) return;
+  currentGradesClassId = classId;
+
+  const cls = allClasses[classId];
+  const students = cls?.students || {};
+
+  const sel = document.getElementById('grades-student-select');
+  sel.innerHTML = '<option value="">-- Chọn học sinh --</option>';
+
+  for (const uid of Object.keys(students)) {
+    const user = allUsers[uid];
+    if (user) {
+      const opt = document.createElement('option');
+      opt.value = uid;
+      const roleStr = user.classRole ? ` - ${getClassRoleLabel(user.classRole)}` : '';
+      opt.textContent = `${user.fullName || user.email}${user.nickname ? ` (${user.nickname})` : ''}${roleStr}`;
+      sel.appendChild(opt);
+    }
+  }
+
+  // Nếu là học sinh thì tự chọn mình
+  if (currentUser?.role === 'student') {
+    sel.value = currentUser.uid;
+    loadStudentGrades();
+  } else {
+    document.getElementById('grades-content').innerHTML = `
+      <div class="empty-state"><span>🎓</span><p>Chọn học sinh để xem và nhập điểm</p></div>`;
+  }
+}
+
+async function loadStudentGrades() {
+  const uid = document.getElementById('grades-student-select').value;
+  if (!uid || !currentGradesClassId) return;
+  currentGradesUid = uid;
+
+  if (gradesListener) { gradesListener(); gradesListener = null; }
+
+  const user = allUsers[uid] || {};
+  const cls = allClasses[currentGradesClassId] || {};
+  const isSelfStudent = currentUser?.role === 'student' && currentUser?.uid === uid;
+
+  const infoBar = `
+    <div class="student-info-bar">
+      <div class="student-avatar" style="width:56px;height:56px;border-radius:50%;background:#E3F2FD;display:flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(user, '🎓')}</div>
+      <div class="student-info-text">
+        <h3>${user.fullName || user.email} ${getClassRoleBadge(user.classRole)}</h3>
+        <p>
+          <i class="fas fa-id-card"></i> Mã HS: ${user.studentCode || 'N/A'} &nbsp;|&nbsp;
+          <i class="fas fa-chalkboard"></i> Lớp: ${cls.name || ''}
+          ${user.nickname ? `&nbsp;|&nbsp;<span class="nickname-badge">🏷️ ${user.nickname}</span>` : ''}
+        </p>
+        ${isSelfStudent ? `<p style="margin-top:6px;color:var(--info);font-size:12px"><i class="fas fa-info-circle"></i> Bạn có thể nhập điểm vào các ô trống và nhấn <strong>Enter</strong> (hoặc nút Lưu). Sau khi lưu, chỉ Admin/Giáo viên mới có quyền sửa.</p>` : ''}
+      </div>
+      <div class="no-print" style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+        ${isSelfStudent ? `<button class="btn-success btn-sm" onclick="saveAllPendingStudentGrades()"><i class="fas fa-save"></i> Lưu điểm đã nhập</button>` : ''}
+        ${isStaff() ? `<button class="btn-secondary btn-sm" onclick="openSetNickname('${uid}')"><i class="fas fa-tag"></i> Biệt danh</button>` : ''}
+        <button class="btn-secondary btn-sm" onclick="exportGradesExcel()" title="Xuất ra Excel"><i class="fas fa-file-excel" style="color:#2E7D32"></i> Excel</button>
+        <button class="btn-secondary btn-sm" onclick="exportGradesWord()" title="Xuất ra Word"><i class="fas fa-file-word" style="color:#1565C0"></i> Word</button>
+        <button class="btn-secondary btn-sm" onclick="printGrades()"><i class="fas fa-print"></i> In</button>
+      </div>
+    </div>
+  `;
+
+  document.getElementById('grades-content').innerHTML = infoBar + `<div id="grades-table-container"><div class="empty-state"><span>⏳</span><p>Đang tải điểm...</p></div></div>`;
+
+  gradesListener = listenToGrades(currentGradesClassId, uid, (gradesData) => {
+    currentGradesData = gradesData || {};
+    renderGradesTable(uid, currentGradesData);
+  });
+}
+
+function setSemesterFilter(filter) {
+  activeSemesterFilter = filter;
+  renderGradesTable(currentGradesUid, currentGradesData);
+}
+
+function renderGradesTable(uid, gradesData) {
+  const container = document.getElementById('grades-table-container');
+  if (!container) return;
+
+  const staff = isStaff();
+  const isSelfStudent = currentUser?.role === 'student' && currentUser?.uid === uid;
+  const subjects = Object.values(allSubjects);
+
+  if (subjects.length === 0) {
+    container.innerHTML = `
+      <div class="empty-state"><span>📚</span><p>Chưa có môn học. Admin cần khởi tạo môn học!</p>
+      ${staff ? '<button class="btn-primary mt-16" onclick="initDefaultSubjects()">🚀 Khởi tạo môn học mặc định</button>' : ''}</div>`;
+    return;
+  }
+
+  const scoreSubjects = subjects.filter(s => s.type === 'score');
+  const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
+
+  let html = `
+    <div class="semester-tabs no-print">
+      <button class="semester-tab ${activeSemesterFilter === 'all' ? 'active' : ''}" onclick="setSemesterFilter('all')">📚 Tất cả (HK1 + HK2 + Cả năm)</button>
+      <button class="semester-tab ${activeSemesterFilter === '1' ? 'active' : ''}" onclick="setSemesterFilter('1')">📘 Chỉ Học kỳ 1</button>
+      <button class="semester-tab ${activeSemesterFilter === '2' ? 'active' : ''}" onclick="setSemesterFilter('2')">📗 Chỉ Học kỳ 2</button>
+    </div>
+  `;
+
+  // Hiển thị Học kỳ 1 và/hoặc Học kỳ 2 theo chiều dọc (mỗi hàng 1 môn)
+  const semestersToShow = activeSemesterFilter === 'all' ? [1, 2] : [Number(activeSemesterFilter)];
+
+  for (const sem of semestersToShow) {
+    html += `
+      <div class="semester-card">
+        <div class="semester-banner">
+          <h3>${sem === 1 ? '📘 HỌC KỲ 1' : '📗 HỌC KỲ 2'}</h3>
+          <span class="badge badge-primary">Hệ số: TX & Dự phòng (×1) | GK (×2) | CK (×3) | Điểm cộng (+ trực tiếp vào TB)</span>
+        </div>
+    `;
+
+    if (scoreSubjects.length > 0) {
+      html += buildVerticalScoreTable(scoreSubjects, gradesData, uid, sem, staff, isSelfStudent);
+    }
+
+    if (pfSubjects.length > 0) {
+      html += `<h4 style="margin:18px 0 10px;color:var(--primary-dark);display:flex;align-items:center;gap:6px"><i class="fas fa-check-circle"></i> Môn đánh giá Đạt / Chưa đạt — Học kỳ ${sem}</h4>`;
+      html += buildVerticalPassFailTable(pfSubjects, gradesData, uid, sem, staff, isSelfStudent);
+    }
+
+    html += `</div>`;
+  }
+
+  // Bảng tổng kết cả năm (khi xem tất cả)
+  if (activeSemesterFilter === 'all' && scoreSubjects.length > 0) {
+    html += buildYearSummaryCard(scoreSubjects, gradesData);
+  }
+
+  container.innerHTML = html;
+}
+
+function buildVerticalScoreTable(subjects, gradesData, uid, sem, staff, isSelfStudent) {
+  let html = `<div class="grades-wrapper"><table class="grades-table">
+    <thead>
+      <tr>
+        <th style="text-align:left;padding-left:12px;min-width:150px">Môn học</th>
+        <th>TX1</th>
+        <th>TX2</th>
+        <th>TX3</th>
+        <th>TX4</th>
+        <th style="background:#1976D2" title="Ô dự phòng 1">DP1</th>
+        <th style="background:#1976D2" title="Ô dự phòng 2">DP2</th>
+        <th style="background:#E65100" title="Điểm cộng thêm vào TB học kỳ">Điểm +</th>
+        <th>Giữa kỳ</th>
+        <th>Cuối kỳ</th>
+        <th style="background:#0A3D7A">TB HK${sem}</th>
+      </tr>
+    </thead>
+    <tbody>`;
+
+  subjects.forEach(sub => {
+    const sc = sub[`semester${sem}`] || {};
+    const txMax = sc.thuongXuyen || 0;
+    const subGrades = (gradesData[sub.id] || {})[`ky${sem}`] || {};
+
+    html += `<tr>`;
+    html += `<td style="font-weight:700;text-align:left;padding-left:12px;white-space:nowrap">${sub.name}</td>`;
+
+    // 4 cột TX (môn chỉ có 2 TX thì 2 cột sau hiện "—")
+    for (let i = 0; i < 4; i++) {
+      if (i < txMax) {
+        const val = subGrades.thuongXuyen?.[i] ?? '';
+        html += `<td>${renderScoreCell(sub.id, sem, 'thuongXuyen', i, val, uid, staff, isSelfStudent, 'grade-input')}</td>`;
+      } else {
+        html += `<td style="color:var(--text-light);background:#FAFAFA">—</td>`;
+      }
+    }
+
+    // 2 ô dự phòng (DP1, DP2)
+    for (let i = 0; i < 2; i++) {
+      const val = subGrades.duPhong?.[i] ?? '';
+      html += `<td>${renderScoreCell(sub.id, sem, 'duPhong', i, val, uid, staff, isSelfStudent, 'grade-input grade-input-backup')}</td>`;
+    }
+
+    // Ô điểm cộng thêm
+    const bonusVal = subGrades.diemCong ?? '';
+    html += `<td>${renderScoreCell(sub.id, sem, 'diemCong', null, bonusVal, uid, staff, isSelfStudent, 'grade-input grade-input-bonus', 5)}</td>`;
+
+    // Giữa kỳ & Cuối kỳ
+    const gkVal = subGrades.giuaKy ?? '';
+    const ckVal = subGrades.cuoiKy ?? '';
+    html += `<td>${renderScoreCell(sub.id, sem, 'giuaKy', null, gkVal, uid, staff, isSelfStudent, 'grade-input')}</td>`;
+    html += `<td>${renderScoreCell(sub.id, sem, 'cuoiKy', null, ckVal, uid, staff, isSelfStudent, 'grade-input')}</td>`;
+
+    // Trung bình học kỳ
+    const avg = subGrades.trungBinh;
+    html += `<td class="grade-avg" style="${getScoreColor(avg)}">${formatScore(avg)}</td>`;
+    html += `</tr>`;
+  });
+
+  // Hàng trung bình chung học kỳ
+  const semAvgs = subjects
+    .map(sub => (gradesData[sub.id] || {})[`ky${sem}`]?.trungBinh)
+    .filter(v => v !== null && v !== undefined && v !== '')
+    .map(Number);
+  const overallSem = semAvgs.length > 0 ? Math.round((semAvgs.reduce((a, b) => a + b, 0) / semAvgs.length) * 10) / 10 : null;
+
+  html += `
+    <tr class="total-row">
+      <td colspan="10" style="text-align:right;padding-right:16px">Điểm Trung Bình chung Học kỳ ${sem}:</td>
+      <td style="${getScoreColor(overallSem)};font-size:15px">${formatScore(overallSem)}</td>
+    </tr>
+  `;
+
+  html += `</tbody></table></div>`;
+  return html;
+}
+
+function buildVerticalPassFailTable(subjects, gradesData, uid, sem, staff, isSelfStudent) {
+  let html = `<div class="grades-wrapper"><table class="grades-table">
+    <thead>
+      <tr>
+        <th style="text-align:left;padding-left:12px;min-width:150px">Môn học</th>
+        <th>TX1</th>
+        <th>TX2</th>
+        <th style="background:#1976D2">DP1</th>
+        <th style="background:#1976D2">DP2</th>
+        <th>Cuối kỳ</th>
+        <th style="background:#0A3D7A">Kết quả HK${sem}</th>
+      </tr>
+    </thead>
+    <tbody>`;
+
+  subjects.forEach(sub => {
+    const sc = sub[`semester${sem}`] || {};
+    const txMax = sc.thuongXuyen || 0;
+    const subGrades = (gradesData[sub.id] || {})[`ky${sem}`] || {};
+
+    html += `<tr>`;
+    html += `<td style="font-weight:700;text-align:left;padding-left:12px">${sub.name}</td>`;
+
+    for (let i = 0; i < 2; i++) {
+      if (i < txMax) {
+        const val = subGrades.thuongXuyen?.[i] ?? '';
+        html += `<td>${renderPassFailCell(sub.id, sem, 'thuongXuyen', i, val, uid, staff, isSelfStudent)}</td>`;
+      } else {
+        html += `<td>—</td>`;
+      }
+    }
+
+    for (let i = 0; i < 2; i++) {
+      const val = subGrades.duPhong?.[i] ?? '';
+      html += `<td>${renderPassFailCell(sub.id, sem, 'duPhong', i, val, uid, staff, isSelfStudent)}</td>`;
+    }
+
+    const ckVal = subGrades.cuoiKy ?? '';
+    html += `<td>${renderPassFailCell(sub.id, sem, 'cuoiKy', null, ckVal, uid, staff, isSelfStudent)}</td>`;
+
+    html += `<td><span class="${ckVal === 'D' ? 'grade-pass' : ckVal === 'CD' ? 'grade-fail' : ''}">${ckVal === 'D' ? '✅ Đạt' : ckVal === 'CD' ? '❌ Chưa đạt' : '—'}</span></td>`;
+    html += `</tr>`;
+  });
+
+  html += `</tbody></table></div>`;
+  return html;
+}
+
+function buildYearSummaryCard(scoreSubjects, gradesData) {
+  let rows = '';
+  const yearAvgs = [];
+
+  scoreSubjects.forEach(sub => {
+    const g = gradesData[sub.id] || {};
+    const tb1 = g.ky1?.trungBinh;
+    const tb2 = g.ky2?.trungBinh;
+    const tbCn = g.trungBinhCaNam;
+    if (tbCn !== null && tbCn !== undefined) yearAvgs.push(Number(tbCn));
+
+    rows += `
+      <tr>
+        <td style="text-align:left;padding-left:12px;font-weight:700">${sub.name}</td>
+        <td style="${getScoreColor(tb1)}">${formatScore(tb1)}</td>
+        <td style="${getScoreColor(tb2)}">${formatScore(tb2)}</td>
+        <td style="${getScoreColor(tbCn)};font-size:15px;font-weight:800">${formatScore(tbCn)}</td>
+      </tr>
+    `;
+  });
+
+  const overallYear = yearAvgs.length > 0 ? Math.round((yearAvgs.reduce((a, b) => a + b, 0) / yearAvgs.length) * 10) / 10 : null;
+
+  return `
+    <div class="semester-card">
+      <div class="semester-banner">
+        <h3>🏆 TỔNG KẾT CẢ NĂM</h3>
+        <span class="badge badge-warning">Công thức: (TB HK1 + TB HK2 × 2) ÷ 3</span>
+      </div>
+      <div class="grades-wrapper">
+        <table class="grades-table" style="min-width:500px">
+          <thead>
+            <tr>
+              <th style="text-align:left;padding-left:12px">Môn học</th>
+              <th>TB Học kỳ 1</th>
+              <th>TB Học kỳ 2</th>
+              <th style="background:#0A3D7A">TB Cả năm</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows}
+            <tr class="total-row">
+              <td colspan="3" style="text-align:right;padding-right:16px">Điểm Trung Bình Cả Năm:</td>
+              <td style="${getScoreColor(overallYear)};font-size:16px">${formatScore(overallYear)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderScoreCell(subjectId, semester, colType, colIndex, value, uid, staff, isSelfStudent, cssClass = 'grade-input', maxVal = 10) {
+  const hasValue = value !== '' && value !== null && value !== undefined;
+
+  // Học sinh: chỉ được nhập khi ô đang trống; đã có điểm -> khóa
+  if (!staff) {
+    if (isSelfStudent && !hasValue) {
+      const indexAttr = colIndex !== null ? `data-idx="${colIndex}"` : '';
+      return `<input type="number" class="${cssClass} student-pending-input"
+        min="0" max="${maxVal}" step="0.1"
+        data-uid="${uid}" data-subject="${subjectId}" data-sem="${semester}"
+        data-col="${colType}" ${indexAttr}
+        value="" placeholder="Nhập"
+        onkeydown="handleStudentGradeKeydown(event, this)"
+        title="Nhập điểm và nhấn Enter để lưu (sau khi lưu không thể tự sửa)"/>`;
+    }
+    return `<span class="grade-locked" style="${getScoreColor(value)}" title="${hasValue ? 'Điểm đã lưu (chỉ Admin/GV sửa)' : ''}">${hasValue ? value : '—'}</span>`;
+  }
+
+  // Admin / Giáo viên: sửa mọi lúc
+  const indexAttr = colIndex !== null ? `data-idx="${colIndex}"` : '';
+  return `<input type="number" class="${cssClass}"
+    min="0" max="${maxVal}" step="0.1"
+    data-uid="${uid}" data-subject="${subjectId}" data-sem="${semester}"
+    data-col="${colType}" ${indexAttr}
+    value="${hasValue ? value : ''}"
+    placeholder="—"
+    onkeydown="if(event.key==='Enter'){ event.preventDefault(); this.blur(); }"
+    onchange="saveGrade(this)"
+    style="${hasValue ? getScoreColor(value) : ''}"/>`;
+}
+
+function renderPassFailCell(subjectId, semester, colType, colIndex, value, uid, staff, isSelfStudent) {
+  const hasValue = value !== '' && value !== null && value !== undefined;
+
+  if (!staff) {
+    if (isSelfStudent && !hasValue) {
+      const indexAttr = colIndex !== null ? `data-idx="${colIndex}"` : '';
+      return `<select class="pass-fail-select student-pending-input"
+        data-uid="${uid}" data-subject="${subjectId}" data-sem="${semester}"
+        data-col="${colType}" ${indexAttr}
+        onchange="saveGrade(this, true)">
+        <option value="" selected>—</option>
+        <option value="D">✅ Đạt</option>
+        <option value="CD">❌ Chưa đạt</option>
+      </select>`;
+    }
+    if (value === 'D') return '<span class="grade-pass">✅ Đạt</span>';
+    if (value === 'CD') return '<span class="grade-fail">❌ Chưa đạt</span>';
+    return '—';
+  }
+
+  const indexAttr = colIndex !== null ? `data-idx="${colIndex}"` : '';
+  return `<select class="pass-fail-select"
+    data-uid="${uid}" data-subject="${subjectId}" data-sem="${semester}"
+    data-col="${colType}" ${indexAttr}
+    onchange="saveGrade(this)">
+    <option value="" ${!value ? 'selected' : ''}>—</option>
+    <option value="D" ${value === 'D' ? 'selected' : ''}>✅ Đạt</option>
+    <option value="CD" ${value === 'CD' ? 'selected' : ''}>❌ Chưa đạt</option>
+  </select>`;
+}
+
+function handleStudentGradeKeydown(event, el) {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    saveGrade(el, true);
+  }
+}
+
+async function saveGrade(el, isStudentSubmit = false) {
+  const uid = el.dataset.uid;
+  const subjectId = el.dataset.subject;
+  const semester = el.dataset.sem;
+  const colType = el.dataset.col;
+  const colIndex = el.dataset.idx !== undefined ? Number(el.dataset.idx) : null;
+  const value = el.value === '' ? null : el.type === 'number' ? Number(el.value) : el.value;
+  const maxVal = Number(el.max || 10);
+
+  if (el.type === 'number') {
+    if (value !== null && (isNaN(value) || value < 0 || value > maxVal)) {
+      showToast(`Điểm phải từ 0 đến ${maxVal}!`, 'warning');
+      el.value = '';
+      return;
+    }
+  }
+
+  if (isStudentSubmit && value === null) {
+    showToast('Vui lòng nhập điểm trước khi nhấn Enter!', 'warning');
+    return;
+  }
+
+  try {
+    const res = await apiCall(`/api/grades/${currentGradesClassId}/${uid}`, 'PUT', {
+      subjectId, semester: Number(semester), columnType: colType, columnIndex: colIndex, value
+    });
+    if (res.success) {
+      if (isStudentSubmit) {
+        showToast('Đã lưu điểm! (Điểm đã khóa, chỉ Admin/GV mới có quyền sửa)', 'success');
+      } else {
+        showSaveIndicator();
+      }
+    } else {
+      showToast('Lỗi lưu điểm: ' + res.message, 'error');
+      if (isStudentSubmit) el.value = '';
+    }
+  } catch (err) {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+async function saveAllPendingStudentGrades() {
+  const inputs = document.querySelectorAll('.student-pending-input');
+  const updates = [];
+
+  for (const el of inputs) {
+    if (el.value === '') continue;
+    const val = el.type === 'number' ? Number(el.value) : el.value;
+    const maxVal = Number(el.max || 10);
+    if (el.type === 'number' && (isNaN(val) || val < 0 || val > maxVal)) {
+      showToast(`Có ô điểm không hợp lệ (phải từ 0 đến ${maxVal})!`, 'warning');
+      return;
+    }
+    updates.push({
+      subjectId: el.dataset.subject,
+      semester: Number(el.dataset.sem),
+      columnType: el.dataset.col,
+      columnIndex: el.dataset.idx !== undefined ? Number(el.dataset.idx) : null,
+      value: val
+    });
+  }
+
+  if (updates.length === 0) {
+    showToast('Chưa có ô điểm mới nào được nhập!', 'info');
+    return;
+  }
+
+  try {
+    const res = await apiCall(`/api/grades/${currentGradesClassId}/${currentGradesUid}/bulk`, 'PUT', { updates });
+    if (res.success) {
+      showToast(`Đã lưu ${res.savedCount} cột điểm! (Đã khóa sửa đối với học sinh)`, 'success');
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+function showSaveIndicator() {
+  let ind = document.getElementById('save-indicator');
+  if (!ind) {
+    ind = document.createElement('div');
+    ind.id = 'save-indicator';
+    ind.className = 'save-indicator';
+    ind.innerHTML = '<div class="save-dot"></div> Đã lưu tự động';
+    document.body.appendChild(ind);
+  }
+  ind.classList.add('visible');
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => ind.classList.remove('visible'), 2000);
+}
+
+function printGrades() {
+  window.print();
+}
+
+// ===== XUẤT EXCEL =====
+function exportGradesExcel() {
+  if (typeof XLSX === 'undefined') {
+    showToast('Đang tải thư viện Excel, vui lòng thử lại sau giây lát!', 'warning');
+    return;
+  }
+  if (!currentGradesUid || !currentGradesClassId) return;
+
+  const user = allUsers[currentGradesUid] || {};
+  const cls = allClasses[currentGradesClassId] || {};
+  const subjects = Object.values(allSubjects);
+  const scoreSubjects = subjects.filter(s => s.type === 'score');
+  const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
+
+  const wb = XLSX.utils.book_new();
+
+  for (const sem of [1, 2]) {
+    const rows = [
+      [`BẢNG ĐIỂM HỌC KỲ ${sem} - LỚP ${cls.name || ''}`],
+      [`Học sinh: ${user.fullName || user.email}`, `Mã HS: ${user.studentCode || ''}`, `Biệt danh: ${user.nickname || ''}`],
+      [],
+      ['Môn học', 'TX1', 'TX2', 'TX3', 'TX4', 'DP1', 'DP2', 'Điểm +', 'Giữa kỳ', 'Cuối kỳ', `TB HK${sem}`]
+    ];
+
+    scoreSubjects.forEach(sub => {
+      const g = (currentGradesData[sub.id] || {})[`ky${sem}`] || {};
+      rows.push([
+        sub.name,
+        g.thuongXuyen?.[0] ?? '',
+        g.thuongXuyen?.[1] ?? '',
+        g.thuongXuyen?.[2] ?? '',
+        g.thuongXuyen?.[3] ?? '',
+        g.duPhong?.[0] ?? '',
+        g.duPhong?.[1] ?? '',
+        g.diemCong ?? '',
+        g.giuaKy ?? '',
+        g.cuoiKy ?? '',
+        g.trungBinh ?? ''
+      ]);
+    });
+
+    if (pfSubjects.length > 0) {
+      rows.push([]);
+      rows.push(['Môn đánh giá Đạt/Chưa đạt', 'TX1', 'TX2', 'DP1', 'DP2', 'Cuối kỳ']);
+      pfSubjects.forEach(sub => {
+        const g = (currentGradesData[sub.id] || {})[`ky${sem}`] || {};
+        const fmt = v => v === 'D' ? 'Đạt' : v === 'CD' ? 'Chưa đạt' : '';
+        rows.push([
+          sub.name,
+          fmt(g.thuongXuyen?.[0]),
+          fmt(g.thuongXuyen?.[1]),
+          fmt(g.duPhong?.[0]),
+          fmt(g.duPhong?.[1]),
+          fmt(g.cuoiKy)
+        ]);
+      });
+    }
+
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    XLSX.utils.book_append_sheet(wb, ws, `Hoc Ky ${sem}`);
+  }
+
+  // Sheet tổng kết
+  const sumRows = [
+    [`TỔNG KẾT CẢ NĂM - ${user.fullName || user.email} (${cls.name || ''})`],
+    [],
+    ['Môn học', 'TB HK1', 'TB HK2', 'TB Cả năm']
+  ];
+  scoreSubjects.forEach(sub => {
+    const g = currentGradesData[sub.id] || {};
+    sumRows.push([sub.name, g.ky1?.trungBinh ?? '', g.ky2?.trungBinh ?? '', g.trungBinhCaNam ?? '']);
+  });
+  const wsSum = XLSX.utils.aoa_to_sheet(sumRows);
+  XLSX.utils.book_append_sheet(wb, wsSum, 'Tong Ket');
+
+  const fileName = `BangDiem_${(user.fullName || 'HocSinh').replace(/\s+/g, '_')}.xlsx`;
+  XLSX.writeFile(wb, fileName);
+  showToast('Đã xuất file Excel thành công! 📊', 'success');
+}
+
+// ===== XUẤT WORD =====
+function exportGradesWord() {
+  if (!currentGradesUid || !currentGradesClassId) return;
+
+  const user = allUsers[currentGradesUid] || {};
+  const cls = allClasses[currentGradesClassId] || {};
+  const subjects = Object.values(allSubjects);
+  const scoreSubjects = subjects.filter(s => s.type === 'score');
+  const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
+
+  const buildSemHtml = (sem) => {
+    let trs = '';
+    scoreSubjects.forEach(sub => {
+      const g = (currentGradesData[sub.id] || {})[`ky${sem}`] || {};
+      trs += `<tr>
+        <td style="text-align:left;font-weight:bold">${sub.name}</td>
+        <td>${g.thuongXuyen?.[0] ?? ''}</td>
+        <td>${g.thuongXuyen?.[1] ?? ''}</td>
+        <td>${g.thuongXuyen?.[2] ?? ''}</td>
+        <td>${g.thuongXuyen?.[3] ?? ''}</td>
+        <td>${g.duPhong?.[0] ?? ''}</td>
+        <td>${g.duPhong?.[1] ?? ''}</td>
+        <td>${g.diemCong ?? ''}</td>
+        <td>${g.giuaKy ?? ''}</td>
+        <td>${g.cuoiKy ?? ''}</td>
+        <td style="font-weight:bold">${formatScore(g.trungBinh)}</td>
+      </tr>`;
+    });
+
+    let pfTrs = '';
+    pfSubjects.forEach(sub => {
+      const g = (currentGradesData[sub.id] || {})[`ky${sem}`] || {};
+      const fmt = v => v === 'D' ? 'Đạt' : v === 'CD' ? 'Chưa đạt' : '';
+      pfTrs += `<tr>
+        <td style="text-align:left;font-weight:bold">${sub.name}</td>
+        <td>${fmt(g.thuongXuyen?.[0])}</td>
+        <td>${fmt(g.thuongXuyen?.[1])}</td>
+        <td>${fmt(g.duPhong?.[0])}</td>
+        <td>${fmt(g.duPhong?.[1])}</td>
+        <td colspan="5">Cuối kỳ: ${fmt(g.cuoiKy)}</td>
+        <td style="font-weight:bold">${fmt(g.cuoiKy)}</td>
+      </tr>`;
+    });
+
+    return `
+      <h3>HỌC KỲ ${sem}</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Môn học</th><th>TX1</th><th>TX2</th><th>TX3</th><th>TX4</th>
+            <th>DP1</th><th>DP2</th><th>Điểm +</th><th>GK</th><th>CK</th><th>TB HK${sem}</th>
+          </tr>
+        </thead>
+        <tbody>${trs}${pfTrs}</tbody>
+      </table>
+    `;
+  };
+
+  let sumTrs = '';
+  scoreSubjects.forEach(sub => {
+    const g = currentGradesData[sub.id] || {};
+    sumTrs += `<tr>
+      <td style="text-align:left;font-weight:bold">${sub.name}</td>
+      <td>${formatScore(g.ky1?.trungBinh)}</td>
+      <td>${formatScore(g.ky2?.trungBinh)}</td>
+      <td style="font-weight:bold">${formatScore(g.trungBinhCaNam)}</td>
+    </tr>`;
+  });
+
+  const docHtml = `
+    <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+    <head><meta charset='utf-8'><title>Bảng Điểm</title>
+    <style>
+      body { font-family: 'Times New Roman', serif; font-size: 13pt; }
+      h2 { text-align: center; color: #1565C0; }
+      table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+      th, td { border: 1px solid #333; padding: 6px; text-align: center; font-size: 11pt; }
+      th { background-color: #E3F2FD; }
+    </style></head>
+    <body>
+      <h2>PHIẾU BẢNG ĐIỂM HỌC TẬP</h2>
+      <p><strong>Học sinh:</strong> ${user.fullName || user.email} &nbsp;|&nbsp; <strong>Mã HS:</strong> ${user.studentCode || 'N/A'} &nbsp;|&nbsp; <strong>Lớp:</strong> ${cls.name || ''}</p>
+      ${buildSemHtml(1)}
+      ${buildSemHtml(2)}
+      <h3>TỔNG KẾT CẢ NĂM</h3>
+      <table>
+        <thead><tr><th>Môn học</th><th>TB HK1</th><th>TB HK2</th><th>TB Cả năm</th></tr></thead>
+        <tbody>${sumTrs}</tbody>
+      </table>
+    </body></html>
+  `;
+
+  const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `BangDiem_${(user.fullName || 'HocSinh').replace(/\s+/g, '_')}.doc`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  showToast('Đã xuất file Word thành công! 📄', 'success');
+}
+
+async function initDefaultSubjects() {
+  try {
+    const res = await apiCall('/api/admin/init-subjects', 'POST');
+    if (res.success) {
+      showToast('Khởi tạo môn học thành công! 🎉', 'success');
+      await loadGlobalData();
+      loadStudentGrades();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch (err) {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+function openSetNickname(uid) {
+  const user = allUsers[uid] || {};
+  openModal(`
+    <div class="modal-title"><i class="fas fa-tag"></i> Đặt biệt danh học sinh</div>
+    <p style="margin-bottom:16px;color:var(--text-secondary)">Học sinh: <strong>${user.fullName || user.email}</strong></p>
+    <div class="form-group">
+      <label>Biệt danh</label>
+      <input type="text" id="nickname-input" class="form-input" value="${user.nickname || ''}" placeholder="Nhập biệt danh..."/>
+    </div>
+    <div class="form-actions">
+      <button class="btn-primary" onclick="saveNickname('${uid}')"><i class="fas fa-save"></i> Lưu</button>
+      <button class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+async function saveNickname(uid) {
+  const nickname = document.getElementById('nickname-input').value.trim();
+  try {
+    const res = await apiCall(`/api/admin/users/${uid}`, 'PUT', { nickname });
+    if (res.success) {
+      showToast('Đã cập nhật biệt danh! 🏷️', 'success');
+      allUsers[uid] = { ...allUsers[uid], nickname };
+      closeModal();
+      loadStudentGrades();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch (err) {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
