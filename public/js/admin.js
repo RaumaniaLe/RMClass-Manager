@@ -41,25 +41,58 @@ function renderAdminClasses() {
           <button class="btn-primary btn-sm" onclick="openCreateClass()"><i class="fas fa-plus"></i> Tạo lớp mới</button>
         </div>
         ${classes.length === 0 ? `<div class="empty-state"><span>🏫</span><p>Chưa có lớp nào</p></div>` : `
-        <table class="data-table">
-          <thead><tr><th>Tên lớp</th><th>Năm học</th><th>Học sinh</th><th>Mô tả</th><th style="text-align:right">Thao tác</th></tr></thead>
-          <tbody>
-            ${classes.map(cls => `
-              <tr>
-                <td><strong>${cls.name}</strong></td>
-                <td>${cls.year || '—'}–${(cls.year||0)+1}</td>
-                <td>${Object.keys(cls.students||{}).length} học sinh</td>
-                <td>${cls.description || '—'}</td>
-                <td class="actions">
-                  <button class="btn-secondary btn-sm" onclick="openEditClass('${cls.id}')"><i class="fas fa-edit"></i></button>
-                  ${isModOrAdmin() ? `<button class="btn-danger btn-sm" onclick="deleteClass('${cls.id}')"><i class="fas fa-trash"></i></button>` : ''}
-                </td>
-              </tr>`).join('')}
-          </tbody>
-        </table>`}
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead><tr><th>Tên lớp</th><th>Mã lớp (GV+)</th><th>Năm học</th><th>Học sinh</th><th>Mô tả</th><th style="text-align:right">Thao tác</th></tr></thead>
+            <tbody>
+              ${classes.map(cls => `
+                <tr>
+                  <td><strong>${escapeHtml(cls.name)}</strong></td>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                      <span class="badge badge-warning" style="font-family:monospace;font-size:12px;letter-spacing:1px">${escapeHtml(cls.joinCode || '—')}</span>
+                      ${cls.joinCode ? `<button class="btn-icon" title="Copy mã lớp" onclick="copyClassCode('${escapeHtml(cls.joinCode)}')"><i class="fas fa-copy" style="color:var(--primary);font-size:12px"></i></button>` : ''}
+                      <button class="btn-icon" title="Đổi mã lớp mới" onclick="regenerateClassCode('${cls.id}')"><i class="fas fa-sync-alt" style="color:var(--success);font-size:12px"></i></button>
+                    </div>
+                  </td>
+                  <td>${cls.year || '—'}–${(cls.year||0)+1}</td>
+                  <td>${Object.keys(cls.students||{}).length} học sinh</td>
+                  <td>${escapeHtml(cls.description || '—')}</td>
+                  <td class="actions">
+                    <button class="btn-secondary btn-sm" onclick="openEditClass('${cls.id}')"><i class="fas fa-edit"></i></button>
+                    ${isModOrAdmin() ? `<button class="btn-danger btn-sm" onclick="deleteClass('${cls.id}')"><i class="fas fa-trash"></i></button>` : ''}
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`}
       </div>
     </div>
   `;
+}
+
+function copyClassCode(code) {
+  navigator.clipboard?.writeText(code).then(() => {
+    showToast(`Đã sao chép mã lớp: ${code}`, 'success');
+  }).catch(() => {
+    showToast(`Mã lớp: ${code}`, 'info');
+  });
+}
+
+async function regenerateClassCode(classId) {
+  if (!confirm(`Tạo mã lớp mới cho lớp "${allClasses[classId]?.name || ''}"? Mã cũ sẽ hết hiệu lực.`)) return;
+  try {
+    const res = await apiCall(`/api/class/${classId}/regenerate-code`, 'POST');
+    if (res.success) {
+      allClasses[classId].joinCode = res.joinCode;
+      showToast(`Đã đổi mã lớp mới: ${res.joinCode} 🔑`, 'success');
+      renderAdminClasses();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
 }
 
 function openCreateClass() {
@@ -68,8 +101,9 @@ function openCreateClass() {
     <div class="form-group"><label>Tên lớp *</label><input type="text" id="cls-name" class="form-input" placeholder="VD: 7A1, 8B2..."/></div>
     <div class="form-row">
       <div class="form-group"><label>Năm học</label><input type="number" id="cls-year" class="form-input" value="${new Date().getFullYear()}" min="2020" max="2040"/></div>
-      <div class="form-group"><label>Mô tả</label><input type="text" id="cls-desc" class="form-input" placeholder="Lớp chọn, lớp thường..."/></div>
+      <div class="form-group"><label>Mã lớp (để trống = tự tạo ngẫu nhiên)</label><input type="text" id="cls-joincode" class="form-input" placeholder="VD: RM7A1" style="text-transform:uppercase"/></div>
     </div>
+    <div class="form-group"><label>Mô tả</label><input type="text" id="cls-desc" class="form-input" placeholder="Lớp chọn, lớp thường..."/></div>
     <div class="form-actions">
       <button class="btn-primary" onclick="createClass()"><i class="fas fa-plus"></i> Tạo lớp</button>
       <button class="btn-secondary" onclick="closeModal()">Hủy</button>
@@ -81,13 +115,14 @@ async function createClass() {
   const name = document.getElementById('cls-name').value.trim();
   const year = document.getElementById('cls-year').value;
   const description = document.getElementById('cls-desc').value.trim();
+  const joinCode = document.getElementById('cls-joincode')?.value.trim() || '';
   if (!name) { showToast('Nhập tên lớp!', 'warning'); return; }
   
   try {
-    const res = await apiCall('/api/class', 'POST', { name, year: Number(year), description });
+    const res = await apiCall('/api/class', 'POST', { name, year: Number(year), description, joinCode });
     if (res.success) {
       allClasses[res.id] = res.class;
-      showToast(`Tạo lớp "${name}" thành công! 🏫`, 'success');
+      showToast(`Tạo lớp "${name}" thành công! Mã lớp: ${res.class.joinCode || ''}`, 'success');
       closeModal();
       renderAdminClasses();
       renderHome();
@@ -171,26 +206,28 @@ function renderAdminStudents() {
         </div>
         
         ${students.length === 0 ? `<div class="empty-state"><span>🎓</span><p>Chưa có học sinh</p></div>` : `
-        <table class="data-table">
-          <thead><tr><th>Học sinh</th><th>Mã HS</th><th>Email</th><th>Lớp</th><th>Chức vụ</th><th>Biệt danh</th><th style="text-align:right">Thao tác</th></tr></thead>
-          <tbody>
-            ${students.map(u => `
-              <tr>
-                <td><strong>🎓 ${u.fullName || '—'}</strong></td>
-                <td>${u.studentCode || '—'}</td>
-                <td><small>${u.email}</small></td>
-                <td>${u.classId ? `<span class="badge badge-primary">🏫 ${allClasses[u.classId]?.name||'?'}</span>` : '<span class="badge">Chưa có lớp</span>'}</td>
-                <td>${u.classRole ? getClassRoleBadge(u.classRole) : '<span class="text-muted">Thành viên</span>'}</td>
-                <td>${u.nickname ? `<span class="nickname-badge">🏷️ ${u.nickname}</span>` : '—'}</td>
-                <td class="actions">
-                  ${isModOrAdmin() ? `<button class="btn-secondary btn-sm" title="Phân quyền ban cán sự" onclick="openSetClassRole('${u.uid}')"><i class="fas fa-user-tie"></i></button>` : ''}
-                  <button class="btn-secondary btn-sm" title="Đặt biệt danh" onclick="openSetNickname('${u.uid}')"><i class="fas fa-tag"></i></button>
-                  <button class="btn-secondary btn-sm" title="Sửa thông tin" onclick="openEditStudent('${u.uid}')"><i class="fas fa-edit"></i></button>
-                  ${u.classId ? `<button class="btn-danger btn-sm" onclick="removeStudentFromClass('${u.uid}', '${u.classId}')"><i class="fas fa-sign-out-alt"></i> Xóa khỏi lớp</button>` : ''}
-                </td>
-              </tr>`).join('')}
-          </tbody>
-        </table>`}
+        <div class="table-responsive">
+          <table class="data-table">
+            <thead><tr><th>Học sinh</th><th>Mã HS</th><th>Email</th><th>Lớp</th><th>Chức vụ</th><th>Biệt danh</th><th style="text-align:right">Thao tác</th></tr></thead>
+            <tbody>
+              ${students.map(u => `
+                <tr>
+                  <td><strong>🎓 ${escapeHtml(u.fullName || '—')}</strong></td>
+                  <td>${escapeHtml(u.studentCode || '—')}</td>
+                  <td><small>${escapeHtml(u.email)}</small></td>
+                  <td>${u.classId ? `<span class="badge badge-primary">🏫 ${escapeHtml(allClasses[u.classId]?.name||'?')}</span>` : '<span class="badge">Chưa có lớp</span>'}</td>
+                  <td>${u.classRole ? getClassRoleBadge(u.classRole) : '<span class="text-muted">Thành viên</span>'}</td>
+                  <td>${u.nickname ? `<span class="nickname-badge">🏷️ ${escapeHtml(u.nickname)}</span>` : '—'}</td>
+                  <td class="actions">
+                    ${isModOrAdmin() ? `<button class="btn-secondary btn-sm" title="Phân quyền ban cán sự" onclick="openSetClassRole('${u.uid}')"><i class="fas fa-user-tie"></i></button>` : ''}
+                    <button class="btn-secondary btn-sm" title="Đặt biệt danh" onclick="openSetNickname('${u.uid}')"><i class="fas fa-tag"></i></button>
+                    <button class="btn-secondary btn-sm" title="Sửa thông tin" onclick="openEditStudent('${u.uid}')"><i class="fas fa-edit"></i></button>
+                    ${u.classId ? `<button class="btn-danger btn-sm" onclick="removeStudentFromClass('${u.uid}', '${u.classId}')"><i class="fas fa-sign-out-alt"></i> Xóa khỏi lớp</button>` : ''}
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`}
       </div>
     </div>
   `;
@@ -461,7 +498,7 @@ function renderAdminSubjects() {
             <span>📚</span>
             <p>Chưa có môn học. Nhấn "Khởi tạo môn học mặc định" để thêm tất cả môn theo chương trình!</p>
           </div>` :
-          `<table class="data-table">
+          `<div class="table-responsive"><table class="data-table">
             <thead><tr><th>Môn học</th><th>Loại đánh giá</th><th>Kỳ 1 — TX/GK/CK</th><th>Kỳ 2 — TX/GK/CK</th><th style="text-align:right">Thao tác</th></tr></thead>
             <tbody>
               ${subjects.map(sub => `
@@ -475,7 +512,7 @@ function renderAdminSubjects() {
                   </td>
                 </tr>`).join('')}
             </tbody>
-          </table>`
+          </table></div>`
         }
       </div>
     </div>
@@ -1234,7 +1271,7 @@ async function openSecurityLogsModal() {
     document.getElementById('modal-content').innerHTML = `
       <div class="modal-title"><i class="fas fa-user-secret"></i> Nhật ký bảo mật &amp; Cảnh báo dò mã</div>
       ${logs.length === 0 ? `<p class="text-muted">Chưa có sự kiện bảo mật nào được ghi nhận.</p>` : `
-        <div style="max-height:55vh;overflow-y:auto">
+        <div class="table-responsive" style="max-height:55vh;overflow-y:auto">
           <table class="data-table">
             <thead><tr><th>Loại mã</th><th>Kết quả</th><th>Email / IP</th><th>Thời gian</th></tr></thead>
             <tbody>

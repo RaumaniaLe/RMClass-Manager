@@ -211,18 +211,43 @@ function renderHome() {
     <div class="stat-card"><div class="stat-icon">📝</div><div class="stat-info"><div class="stat-num">2</div><div class="stat-label">Học kỳ</div></div></div>
   `;
 
-  // Class cards
+  // Class cards + Nút nhập mã lớp cho học sinh
   const container = document.getElementById('class-cards');
+  const classListHeading = document.querySelector('#class-list-home h3');
+  if (classListHeading) {
+    classListHeading.innerHTML = `
+      <span style="display:flex;align-items:center;gap:8px"><i class="fas fa-chalkboard"></i> Danh sách lớp học</span>
+      ${currentUser.role === 'student' ? `<button class="btn-primary btn-sm" style="margin-left:auto" onclick="openJoinClassByCodeModal()"><i class="fas fa-key"></i> Nhập mã vào lớp</button>` : ''}
+    `;
+  }
+
+  let joinHintHtml = '';
+  if (currentUser.role === 'student' && !currentUser.classId) {
+    joinHintHtml = `
+      <div class="admin-section" style="border-left:5px solid var(--secondary);margin-bottom:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div>
+            <strong style="color:var(--primary-dark);font-size:15px">🔑 Bạn chưa tham gia lớp học nào</strong>
+            <p class="text-muted" style="margin-top:4px">Hãy xin <strong>Mã lớp</strong> từ Giáo viên/Quản trị viên và bấm nút bên cạnh để vào lớp (hoặc chờ Giáo viên thêm vào lớp).</p>
+          </div>
+          <button class="btn-primary btn-sm" onclick="openJoinClassByCodeModal()"><i class="fas fa-sign-in-alt"></i> Nhập mã lớp ngay</button>
+        </div>
+      </div>
+    `;
+  }
+
   if (classCount === 0) {
-    container.innerHTML = `<div class="empty-state"><span>🏫</span><p>${currentUser.role === 'admin' ? 'Chưa có lớp. Vào Quản lý để tạo lớp mới!' : 'Chưa có lớp nào.'}</p></div>`;
+    container.innerHTML = joinHintHtml + `<div class="empty-state"><span>🏫</span><p>${isStaff() ? 'Chưa có lớp. Vào Quản lý để tạo lớp mới!' : 'Chưa có lớp nào.'}</p></div>`;
   } else {
-    container.innerHTML = Object.values(allClasses).map(cls => {
+    const staffView = isStaff();
+    container.innerHTML = joinHintHtml + Object.values(allClasses).map(cls => {
       const studentCount = Object.keys(cls.students || {}).length;
       return `
         <div class="class-card" onclick="navigateTo('grades'); setTimeout(()=>{ document.getElementById('grades-class-select').value='${cls.id}'; loadGradesForClass(); }, 200)">
-          <div class="class-card-name">🏫 ${cls.name}</div>
+          <div class="class-card-name">🏫 ${escapeHtml(cls.name)}</div>
           <div class="class-card-info"><i class="fas fa-users"></i> ${studentCount} học sinh</div>
           <div class="class-card-info" style="margin-top:4px"><i class="fas fa-book"></i> ${subjectCount} môn học</div>
+          ${staffView && cls.joinCode ? `<div class="class-card-info" style="margin-top:4px;color:var(--primary-dark);font-weight:700"><i class="fas fa-key"></i> Mã lớp: ${escapeHtml(cls.joinCode)}</div>` : ''}
           <div class="class-card-year"><i class="fas fa-calendar"></i> Năm học ${cls.year || ''}–${(cls.year||0)+1}</div>
         </div>
       `;
@@ -231,6 +256,48 @@ function renderHome() {
 
   // Render bảng thông báo & bảng xếp hạng + ghim vinh danh theo tuần
   renderAnnouncementAndHonorBoards();
+}
+
+function openJoinClassByCodeModal() {
+  openModal(`
+    <div class="modal-title"><i class="fas fa-key"></i> Nhập Mã Lớp Để Tham Gia</div>
+    <p class="text-muted" style="margin-bottom:14px">Nhập mã lớp do Giáo viên, Modder hoặc Admin cung cấp để tham gia lớp học.</p>
+    <div class="form-group">
+      <label>Mã lớp *</label>
+      <input type="text" id="join-class-code-input" class="form-input" placeholder="VD: RM7A9K" style="text-transform:uppercase;font-weight:700;letter-spacing:2px" onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitJoinClassByCode(); }"/>
+    </div>
+    <div id="join-class-error" class="error-msg" style="display:none"></div>
+    <div class="form-actions">
+      <button class="btn-primary" onclick="submitJoinClassByCode()"><i class="fas fa-check"></i> Tham gia lớp</button>
+      <button class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+async function submitJoinClassByCode() {
+  const code = document.getElementById('join-class-code-input')?.value.trim();
+  const errEl = document.getElementById('join-class-error');
+  if (errEl) errEl.style.display = 'none';
+  if (!code) {
+    if (errEl) { errEl.textContent = '⚠️ Vui lòng nhập mã lớp!'; errEl.style.display = 'flex'; }
+    return;
+  }
+
+  try {
+    const res = await apiCall('/api/class/join-by-code', 'POST', { joinCode: code });
+    if (res.success) {
+      currentUser.classId = res.classId;
+      if (allUsers[currentUser.uid]) allUsers[currentUser.uid].classId = res.classId;
+      await loadGlobalData();
+      closeModal();
+      renderHome();
+      showToast(`Chào mừng bạn đã vào lớp ${res.className}! 🎉`, 'success');
+    } else {
+      if (errEl) { errEl.textContent = '❌ ' + res.message; errEl.style.display = 'flex'; }
+    }
+  } catch {
+    if (errEl) { errEl.textContent = '❌ Lỗi kết nối máy chủ!'; errEl.style.display = 'flex'; }
+  }
 }
 
 // ===== BẢNG THÔNG BÁO (GIÁO VIÊN & ADMIN) + GHIM VINH DANH & XẾP HẠNG TUẦN =====
@@ -650,10 +717,93 @@ async function openAccountSettings() {
     </div>
 
     <div class="form-actions">
-      <button class="btn-primary" onclick="saveAccountSettings()"><i class="fas fa-save"></i> Lưu thay đổi</button>
+      <button class="btn-primary" onclick="saveAccountSettings()"><i class="fas fa-save"></i> Lưu thông tin</button>
       <button class="btn-secondary" onclick="closeModal()">Đóng</button>
     </div>
+
+    <div class="divider"></div>
+    <div style="background:#F4F8FB;padding:14px;border-radius:10px;border:1px solid var(--border-light)">
+      <div style="font-weight:700;font-size:14px;color:var(--primary-dark);margin-bottom:10px">
+        <i class="fas fa-key"></i> Đổi mật khẩu tài khoản
+      </div>
+      <div class="form-group">
+        <label>Mật khẩu hiện tại *</label>
+        <input type="password" id="settings-old-pass" class="form-input" placeholder="Nhập mật khẩu hiện tại..."/>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Mật khẩu mới (≥ 6 ký tự) *</label>
+          <input type="password" id="settings-new-pass" class="form-input" placeholder="Nhập mật khẩu mới..."/>
+        </div>
+        <div class="form-group">
+          <label>Nhập lại mật khẩu mới *</label>
+          <input type="password" id="settings-confirm-pass" class="form-input" placeholder="Xác nhận mật khẩu mới..."/>
+        </div>
+      </div>
+      <div id="settings-pass-msg" style="margin-bottom:10px;display:none"></div>
+      <button type="button" class="btn-success btn-sm" onclick="changeMyPassword()">
+        <i class="fas fa-lock"></i> Cập nhật mật khẩu mới
+      </button>
+    </div>
   `);
+}
+
+async function changeMyPassword() {
+  const oldPass = document.getElementById('settings-old-pass')?.value || '';
+  const newPass = document.getElementById('settings-new-pass')?.value || '';
+  const confirmPass = document.getElementById('settings-confirm-pass')?.value || '';
+  const msgEl = document.getElementById('settings-pass-msg');
+
+  const showMsg = (text, isErr) => {
+    if (!msgEl) return;
+    msgEl.className = isErr ? 'error-msg' : 'success-msg';
+    msgEl.textContent = text;
+    msgEl.style.display = 'flex';
+  };
+
+  if (!oldPass || !newPass || !confirmPass) {
+    showMsg('⚠️ Vui lòng nhập đầy đủ các ô mật khẩu!', true);
+    return;
+  }
+  if (newPass.length < 6) {
+    showMsg('⚠️ Mật khẩu mới phải có ít nhất 6 ký tự!', true);
+    return;
+  }
+  if (newPass !== confirmPass) {
+    showMsg('⚠️ Xác nhận mật khẩu mới không khớp!', true);
+    return;
+  }
+  if (oldPass === newPass) {
+    showMsg('⚠️ Mật khẩu mới phải khác mật khẩu hiện tại!', true);
+    return;
+  }
+
+  try {
+    const fbUser = firebaseAuth?.currentUser;
+    if (!fbUser || !fbUser.email) {
+      showMsg('❌ Phiên Firebase Auth chưa sẵn sàng. Hãy dùng Công cụ Sửa lỗi nhanh hoặc đăng nhập lại!', true);
+      return;
+    }
+    const credential = firebase.auth.EmailAuthProvider.credential(fbUser.email, oldPass);
+    await fbUser.reauthenticateWithCredential(credential);
+    await fbUser.updatePassword(newPass);
+
+    document.getElementById('settings-old-pass').value = '';
+    document.getElementById('settings-new-pass').value = '';
+    document.getElementById('settings-confirm-pass').value = '';
+    showMsg('✅ Đã đổi mật khẩu thành công!', false);
+    showToast('Đổi mật khẩu thành công! 🔑', 'success');
+  } catch (err) {
+    let errText = '❌ Không thể đổi mật khẩu: ' + err.message;
+    if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
+      errText = '❌ Mật khẩu hiện tại không đúng!';
+    } else if (err.code === 'auth/weak-password') {
+      errText = '❌ Mật khẩu mới quá yếu (cần ít nhất 6 ký tự)!';
+    } else if (err.code === 'auth/requires-recent-login') {
+      errText = '⚠️ Phiên đăng nhập đã cũ, vui lòng đăng xuất rồi đăng nhập lại để đổi mật khẩu!';
+    }
+    showMsg(errText, true);
+  }
 }
 
 function selectPresetAvatar(emoji, btnEl) {
@@ -735,7 +885,7 @@ function openTermsModal() {
   openModal(`
     <div class="modal-title"><i class="fas fa-file-contract"></i> Điều Khoản &amp; Thỏa Thuận Sử Dụng</div>
     <div style="font-size:13px;line-height:1.65;color:var(--text);max-height:60vh;overflow-y:auto;padding-right:6px">
-      <p style="margin-bottom:10px">Chào mừng bạn đến với <strong>RMClass Manager</strong> (<em>Raumania Class Manager</em> — <span class="version-pill-dark">Pre-release 1.0.2</span>). Bằng việc tạo tài khoản và truy cập hệ thống, bạn xác nhận đã đọc và đồng ý với các điều khoản &amp; thỏa thuận sau:</p>
+      <p style="margin-bottom:10px">Chào mừng bạn đến với <strong>RMClass Manager</strong> (<em>Raumania Class Manager</em> — <span class="version-pill-dark">Pre-release 1.1.0</span>). Bằng việc tạo tài khoản và truy cập hệ thống, bạn xác nhận đã đọc và đồng ý với các điều khoản &amp; thỏa thuận sau:</p>
       <ol style="padding-left:18px;display:flex;flex-direction:column;gap:8px">
         <li><strong>Thỏa thuận về giá trị điểm số (SMAS):</strong> Mọi điểm số hiển thị trên web và trong các tệp Excel/Word xuất ra <em>"Chỉ là điểm của bạn đã biết, ko phải điểm nhập vô smas nên ko đc sử dụng để đối chiếu điểm số"</em>.</li>
         <li><strong>Trách nhiệm trung thực dữ liệu:</strong> Học sinh chỉ được nhập điểm đúng với kết quả thật của bản thân vào các ô còn trống; sau khi lưu, quyền sửa thuộc về Admin và Giáo viên.</li>
@@ -755,7 +905,7 @@ function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><i class="fas fa-graduation-cap"></i> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Pre-release 1.0.2</span> là hệ thống quản lý lớp học theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Pre-release 1.1.0</span> là hệ thống quản lý lớp học theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
       <div style="background:#F4F8FB;border:1px solid var(--border-light);padding:10px 12px;border-radius:8px;margin-bottom:12px">
         <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">👨‍💻 Devlog đội ngũ:</div>
         <div>• Leader Dev and Tester: <strong>Raumania Le^</strong></div>
@@ -897,6 +1047,12 @@ function quickFixHardReset() {
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
   {
+    version: 'Pre-release 1.1.0',
+    topic: 'Đổi mật khẩu tài khoản, Mã tham gia lớp bảo mật & Sửa triệt để giao diện Mobile',
+    date: '04/12/2026',
+    changes: '• Thêm tính năng đổi mật khẩu (xác thực mật khẩu cũ) ngay trong Cài đặt tài khoản cho mọi người dùng.\n• Khi tạo lớp tự sinh Mã lớp bảo mật (lưu tách biệt chỉ Giáo viên/Modder/Admin mới thấy); học sinh nhập mã để tự vào lớp, đồng thời vẫn giữ cách Giáo viên thêm học sinh.\n• Sửa triệt để lỗi bảng dữ liệu bị tràn gây co màn hình trên điện thoại (bọc table-responsive, khóa tràn viewport).\n• Thiết kế lại thanh điều hướng 2 tầng, tab quản lý, thẻ thông tin và chân trang cho thiết bị di động.'
+  },
+  {
     version: 'Pre-release 1.0.2',
     topic: 'Đăng ảnh Forum, Vai trò Modder, Chuyển Gán quyền về Tools Admin & Trang trí màu sắc',
     date: '04/12/2026',
@@ -996,7 +1152,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="Pre-release 1.0.2" placeholder="VD: v1.0.2"/>
+        <input type="text" id="ul-version" class="form-input" value="Pre-release 1.1.0" placeholder="VD: v1.1.0"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>

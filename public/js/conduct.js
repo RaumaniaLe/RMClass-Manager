@@ -111,7 +111,8 @@ function renderConductBoard(data) {
   }
 
   html += `
-    <div class="admin-section" style="padding:0;overflow-x:auto">
+    <div class="admin-section" style="padding:12px">
+      <div class="table-responsive">
       <table class="data-table">
         <thead>
           <tr>
@@ -171,7 +172,7 @@ function renderConductBoard(data) {
     `;
   });
 
-  html += `</tbody></table></div>`;
+  html += `</tbody></table></div></div>`;
   document.getElementById('conduct-content').innerHTML = html;
 }
 
@@ -257,7 +258,7 @@ function openConductHistory(uid) {
       Điểm tuần: <strong style="color:${summary?.weekRank?.color || '#1565C0'}">${summary?.weekScore ?? 100}đ (${summary?.weekRank?.label || 'Tốt'})</strong>
     </p>
     ${logs.length === 0 ? `<p class="text-muted">Chưa có lượt cộng/trừ nào trong tuần này (100đ gốc).</p>` : `
-      <div style="max-height:320px;overflow-y:auto">
+      <div class="table-responsive" style="max-height:320px;overflow-y:auto">
         <table class="data-table">
           <thead><tr><th>Điểm</th><th>Lý do</th><th>Người chấm</th><th></th></tr></thead>
           <tbody>

@@ -1,7 +1,34 @@
 const express = require('express');
 const router = express.Router();
+const crypto = require('crypto');
 const { getDB } = require('../middleware/firebase');
-const { v4: uuidv4 } = require('uuid');
+const { createRateLimiter } = require('../middleware/security');
+
+const joinCodeLimiter = createRateLimiter({
+  windowMs: 5 * 60 * 1000,
+  max: 15,
+  message: 'Bạn thử nhập mã lớp quá nhiều lần! Vui lòng đợi ít phút rồi thử lại.'
+});
+
+function requireAuth(req, res, next) {
+  if (!req.session.user) {
+    return res.status(401).json({ success: false, message: 'Chưa đăng nhập!' });
+  }
+  next();
+}
+
+function isStaffUser(user) {
+  return user && ['admin', 'modder', 'teacher'].includes(user.role);
+}
+
+function generateClassCode(len = 6) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < len; i++) {
+    code += chars[crypto.randomInt(0, chars.length)];
+  }
+  return code;
+}
 
 function requireModOrAdmin(req, res, next) {
   if (!req.session.user || !['admin', 'modder'].includes(req.session.user.role)) {
@@ -11,21 +38,26 @@ function requireModOrAdmin(req, res, next) {
 }
 
 function requireStaff(req, res, next) {
-  if (!req.session.user || !['admin', 'modder', 'teacher'].includes(req.session.user.role)) {
+  if (!isStaffUser(req.session.user)) {
     return res.status(403).json({ success: false, message: 'Yêu cầu quyền Admin, Modder hoặc Giáo viên!' });
   }
   next();
 }
 
-// Tạo lớp học mới (Admin & Giáo viên)
+// Tạo lớp học mới (kèm mã lớp bí mật chỉ Giáo viên trở lên mới thấy)
 router.post('/', requireStaff, async (req, res) => {
-  const { name, year, description } = req.body;
+  const { name, year, description, joinCode } = req.body;
   try {
     const db = getDB();
     const ref = db.ref('classes').push();
+    const finalCode = (typeof joinCode === 'string' && joinCode.trim())
+      ? joinCode.trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12)
+      : generateClassCode(6);
+
     const classData = {
       id: ref.key,
-      name, year: year || new Date().getFullYear(),
+      name,
+      year: year || new Date().getFullYear(),
       description: description || '',
       students: {},
       groups: {},
@@ -38,30 +70,133 @@ router.post('/', requireStaff, async (req, res) => {
       createdAt: Date.now()
     };
     await ref.set(classData);
-    res.json({ success: true, id: ref.key, class: classData });
+    await db.ref(`classSecrets/${ref.key}`).set({ joinCode: finalCode, updatedAt: Date.now() });
+
+    res.json({ success: true, id: ref.key, class: { ...classData, joinCode: finalCode } });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 });
 
-// Lấy tất cả lớp học
-router.get('/', async (req, res) => {
+// Học sinh nhập mã lớp để vào lớp (đặt trước route /:classId)
+router.post('/join-by-code', requireAuth, joinCodeLimiter, async (req, res) => {
+  const rawCode = (req.body.joinCode || '').toString().trim().toUpperCase();
+  if (!rawCode || rawCode.length < 4) {
+    return res.status(400).json({ success: false, message: 'Vui lòng nhập mã lớp hợp lệ!' });
+  }
+
+  try {
+    const db = getDB();
+    const uid = req.session.user.uid;
+    const [secretsSnap, userSnap] = await Promise.all([
+      db.ref('classSecrets').once('value'),
+      db.ref(`users/${uid}`).once('value')
+    ]);
+
+    const secrets = secretsSnap.val() || {};
+    let matchedClassId = null;
+    for (const [cid, sec] of Object.entries(secrets)) {
+      if ((sec?.joinCode || '').toUpperCase() === rawCode) {
+        matchedClassId = cid;
+        break;
+      }
+    }
+
+    if (!matchedClassId) {
+      return res.status(404).json({ success: false, message: 'Mã lớp không đúng hoặc không tồn tại!' });
+    }
+
+    const clsSnap = await db.ref(`classes/${matchedClassId}`).once('value');
+    if (!clsSnap.exists()) {
+      return res.status(404).json({ success: false, message: 'Lớp học không còn tồn tại!' });
+    }
+
+    const uData = userSnap.val() || {};
+    if (uData.classId && uData.classId !== matchedClassId) {
+      const oldClsSnap = await db.ref(`classes/${uData.classId}/name`).once('value');
+      if (oldClsSnap.exists()) {
+        return res.status(400).json({
+          success: false,
+          message: `Bạn đã thuộc lớp ${oldClsSnap.val()}. Liên hệ Giáo viên hoặc Admin nếu muốn chuyển lớp!`
+        });
+      }
+    }
+
+    await db.ref(`classes/${matchedClassId}/students/${uid}`).set({
+      uid,
+      joinedAt: Date.now(),
+      groupId: null
+    });
+    await db.ref(`users/${uid}/classId`).set(matchedClassId);
+    req.session.user.classId = matchedClassId;
+
+    const clsVal = clsSnap.val();
+    res.json({ success: true, classId: matchedClassId, className: clsVal.name });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Lấy tất cả lớp học (chỉ Giáo viên trở lên mới thấy joinCode)
+router.get('/', requireAuth, async (req, res) => {
   try {
     const db = getDB();
     const snap = await db.ref('classes').once('value');
-    res.json({ success: true, classes: snap.val() || {} });
+    const classes = snap.val() || {};
+
+    if (isStaffUser(req.session.user)) {
+      const secretsSnap = await db.ref('classSecrets').once('value');
+      const secrets = secretsSnap.val() || {};
+      const missingUpdates = {};
+
+      for (const [cid, cls] of Object.entries(classes)) {
+        if (secrets[cid]?.joinCode) {
+          cls.joinCode = secrets[cid].joinCode;
+        } else {
+          const newCode = generateClassCode(6);
+          cls.joinCode = newCode;
+          missingUpdates[`${cid}`] = { joinCode: newCode, updatedAt: Date.now() };
+        }
+      }
+
+      if (Object.keys(missingUpdates).length > 0) {
+        await db.ref('classSecrets').update(missingUpdates);
+      }
+    }
+
+    res.json({ success: true, classes });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
 });
 
-// Lấy thông tin 1 lớp
-router.get('/:classId', async (req, res) => {
+// Lấy thông tin 1 lớp (chỉ Giáo viên trở lên mới thấy joinCode)
+router.get('/:classId', requireAuth, async (req, res) => {
   try {
     const db = getDB();
     const snap = await db.ref(`classes/${req.params.classId}`).once('value');
     if (!snap.exists()) return res.status(404).json({ success: false, message: 'Không tìm thấy lớp!' });
-    res.json({ success: true, class: snap.val() });
+    const cls = snap.val();
+    if (isStaffUser(req.session.user)) {
+      const secSnap = await db.ref(`classSecrets/${req.params.classId}/joinCode`).once('value');
+      cls.joinCode = secSnap.val() || '';
+    }
+    res.json({ success: true, class: cls });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Đổi mã lớp mới (Giáo viên trở lên)
+router.post('/:classId/regenerate-code', requireStaff, async (req, res) => {
+  try {
+    const db = getDB();
+    const newCode = generateClassCode(6);
+    await db.ref(`classSecrets/${req.params.classId}`).set({
+      joinCode: newCode,
+      updatedAt: Date.now()
+    });
+    res.json({ success: true, joinCode: newCode });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -71,7 +206,9 @@ router.get('/:classId', async (req, res) => {
 router.put('/:classId', requireStaff, async (req, res) => {
   try {
     const db = getDB();
-    await db.ref(`classes/${req.params.classId}`).update(req.body);
+    const updates = { ...req.body };
+    delete updates.joinCode;
+    await db.ref(`classes/${req.params.classId}`).update(updates);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -83,6 +220,7 @@ router.delete('/:classId', requireModOrAdmin, async (req, res) => {
   try {
     const db = getDB();
     await db.ref(`classes/${req.params.classId}`).remove();
+    await db.ref(`classSecrets/${req.params.classId}`).remove();
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
