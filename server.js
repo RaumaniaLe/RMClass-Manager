@@ -88,7 +88,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     success: true,
     status: 'ok',
-    version: 'Release 1.2.0',
+    version: 'Release 1.2.1',
     timestamp: Date.now()
   });
 });

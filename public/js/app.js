@@ -297,29 +297,29 @@ function renderHome() {
 function renderReleaseBanner() {
   const el = document.getElementById('release-announcement-banner');
   if (!el || !currentUser) return;
-  if (localStorage.getItem('release_1_2_0_banner_hidden') === '1') {
+  if (localStorage.getItem('release_1_2_1_banner_hidden') === '1') {
     el.innerHTML = '';
     return;
   }
   el.innerHTML = `
     <div class="release-banner-card">
       <div class="release-banner-top">
-        <span class="release-banner-badge">🚀 CHÍNH THỨC RELEASE 1.2.0</span>
+        <span class="release-banner-badge">🚀 RELEASE 1.2.1 • THANKS PATCH &amp; PAPER PATCH</span>
         <button type="button" class="release-banner-dismiss" onclick="dismissReleaseBanner()"><i class="fas fa-times"></i> Ẩn thông báo</button>
       </div>
-      <h3>🎉 Thông Báo Release Toàn Thể — RMClass Manager Chính Thức Phát Hành!</h3>
+      <h3>🎉 Phát Hành Release 1.2.1 — Tri Ân Đặc Biệt &amp; Cập Nhật Chính Sách Mới!</h3>
       <p>
-        Tất cả các bản vá và nâng cấp quan trọng (bảo mật 3 lớp, tối ưu giao diện Mobile, mã lớp bí mật, đổi mật khẩu, Admin đổi tên TK, tự đặt biệt danh, Tổ trưởng kiểm tra &amp; báo cáo sai điểm, cửa sổ xác nhận xóa an toàn) đã hoàn tất kiểm thử. Trong quá trình sử dụng, mong mọi người cùng đóng góp và báo cáo ngay nếu phát hiện lỗi (bugs)!
+        Bản cập nhật <strong>Thanks Patch &amp; Paper Patch (Release 1.2.1)</strong> đã hoàn tất: bổ sung mục tri ân <strong>Special Thanks To</strong> và cập nhật đầy đủ <strong>18 điều khoản chính sách sử dụng</strong>, cùng toàn bộ các bản vá trước đó. Mọi người hãy xem qua chính sách mới và báo cáo bugs ngay tại Forum nếu phát sinh!
       </p>
       <div class="release-banner-actions">
-        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#BF360C;font-weight:700;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openBugReportOnForum()">
+        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#BF360C;font-weight:700;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openTermsModal()">
+          <i class="fas fa-file-contract"></i> Đọc Chính sách mới (18 điều)
+        </button>
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openBugReportOnForum()">
           <i class="fas fa-bug"></i> Báo cáo Bugs trên Forum
         </button>
         <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.18);color:white;font-weight:600;border:1px solid rgba(255,255,255,0.35);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="navigateTo('about')">
-          <i class="fas fa-history"></i> Xem Update Log &amp; Tính năng
-        </button>
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.18);color:white;font-weight:600;border:1px solid rgba(255,255,255,0.35);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openQuickFixModal()">
-          <i class="fas fa-wrench"></i> Sửa lỗi nhanh
+          <i class="fas fa-heart"></i> Special Thanks &amp; Update Log
         </button>
       </div>
     </div>
@@ -327,7 +327,7 @@ function renderReleaseBanner() {
 }
 
 function dismissReleaseBanner() {
-  localStorage.setItem('release_1_2_0_banner_hidden', '1');
+  localStorage.setItem('release_1_2_1_banner_hidden', '1');
   const el = document.getElementById('release-announcement-banner');
   if (el) el.innerHTML = '';
 }
@@ -1237,19 +1237,35 @@ async function saveAccountSettings() {
   }
 }
 
-// ===== ĐIỀU KHOẢN, THỎA THUẬN SỬ DỤNG & GIỚI THIỆU =====
+// ===== ĐIỀU KHOẢN, CHÍNH SÁCH SỬ DỤNG & GIỚI THIỆU (PAPER PATCH 1.2.1) =====
 function openTermsModal() {
   openModal(`
-    <div class="modal-title"><i class="fas fa-file-contract"></i> Điều Khoản &amp; Thỏa Thuận Sử Dụng</div>
-    <div style="font-size:13px;line-height:1.65;color:var(--text);max-height:60vh;overflow-y:auto;padding-right:6px">
-      <p style="margin-bottom:10px">Chào mừng bạn đến với <strong>RMClass Manager</strong> (<em>Raumania Class Manager</em> — <span class="version-pill-dark">Release 1.2.0</span>). Bằng việc tạo tài khoản và truy cập hệ thống, bạn xác nhận đã đọc và đồng ý với các điều khoản &amp; thỏa thuận sau:</p>
-      <ol style="padding-left:18px;display:flex;flex-direction:column;gap:8px">
+    <div class="modal-title"><i class="fas fa-file-contract"></i> Chính Sách, Điều Khoản &amp; Thỏa Thuận Sử Dụng</div>
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <span class="version-pill-dark">Release 1.2.1 (Paper Patch)</span>
+      <span class="badge badge-primary">📜 18 điều khoản cập nhật</span>
+    </div>
+    <div style="font-size:13px;line-height:1.65;color:var(--text);max-height:60vh;overflow-y:auto;padding-right:8px">
+      <p style="margin-bottom:10px">Chào mừng bạn đến với <strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>). Bằng việc tạo tài khoản và sử dụng hệ thống, bạn xác nhận đã đọc, hiểu và đồng ý tuân thủ toàn bộ chính sách cùng <strong>18 điều khoản</strong> dưới đây:</p>
+      <ol style="padding-left:20px;display:flex;flex-direction:column;gap:8px">
         <li><strong>Thỏa thuận về giá trị điểm số (SMAS):</strong> Mọi điểm số hiển thị trên web và trong các tệp Excel/Word xuất ra <em>"Chỉ là điểm của bạn đã biết, ko phải điểm nhập vô smas nên ko đc sử dụng để đối chiếu điểm số"</em>.</li>
-        <li><strong>Trách nhiệm trung thực dữ liệu:</strong> Học sinh chỉ được nhập điểm đúng với kết quả thật của bản thân vào các ô còn trống; sau khi lưu, quyền sửa thuộc về Admin và Giáo viên. Tổ trưởng kiểm tra điểm tổ viên và có quyền báo cáo trung thực sai sót lên Lớp trưởng trở lên.</li>
-        <li><strong>Thỏa thuận quyền riêng tư &amp; Bảo mật:</strong> Người dùng tự bảo mật thông tin đăng nhập. Hệ thống chỉ cho phép chính học sinh, Giáo viên, Admin, Lớp trưởng (phạm vi lớp) và Tổ trưởng (phạm vi tổ) truy cập điểm theo phân quyền.</li>
-        <li><strong>Quy tắc ứng xử học đường:</strong> Sử dụng ngôn từ văn minh trên Chat lớp, Forum, biệt danh và ảnh đại diện. Nghiêm cấm spam, mạo danh hoặc đăng nội dung vi phạm nội quy nhà trường.</li>
-        <li><strong>Quyền điều hành của Ban quản trị:</strong> Giáo viên, Ban cán sự và Admin có quyền nhắc nhở, chấm điểm trật tự, xóa nội dung vi phạm, khóa hoặc đặt lại tài khoản nếu vi phạm thỏa thuận.</li>
+        <li><strong>Trách nhiệm trung thực dữ liệu điểm:</strong> Học sinh chỉ được nhập điểm đúng với kết quả thật của bản thân vào các ô còn trống; sau khi lưu, quyền chỉnh sửa thuộc về Admin, Modder và Giáo viên. Tổ trưởng chỉ báo cáo đúng thực tế sai lệch lên Lớp trưởng trở lên.</li>
+        <li><strong>Quyền riêng tư &amp; Phân quyền truy cập điểm:</strong> Hệ thống chỉ cho phép chính chủ học sinh, Tổ trưởng (thành viên trong tổ), Lớp trưởng (thành viên trong lớp), Giáo viên, Modder và Admin xem dữ liệu điểm theo đúng phạm vi phân quyền.</li>
+        <li><strong>Quy tắc ứng xử học đường:</strong> Giữ gìn ngôn từ lịch sự, tôn trọng thầy cô và bạn bè trên Chat lớp, Forum, biệt danh và hồ sơ cá nhân. Nghiêm cấm spam, quấy rối, xúc phạm danh dự hoặc phát ngôn thiếu văn minh.</li>
+        <li><strong>Quyền điều hành của Ban quản trị:</strong> Giáo viên, Modder, Admin và Ban cán sự (trong phạm vi được giao) có quyền nhắc nhở, chấm điểm trật tự, xử lý báo cáo sai điểm, xóa nội dung vi phạm hoặc khóa tài khoản vi phạm chính sách.</li>
         <li><strong>Cam kết của tác giả:</strong> Tác giả <strong>Raumania Le^</strong> cam kết vận hành phi lợi nhuận vì tập thể lớp, không mua bán dữ liệu người dùng, minh bạch thông tin và liên tục vá lỗi.</li>
+        <li><strong>Chính sách định danh &amp; Bảo mật tài khoản:</strong> Mỗi người dùng đăng ký bằng thông tin thật và họ tên đúng với danh sách lớp; có trách nhiệm tự giữ bí mật mật khẩu và không cho người khác đăng nhập hộ dưới mọi hình thức.</li>
+        <li><strong>Quy định về Đổi tên tài khoản &amp; Biệt danh cá nhân:</strong> Mọi tài khoản đều được quyền tự đặt biệt danh cá nhân lành mạnh trong Cài đặt. Riêng Admin có quyền đổi lại tên tài khoản chính thức nếu phát hiện sai chính tả, mạo danh hoặc tên không phù hợp học đường.</li>
+        <li><strong>Bảo mật Mã lớp học &amp; Mã đặc quyền 3 lớp:</strong> Mã lớp do Giáo viên/Quản trị viên cung cấp chỉ sử dụng nội bộ cho học sinh trong lớp; nghiêm cấm phát tán mã lớp ra ngoài hoặc thử dò mã đặc quyền Giáo viên/Admin (hệ thống chống brute-force sẽ ghi log và khóa IP 15 phút).</li>
+        <li><strong>Trách nhiệm khi nắm giữ quyền Ban cán sự:</strong> Các chức vụ Lớp trưởng, Tổ trưởng, Lớp phó, Bí thư cần công tâm khi kiểm tra điểm hoặc chấm điểm trật tự; nghiêm cấm lạm dụng quyền hạn vì mâu thuẫn cá nhân hay gửi báo cáo giả mạo.</li>
+        <li><strong>Chính sách nội dung &amp; Hình ảnh trên Forum:</strong> Người đăng bài hoàn toàn chịu trách nhiệm về văn bản và hình ảnh chia sẻ lên Diễn đàn; nghiêm cấm đăng ảnh nhạy cảm, bạo lực, tiết lộ đời tư người khác hoặc link chứa mã độc.</li>
+        <li><strong>Chính sách ảnh đại diện (Avatar) &amp; Hồ sơ:</strong> Ảnh đại diện tải lên hoặc liên kết HTTPS cần giữ gìn thuần phong mỹ tục học đường; Ban quản trị có quyền gỡ bỏ ảnh/bio không phù hợp mà không cần báo trước.</li>
+        <li><strong>Quy định về Điểm Trật tự &amp; Đối soát hàng tuần:</strong> Điểm trật tự tuần được tính theo chu kỳ <strong>Thứ 6 → Thứ 5</strong> trên thang gốc <code>100đ/tuần</code> và tổng hợp tháng 4 tuần; mọi khiếu nại cần được trao đổi kịp thời với Ban cán sự hoặc GVCN trong tuần phát sinh.</li>
+        <li><strong>Chính sách Xuất tệp &amp; Bảo vệ dữ liệu tập thể:</strong> Các bản xuất bảng điểm Excel (<code>.xlsx</code>), Word (<code>.doc</code>) hoặc bản sao lưu JSON chỉ dùng phục vụ học tập và quản lý nội bộ lớp, không tự ý phát tán bảng điểm của tập thể lên mạng xã hội.</li>
+        <li><strong>Quy định Xóa dữ liệu &amp; Xác nhận 2 lớp:</strong> Các hành động xóa lớp học, xóa môn học, xóa tài khoản hay xóa toàn bộ điểm lớp có hiệu lực vĩnh viễn; người quản trị cần kiểm tra kỹ cửa sổ cảnh báo xác nhận và sao lưu JSON trước khi thao tác.</li>
+        <li><strong>Khuyến khích Báo cáo Bugs &amp; Cấm khai thác lỗ hổng:</strong> Người dùng được khuyến khích phản ánh lỗi kỹ thuật tại chuyên mục <strong>🐛 Báo lỗi</strong> trên Forum; nghiêm cấm lợi dụng lỗi hệ thống (nếu phát hiện) để sửa trái phép điểm số hay can thiệp dữ liệu người khác.</li>
+        <li><strong>Giới hạn trách nhiệm về hạ tầng &amp; Kết nối:</strong> Hệ thống hoạt động trên hạ tầng đám mây miễn phí/phi lợi nhuận (Railway &amp; Firebase); đội ngũ luôn tối ưu và trang bị công cụ <strong>🔧 Sửa lỗi nhanh</strong>, nhưng không chịu trách nhiệm pháp lý nếu gián đoạn do mạng Internet hoặc nhà cung cấp hạ tầng.</li>
+        <li><strong>Hiệu lực &amp; Cập nhật Chính sách:</strong> Bộ chính sách &amp; 18 điều khoản này có hiệu lực từ phiên bản <strong>Release 1.2.1</strong> và có thể tiếp tục được bổ sung qua các bản cập nhật sau; việc tiếp tục sử dụng hệ thống đồng nghĩa bạn chấp thuận toàn bộ nội dung cập nhật.</li>
       </ol>
     </div>
     <div class="form-actions">
@@ -1262,12 +1278,17 @@ function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><i class="fas fa-graduation-cap"></i> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Release 1.2.0</span> là hệ thống quản lý lớp học theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
-      <div style="background:#F4F8FB;border:1px solid var(--border-light);padding:10px 12px;border-radius:8px;margin-bottom:12px">
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Release 1.2.1</span> là hệ thống quản lý lớp học theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <div style="background:#F4F8FB;border:1px solid var(--border-light);padding:10px 12px;border-radius:8px;margin-bottom:10px">
         <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">👨‍💻 Devlog đội ngũ:</div>
         <div>• Leader Dev and Tester: <strong>Raumania Le^</strong></div>
         <div>• Tester: <strong>Nguyễn Kim Đức Huy</strong></div>
         <div>• Script and Fix Bug: <strong>Antigravity models</strong></div>
+      </div>
+      <div style="background:#FFF8E1;border:1px solid #FFE082;padding:10px 12px;border-radius:8px;margin-bottom:10px;color:#5D4037;font-size:12.5px">
+        <div style="font-weight:700;color:#BF360C;margin-bottom:4px">❤️ Special Thanks To:</div>
+        <div>• <strong>Cô Trịnh Thị Thu Thủy</strong> (GVCN 9/6, Góp ý tưởng)</div>
+        <div>• <strong>Cô Phan Thị Hải Yến</strong> (Người truyền cảm hứng)</div>
       </div>
       <div style="background:#E8F5E9;border:1px solid #C8E6C9;padding:10px 12px;border-radius:8px;color:#1B5E20;font-size:12.5px">
         <strong>🤝 Cam kết:</strong> Bảo vệ quyền riêng tư, minh bạch điểm tham khảo (không thay thế SMAS) và liên tục sửa lỗi phục vụ lớp học.
@@ -1405,6 +1426,18 @@ function quickFixHardReset() {
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
   {
+    version: 'Release 1.2.1 (Paper Patch)',
+    topic: '📜 Cập nhật Chính sách & Bổ sung 12 điều khoản sử dụng mới (Tổng 18 điều khoản)',
+    date: '04/12/2026',
+    changes: '• Mở rộng Chính sách, Điều khoản & Thỏa thuận sử dụng từ 6 lên đầy đủ 18 điều khoản.\n• Bổ sung quy định chi tiết về định danh tài khoản, biệt danh & đổi tên Admin, bảo mật mã lớp & mã đặc quyền 3 lớp, trách nhiệm Ban cán sự, kiểm duyệt nội dung/hình ảnh Forum & Avatar, chu kỳ điểm trật tự Thứ 6 → Thứ 5, bảo mật xuất tệp, cửa sổ xác nhận xóa vĩnh viễn và khuyến khích báo cáo bugs.'
+  },
+  {
+    version: 'Release 1.2.1 (Thanks Patch)',
+    topic: '❤️ Special Thanks To — Tri ân Cô Trịnh Thị Thu Thủy & Cô Phan Thị Hải Yến',
+    date: '04/12/2026',
+    changes: '• Thêm mục Special Thanks To nổi bật trên trang Giới thiệu và cửa sổ xem trước Giới thiệu để gửi lời tri ân tới:\n  - Cô Trịnh Thị Thu Thủy (GVCN 9/6, Góp ý tưởng)\n  - Cô Phan Thị Hải Yến (Người truyền cảm hứng).'
+  },
+  {
     version: 'Release 1.2.0',
     topic: '🎉 Bản Phát Hành Chính Thức — Tổng hợp các bản vá, Cửa sổ xác nhận & Kênh báo cáo Bugs',
     date: '04/12/2026',
@@ -1528,7 +1561,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="Release 1.2.0" placeholder="VD: v1.2.0"/>
+        <input type="text" id="ul-version" class="form-input" value="Release 1.2.1" placeholder="VD: v1.2.1"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>

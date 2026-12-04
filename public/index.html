@@ -16,7 +16,7 @@
       <div class="school-logo">🏫</div>
       <h2>RMClass Manager</h2>
       <p style="font-size:13px;opacity:0.85;margin-bottom:6px">Raumania Class Manager</p>
-      <span class="version-pill" style="margin-bottom:16px">Release 1.2.0</span>
+      <span class="version-pill" style="margin-bottom:16px">Release 1.2.1</span>
       <div class="loading-bar"><div class="loading-fill"></div></div>
     </div>
   </div>
@@ -28,7 +28,7 @@
       <div class="navbar-brand" onclick="navigateTo(currentUser ? 'home' : 'auth')" style="cursor:pointer">
         <span class="brand-icon">🎓</span>
         <span class="brand-text">RMClass Manager</span>
-        <span class="version-pill-nav">Release 1.2.0</span>
+        <span class="version-pill-nav">Release 1.2.1</span>
       </div>
       <div class="navbar-menu" id="navbar-menu">
         <a href="#" class="nav-link" data-page="home"><i class="fas fa-home"></i> <span>Trang chủ</span></a>
@@ -60,7 +60,7 @@
         <div class="auth-container">
           <!-- Tên trang web nổi bật ngay trên giữa trang đăng nhập -->
           <div class="auth-hero-title">
-            <div class="auth-hero-badge">🏫 HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • Release 1.2.0</div>
+            <div class="auth-hero-badge">🏫 HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • Release 1.2.1</div>
             <h1>RMClass Manager</h1>
             <p class="auth-hero-sub">Raumania Class Manager — Kết nối Giáo viên, Ban cán sự &amp; Học sinh</p>
           </div>
@@ -127,7 +127,7 @@
               <div class="form-group" style="display:flex;align-items:flex-start;gap:8px;margin-bottom:16px">
                 <input type="checkbox" id="reg-terms" style="width:16px;height:16px;margin-top:2px;cursor:pointer"/>
                 <label for="reg-terms" style="margin:0;cursor:pointer;font-weight:500;font-size:12px;line-height:1.4">
-                  Tôi đã đọc và đồng ý với <a href="#" onclick="openTermsModal(); return false;" style="color:var(--primary);font-weight:700">Điều khoản &amp; Thỏa thuận sử dụng</a>.
+                  Tôi đã đọc và đồng ý với <a href="#" onclick="openTermsModal(); return false;" style="color:var(--primary);font-weight:700">Chính sách, Điều khoản &amp; Thỏa thuận sử dụng (18 điều khoản)</a>.
                 </label>
               </div>
               <button class="btn-primary btn-full" onclick="handleRegister()">
@@ -392,7 +392,7 @@
       <div id="page-about" class="page hidden">
         <div class="page-container">
           <div class="about-hero">
-            <div class="about-badge">🏫 GIỚI THIỆU HỆ THỐNG • Release 1.2.0</div>
+            <div class="about-badge">🏫 GIỚI THIỆU HỆ THỐNG • Release 1.2.1</div>
             <h1>RMClass Manager</h1>
             <p class="about-subtitle">Raumania Class Manager — Nền tảng quản lý điểm số, sơ đồ lớp, diễn đàn học sinh và nề nếp học đường theo thời gian thực</p>
             <div class="author-chip">
@@ -441,7 +441,7 @@
                 <strong class="devlog-val">Antigravity models</strong>
               </div>
               <p class="text-muted" style="margin-top:10px;line-height:1.5">
-                Phiên bản hiện tại: <span class="version-pill-dark">Release 1.2.0</span> — Bản phát hành chính thức đầu tiên sau chuỗi kiểm thử. Mọi lỗi phát sinh vui lòng báo ngay tại mục <strong>🐛 Báo lỗi</strong> trên Forum!
+                Phiên bản hiện tại: <span class="version-pill-dark">Release 1.2.1</span> — Bản cập nhật Thanks Patch &amp; Paper Patch trên nền tảng phát hành chính thức. Mọi lỗi phát sinh vui lòng báo ngay tại mục <strong>🐛 Báo lỗi</strong> trên Forum!
               </p>
             </div>
 
@@ -456,6 +456,32 @@
             </div>
           </div>
 
+          <!-- Special Thanks To (Release 1.2.1 Thanks Patch) -->
+          <div class="thanks-card mt-16">
+            <div class="admin-section-title" style="margin-bottom:10px;color:#BF360C">
+              <i class="fas fa-heart" style="color:#E53935"></i> Special Thanks To — Lời Cảm Ơn Đặc Biệt
+            </div>
+            <p class="text-muted" style="margin-bottom:14px">
+              Xin trân trọng gửi lời tri ân tới những thầy cô đã đồng hành, góp ý tưởng và truyền cảm hứng cho dự án <strong>RMClass Manager</strong>:
+            </p>
+            <div class="thanks-grid">
+              <div class="thanks-item">
+                <div class="thanks-avatar">💐</div>
+                <div>
+                  <div class="thanks-name">Cô Trịnh Thị Thu Thủy</div>
+                  <div class="thanks-role">GVCN 9/6 • Góp ý tưởng</div>
+                </div>
+              </div>
+              <div class="thanks-item thanks-inspire">
+                <div class="thanks-avatar">🌟</div>
+                <div>
+                  <div class="thanks-name">Cô Phan Thị Hải Yến</div>
+                  <div class="thanks-role">Người truyền cảm hứng</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <div class="admin-section mt-16">
             <div class="admin-section-header">
               <div class="admin-section-title"><i class="fas fa-history"></i> Update Log — Nhật ký các bản Demo, Beta, Pre-release &amp; Release</div>
@@ -465,10 +491,10 @@
           </div>
 
           <div class="admin-section mt-16" style="text-align:center">
-            <p style="margin-bottom:14px;color:var(--text-secondary)">Vui lòng đọc kỹ điều khoản và thỏa thuận sử dụng để đảm bảo môi trường học đường văn minh và an toàn.</p>
+            <p style="margin-bottom:14px;color:var(--text-secondary)">Vui lòng đọc kỹ chính sách, điều khoản và thỏa thuận sử dụng để đảm bảo môi trường học đường văn minh và an toàn.</p>
             <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
               <button class="btn-primary" onclick="openTermsModal()">
-                <i class="fas fa-file-contract"></i> Xem Điều Khoản &amp; Thỏa Thuận Sử Dụng
+                <i class="fas fa-file-contract"></i> Xem Chính Sách &amp; Điều Khoản (18 điều khoản)
               </button>
               <button class="btn-secondary" onclick="openQuickFixModal()">
                 <i class="fas fa-wrench"></i> Công cụ Sửa lỗi nhanh
@@ -498,7 +524,7 @@
     <!-- Footer -->
     <footer class="app-footer no-print">
       <div class="footer-inner">
-        <span>🎓 <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">Release 1.2.0</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
+        <span>🎓 <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">Release 1.2.1</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
         <div class="footer-links">
           <a href="#" onclick="openQuickFixModal(); return false;"><i class="fas fa-wrench"></i> Sửa lỗi nhanh</a>
           <span>•</span>
