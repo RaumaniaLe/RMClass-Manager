@@ -16,7 +16,7 @@ function requireAuth(req, res, next) {
   next();
 }
 
-const VALID_CATEGORIES = new Set(['Hỏi bài', 'Thảo luận', 'Chia sẻ', 'Góp ý']);
+const VALID_CATEGORIES = new Set(['Hỏi bài', 'Thảo luận', 'Chia sẻ', 'Góp ý', 'Báo lỗi']);
 
 // Lấy danh sách bài đăng Forum
 router.get('/', requireAuth, async (req, res) => {

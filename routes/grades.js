@@ -2,6 +2,13 @@ const express = require('express');
 const router = express.Router();
 const { getDB } = require('../middleware/firebase');
 const { getWeekInfo } = require('../utils/weekHelper');
+const { createRateLimiter, isValidKey, validateParams } = require('../middleware/security');
+
+const reportLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: 'Bạn gửi báo cáo điểm quá nhanh, vui lòng đợi 1 phút!'
+});
 
 function requireAuth(req, res, next) {
   if (!req.session.user) {
@@ -12,6 +19,58 @@ function requireAuth(req, res, next) {
 
 function isStaff(user) {
   return user && (user.role === 'admin' || user.role === 'modder' || user.role === 'teacher');
+}
+
+function isLopTruongRole(classRole) {
+  const val = (classRole || '').toString().trim();
+  return val === 'lop_truong' || val.toLowerCase().includes('lớp trưởng');
+}
+
+function isToTruongRole(classRole) {
+  const val = (classRole || '').toString().trim();
+  return val === 'to_truong' || val.toLowerCase().includes('tổ trưởng');
+}
+
+async function isUserInClass(db, uid, classId, userObj = null) {
+  if (!uid || !classId) return false;
+  if (userObj && userObj.classId === classId) return true;
+  const stuSnap = await db.ref(`classes/${classId}/students/${uid}`).once('value');
+  return stuSnap.exists();
+}
+
+async function isClassLeaderOrAbove(db, sessionUser, classId) {
+  if (!sessionUser) return { ok: false };
+  if (isStaff(sessionUser)) {
+    return {
+      ok: true,
+      roleLabel: sessionUser.role === 'admin' ? 'Admin' : sessionUser.role === 'modder' ? 'Modder' : 'Giáo viên',
+      isStaff: true
+    };
+  }
+  const uSnap = await db.ref(`users/${sessionUser.uid}`).once('value');
+  const uData = uSnap.val() || {};
+  if (isLopTruongRole(uData.classRole)) {
+    const inClass = await isUserInClass(db, sessionUser.uid, classId, uData);
+    if (inClass) {
+      return { ok: true, roleLabel: 'Lớp trưởng', isStaff: false, userData: uData };
+    }
+  }
+  return { ok: false };
+}
+
+async function isGroupLeaderForTarget(db, reporterUid, classId, targetUid) {
+  const uSnap = await db.ref(`users/${reporterUid}`).once('value');
+  const uData = uSnap.val() || {};
+  if (!isToTruongRole(uData.classRole)) return null;
+  const groupsSnap = await db.ref(`classes/${classId}/groups`).once('value');
+  const groups = groupsSnap.val() || {};
+  for (const grp of Object.values(groups)) {
+    const members = grp.members || {};
+    if (members[reporterUid] && members[targetUid]) {
+      return { groupId: grp.id || '', groupName: grp.name || 'Tổ', reporterData: uData };
+    }
+  }
+  return null;
 }
 
 async function canViewStudentGrades(db, sessionUser, classId, targetUid) {
@@ -82,6 +141,248 @@ router.get('/ranking/weekly', requireAuth, async (req, res) => {
     });
 
     res.json({ success: true, weekInfo, rankings });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ===== BÁO CÁO SAI ĐIỂM (TỔ TRƯỞNG -> LỚP TRƯỞNG TRỞ LÊN — New function 1.1.5) =====
+
+// Lấy danh sách báo cáo sai điểm (Lớp trưởng+ nhận thông báo lớp/trường; Tổ trưởng xem lại báo cáo đã gửi)
+router.get('/reports/list', requireAuth, async (req, res) => {
+  try {
+    const db = getDB();
+    const sessionUser = req.session.user;
+    const staff = isStaff(sessionUser);
+
+    const uSnap = await db.ref(`users/${sessionUser.uid}`).once('value');
+    const uData = uSnap.val() || {};
+    const lopTruong = !staff && isLopTruongRole(uData.classRole);
+    const toTruong = isToTruongRole(uData.classRole);
+
+    if (!staff && !lopTruong && !toTruong) {
+      return res.json({
+        success: true,
+        reports: [],
+        pendingCount: 0,
+        canReceiveAlerts: false,
+        canSubmitReports: false
+      });
+    }
+
+    const queryClassId = typeof req.query.classId === 'string' && isValidKey(req.query.classId) ? req.query.classId : '';
+    const managedClassIds = new Set();
+    if (lopTruong) {
+      if (uData.classId) managedClassIds.add(uData.classId);
+      const clsSnap = await db.ref('classes').once('value');
+      const allCls = clsSnap.val() || {};
+      for (const [cid, clsObj] of Object.entries(allCls)) {
+        if (clsObj?.students?.[sessionUser.uid]) {
+          managedClassIds.add(cid);
+        }
+      }
+    }
+
+    const reportsSnap = queryClassId
+      ? await db.ref(`gradeReports/${queryClassId}`).once('value')
+      : await db.ref('gradeReports').once('value');
+    const raw = reportsSnap.val() || {};
+
+    const list = [];
+    if (queryClassId) {
+      for (const r of Object.values(raw)) {
+        if (!r || !r.id) continue;
+        if (staff || (lopTruong && managedClassIds.has(queryClassId)) || r.reporterUid === sessionUser.uid) {
+          list.push(r);
+        }
+      }
+    } else {
+      for (const [cid, classBucket] of Object.entries(raw)) {
+        if (!classBucket || typeof classBucket !== 'object') continue;
+        for (const r of Object.values(classBucket)) {
+          if (!r || !r.id) continue;
+          if (staff || (lopTruong && managedClassIds.has(cid)) || r.reporterUid === sessionUser.uid) {
+            list.push(r);
+          }
+        }
+      }
+    }
+
+    list.sort((a, b) => {
+      const aPend = a.status === 'pending' ? 0 : 1;
+      const bPend = b.status === 'pending' ? 0 : 1;
+      if (aPend !== bPend) return aPend - bPend;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+
+    const canReceiveAlerts = staff || lopTruong;
+    const pendingCount = canReceiveAlerts ? list.filter(r => r.status === 'pending').length : 0;
+
+    res.json({
+      success: true,
+      reports: list.slice(0, 60),
+      pendingCount,
+      canReceiveAlerts,
+      canSubmitReports: staff || lopTruong || toTruong
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Tổ trưởng (hoặc Lớp trưởng+) gửi báo cáo tổ viên nhập sai điểm -> gửi lên Lớp trưởng trở lên
+router.post('/report-mismatch', requireAuth, reportLimiter, async (req, res) => {
+  const { classId, targetUid, subjectId, semester, columnLabel, enteredValue, expectedValue, note } = req.body || {};
+
+  if (!isValidKey(classId) || !isValidKey(targetUid)) {
+    return res.status(400).json({ success: false, message: 'Thiếu hoặc sai mã lớp / học sinh!' });
+  }
+
+  const cleanColumn = typeof columnLabel === 'string' ? columnLabel.trim().slice(0, 60) : '';
+  const cleanNote = typeof note === 'string' ? note.trim().slice(0, 600) : '';
+  const cleanEntered = enteredValue !== undefined && enteredValue !== null ? String(enteredValue).trim().slice(0, 30) : '';
+  const cleanExpected = expectedValue !== undefined && expectedValue !== null ? String(expectedValue).trim().slice(0, 30) : '';
+
+  if (!cleanNote && !cleanColumn) {
+    return res.status(400).json({ success: false, message: 'Vui lòng mô tả cột điểm hoặc nội dung sai lệch!' });
+  }
+
+  try {
+    const db = getDB();
+    const sessionUser = req.session.user;
+
+    const [leaderInfo, groupInfo] = await Promise.all([
+      isClassLeaderOrAbove(db, sessionUser, classId),
+      isGroupLeaderForTarget(db, sessionUser.uid, classId, targetUid)
+    ]);
+
+    if (!leaderInfo.ok && !groupInfo) {
+      return res.status(403).json({
+        success: false,
+        message: 'Chỉ Tổ trưởng (trong tổ của bạn) hoặc Lớp trưởng trở lên mới có quyền gửi báo cáo kiểm tra điểm!'
+      });
+    }
+
+    const [clsSnap, targetSnap, reporterSnap] = await Promise.all([
+      db.ref(`classes/${classId}`).once('value'),
+      db.ref(`users/${targetUid}`).once('value'),
+      db.ref(`users/${sessionUser.uid}`).once('value')
+    ]);
+
+    if (!clsSnap.exists()) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy lớp học!' });
+    }
+    const clsData = clsSnap.val() || {};
+    if (!clsData.students?.[targetUid] && !groupInfo) {
+      return res.status(404).json({ success: false, message: 'Học sinh không thuộc lớp học này!' });
+    }
+
+    const targetData = targetSnap.val() || {};
+    const reporterData = reporterSnap.val() || {};
+
+    let cleanSubjectId = '';
+    let subName = 'Chung / Chưa chọn môn';
+    if (typeof subjectId === 'string' && isValidKey(subjectId)) {
+      const subSnap = await db.ref(`subjects/${subjectId}/name`).once('value');
+      if (subSnap.exists()) {
+        cleanSubjectId = subjectId;
+        subName = subSnap.val();
+      }
+    }
+
+    const ref = db.ref(`gradeReports/${classId}`).push();
+    const report = {
+      id: ref.key,
+      classId,
+      className: clsData.name || '',
+      groupName: groupInfo?.groupName || '',
+      targetUid,
+      targetName: targetData.fullName || targetData.email || targetUid,
+      targetCode: targetData.studentCode || '',
+      subjectId: cleanSubjectId,
+      subjectName: subName,
+      semester: Number(semester) === 2 ? 2 : 1,
+      columnLabel: cleanColumn,
+      enteredValue: cleanEntered,
+      expectedValue: cleanExpected,
+      note: cleanNote,
+      reporterUid: sessionUser.uid,
+      reporterName: reporterData.fullName || sessionUser.fullName || sessionUser.email,
+      reporterRole: reporterData.role || sessionUser.role,
+      reporterClassRole: reporterData.classRole || '',
+      status: 'pending',
+      createdAt: Date.now()
+    };
+
+    await ref.set(report);
+    await db.ref(`gradeReportPing/${classId}`).set({ updatedAt: Date.now() });
+
+    res.json({ success: true, report });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Lớp trưởng trở lên đánh dấu đã xử lý / xác nhận báo cáo
+router.put('/reports/:classId/:reportId/resolve', requireAuth, validateParams('classId', 'reportId'), async (req, res) => {
+  const { classId, reportId } = req.params;
+  const status = ['resolved', 'dismissed', 'pending'].includes(req.body?.status) ? req.body.status : 'resolved';
+  const resolvedNote = typeof req.body?.resolvedNote === 'string' ? req.body.resolvedNote.trim().slice(0, 300) : '';
+
+  try {
+    const db = getDB();
+    const leader = await isClassLeaderOrAbove(db, req.session.user, classId);
+    if (!leader.ok) {
+      return res.status(403).json({
+        success: false,
+        message: 'Chỉ Lớp trưởng trở lên (Lớp trưởng, Giáo viên, Modder, Admin) mới có quyền xử lý báo cáo!'
+      });
+    }
+
+    const reportRef = db.ref(`gradeReports/${classId}/${reportId}`);
+    const snap = await reportRef.once('value');
+    if (!snap.exists()) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy báo cáo!' });
+    }
+
+    const uSnap = await db.ref(`users/${req.session.user.uid}/fullName`).once('value');
+    const resolverName = uSnap.val() || req.session.user.fullName || req.session.user.email;
+
+    await reportRef.update({
+      status,
+      resolvedBy: req.session.user.uid,
+      resolvedByName: resolverName,
+      resolvedByRole: leader.roleLabel,
+      resolvedNote,
+      resolvedAt: Date.now()
+    });
+    await db.ref(`gradeReportPing/${classId}`).set({ updatedAt: Date.now() });
+
+    res.json({ success: true, status });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Xóa báo cáo sai điểm (Lớp trưởng+ của lớp hoặc chính người gửi)
+router.delete('/reports/:classId/:reportId', requireAuth, validateParams('classId', 'reportId'), async (req, res) => {
+  const { classId, reportId } = req.params;
+  try {
+    const db = getDB();
+    const reportRef = db.ref(`gradeReports/${classId}/${reportId}`);
+    const snap = await reportRef.once('value');
+    if (!snap.exists()) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy báo cáo!' });
+    }
+    const report = snap.val();
+    const leader = await isClassLeaderOrAbove(db, req.session.user, classId);
+    if (!leader.ok && report.reporterUid !== req.session.user.uid) {
+      return res.status(403).json({ success: false, message: 'Bạn không có quyền xóa báo cáo này!' });
+    }
+
+    await reportRef.remove();
+    await db.ref(`gradeReportPing/${classId}`).set({ updatedAt: Date.now() });
+    res.json({ success: true });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

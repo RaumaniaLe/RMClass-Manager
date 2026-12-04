@@ -27,6 +27,25 @@ function isStaff() {
   return ['admin', 'modder', 'teacher'].includes(currentUser?.role);
 }
 
+function getEffectiveClassRole(uid = currentUser?.uid) {
+  if (!uid) return '';
+  return (allUsers[uid]?.classRole || (currentUser?.uid === uid ? currentUser?.classRole : '') || '').toString().trim();
+}
+
+function isLopTruong(uid = currentUser?.uid) {
+  const r = getEffectiveClassRole(uid);
+  return r === 'lop_truong' || r.toLowerCase().includes('lớp trưởng');
+}
+
+function isToTruong(uid = currentUser?.uid) {
+  const r = getEffectiveClassRole(uid);
+  return r === 'to_truong' || r.toLowerCase().includes('tổ trưởng');
+}
+
+function isLopTruongOrAbove() {
+  return isStaff() || isLopTruong();
+}
+
 function getClassRoleLabel(roleKey) {
   return CLASS_ROLES[roleKey] || roleKey || '';
 }
@@ -82,8 +101,12 @@ window.addEventListener('load', async () => {
 // ===== SAU KHI ĐĂNG NHẬP =====
 async function onUserLoggedIn(user) {
   currentUser = user;
-  updateNavbar(user);
+  cachedGradeReports = [];
+  lastKnownPendingReportCount = null;
   await loadGlobalData();
+  updateNavbar(user);
+  bindGlobalGradeReportPing();
+  loadGradeReports({ initial: true });
   navigateTo('home');
   renderHome();
   showToast(`Chào mừng, ${user.fullName || user.email}! 👋`, 'success');
@@ -110,15 +133,21 @@ function updateNavbar(user) {
   const avatarEl = document.getElementById('user-avatar');
   const logoutBtn = document.getElementById('btn-logout');
   const settingsBtn = document.getElementById('btn-settings');
+  const bellBtn = document.getElementById('btn-grade-reports-alert');
+  const bellCount = document.getElementById('report-bell-count');
   const adminLinks = document.querySelectorAll('.admin-only');
   const modOrAdminLinks = document.querySelectorAll('.mod-or-admin-only');
   const staffLinks = document.querySelectorAll('.staff-only');
 
   if (user) {
-    nameEl.textContent = user.fullName || user.email;
+    const nick = user.nickname || allUsers[user.uid]?.nickname || '';
+    nameEl.textContent = (user.fullName || user.email) + (nick ? ` (${nick})` : '');
     avatarEl.innerHTML = renderAvatarHtml(user, '🎓');
     logoutBtn.style.display = 'flex';
     if (settingsBtn) settingsBtn.style.display = 'flex';
+    if (bellBtn) {
+      bellBtn.style.display = (isStaff() || isLopTruong() || isToTruong()) ? 'flex' : 'none';
+    }
     adminLinks.forEach(el => el.style.display = user.role === 'admin' ? 'flex' : 'none');
     modOrAdminLinks.forEach(el => el.style.display = ['admin', 'modder'].includes(user.role) ? 'flex' : 'none');
     staffLinks.forEach(el => el.style.display = ['admin', 'modder', 'teacher'].includes(user.role) ? 'flex' : 'none');
@@ -127,6 +156,12 @@ function updateNavbar(user) {
     avatarEl.innerHTML = '👤';
     logoutBtn.style.display = 'none';
     if (settingsBtn) settingsBtn.style.display = 'none';
+    if (bellBtn) bellBtn.style.display = 'none';
+    if (bellCount) bellCount.style.display = 'none';
+    cachedGradeReports = [];
+    lastKnownPendingReportCount = null;
+    const grBoard = document.getElementById('grade-reports-board');
+    if (grBoard) { grBoard.style.display = 'none'; grBoard.innerHTML = ''; }
     adminLinks.forEach(el => el.style.display = 'none');
     modOrAdminLinks.forEach(el => el.style.display = 'none');
     staffLinks.forEach(el => el.style.display = 'none');
@@ -254,8 +289,56 @@ function renderHome() {
     }).join('');
   }
 
-  // Render bảng thông báo & bảng xếp hạng + ghim vinh danh theo tuần
+  // Render banner phát hành chính thức, bảng thông báo & bảng xếp hạng + ghim vinh danh theo tuần
+  renderReleaseBanner();
   renderAnnouncementAndHonorBoards();
+}
+
+function renderReleaseBanner() {
+  const el = document.getElementById('release-announcement-banner');
+  if (!el || !currentUser) return;
+  if (localStorage.getItem('release_1_2_0_banner_hidden') === '1') {
+    el.innerHTML = '';
+    return;
+  }
+  el.innerHTML = `
+    <div class="release-banner-card">
+      <div class="release-banner-top">
+        <span class="release-banner-badge">🚀 CHÍNH THỨC RELEASE 1.2.0</span>
+        <button type="button" class="release-banner-dismiss" onclick="dismissReleaseBanner()"><i class="fas fa-times"></i> Ẩn thông báo</button>
+      </div>
+      <h3>🎉 Thông Báo Release Toàn Thể — RMClass Manager Chính Thức Phát Hành!</h3>
+      <p>
+        Tất cả các bản vá và nâng cấp quan trọng (bảo mật 3 lớp, tối ưu giao diện Mobile, mã lớp bí mật, đổi mật khẩu, Admin đổi tên TK, tự đặt biệt danh, Tổ trưởng kiểm tra &amp; báo cáo sai điểm, cửa sổ xác nhận xóa an toàn) đã hoàn tất kiểm thử. Trong quá trình sử dụng, mong mọi người cùng đóng góp và báo cáo ngay nếu phát hiện lỗi (bugs)!
+      </p>
+      <div class="release-banner-actions">
+        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#BF360C;font-weight:700;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openBugReportOnForum()">
+          <i class="fas fa-bug"></i> Báo cáo Bugs trên Forum
+        </button>
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.18);color:white;font-weight:600;border:1px solid rgba(255,255,255,0.35);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="navigateTo('about')">
+          <i class="fas fa-history"></i> Xem Update Log &amp; Tính năng
+        </button>
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.18);color:white;font-weight:600;border:1px solid rgba(255,255,255,0.35);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openQuickFixModal()">
+          <i class="fas fa-wrench"></i> Sửa lỗi nhanh
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+function dismissReleaseBanner() {
+  localStorage.setItem('release_1_2_0_banner_hidden', '1');
+  const el = document.getElementById('release-announcement-banner');
+  if (el) el.innerHTML = '';
+}
+
+function openBugReportOnForum() {
+  navigateTo('forum');
+  setTimeout(() => {
+    if (typeof openCreateForumPostModal === 'function') {
+      openCreateForumPostModal('Báo lỗi');
+    }
+  }, 150);
 }
 
 function openJoinClassByCodeModal() {
@@ -322,7 +405,258 @@ function bindHomeRealtimeListeners() {
 
 async function renderAnnouncementAndHonorBoards() {
   bindHomeRealtimeListeners();
-  await Promise.all([loadAnnouncementsAndHonors(), renderWeeklyHonorBoard()]);
+  await Promise.all([loadAnnouncementsAndHonors(), renderWeeklyHonorBoard(), loadGradeReports()]);
+}
+
+// ===== BÁO CÁO SAI ĐIỂM TỪ TỔ TRƯỞNG -> LỚP TRƯỞNG TRỞ LÊN (1.1.5) =====
+let cachedGradeReports = [];
+let gradeReportsCanReceive = false;
+let gradeReportsCanSubmit = false;
+let gradeReportsPendingCount = 0;
+let lastKnownPendingReportCount = null;
+let gradeReportPingBound = false;
+
+function bindGlobalGradeReportPing() {
+  if (gradeReportPingBound || !firebaseDb) return;
+  gradeReportPingBound = true;
+  let firstFire = true;
+  firebaseDb.ref('gradeReportPing').on('value', () => {
+    if (firstFire) {
+      firstFire = false;
+      return;
+    }
+    if (!currentUser) return;
+    loadGradeReports({ notifyOnIncrease: true });
+  });
+}
+
+async function loadGradeReports({ initial = false, notifyOnIncrease = false } = {}) {
+  if (!currentUser) return;
+  try {
+    const res = await apiCall('/api/grades/reports/list');
+    if (!res.success) return;
+
+    const prevPending = lastKnownPendingReportCount;
+    cachedGradeReports = res.reports || [];
+    gradeReportsCanReceive = Boolean(res.canReceiveAlerts);
+    gradeReportsCanSubmit = Boolean(res.canSubmitReports);
+    gradeReportsPendingCount = Number(res.pendingCount || 0);
+    lastKnownPendingReportCount = gradeReportsPendingCount;
+
+    const bellBtn = document.getElementById('btn-grade-reports-alert');
+    const bellCount = document.getElementById('report-bell-count');
+    if (bellBtn) {
+      bellBtn.style.display = (gradeReportsCanReceive || gradeReportsCanSubmit) ? 'flex' : 'none';
+    }
+    if (bellCount) {
+      if (gradeReportsCanReceive && gradeReportsPendingCount > 0) {
+        bellCount.textContent = gradeReportsPendingCount > 99 ? '99+' : String(gradeReportsPendingCount);
+        bellCount.style.display = 'inline-flex';
+      } else {
+        bellCount.style.display = 'none';
+      }
+    }
+
+    if (gradeReportsCanReceive && gradeReportsPendingCount > 0) {
+      if (notifyOnIncrease && prevPending !== null && gradeReportsPendingCount > prevPending) {
+        showToast('🚨 Có báo cáo sai điểm mới từ Tổ trưởng gửi lên Lớp trưởng+!', 'warning', 6000);
+      } else if (initial) {
+        showToast(`🚨 Có ${gradeReportsPendingCount} báo cáo sai điểm đang chờ Lớp trưởng+ kiểm tra!`, 'warning', 4500);
+      }
+    }
+
+    renderGradeReportsBoardUI();
+  } catch (err) {
+    console.error('loadGradeReports error:', err);
+  }
+}
+
+function buildGradeReportsListHtml(reports) {
+  if (!reports || reports.length === 0) {
+    return `<p class="text-muted">Chưa có báo cáo sai điểm nào.</p>`;
+  }
+  return reports.map(r => {
+    const statusBadge = r.status === 'resolved'
+      ? '<span class="badge badge-success">✅ Đã xử lý</span>'
+      : r.status === 'dismissed'
+        ? '<span class="badge">✖️ Đã bỏ qua</span>'
+        : '<span class="badge badge-danger">⏳ Chờ kiểm tra</span>';
+
+    const repRoleLabel = r.reporterRole === 'admin'
+      ? '👑 Admin'
+      : r.reporterRole === 'modder'
+        ? '🛡️ Modder'
+        : r.reporterRole === 'teacher'
+          ? '👩‍🏫 Giáo viên'
+          : r.reporterClassRole
+            ? getClassRoleLabel(r.reporterClassRole)
+            : '🎓 Học sinh';
+
+    const canDelete = gradeReportsCanReceive || r.reporterUid === currentUser?.uid;
+
+    return `
+      <div class="grade-report-item ${r.status || 'pending'}">
+        <div class="announcement-item-head">
+          <div class="announcement-title" style="font-size:14.5px">
+            🚨 <strong>${escapeHtml(r.targetName || r.targetUid)}</strong>
+            ${r.targetCode ? `<small class="text-muted">(${escapeHtml(r.targetCode)})</small>` : ''}
+            <span class="badge badge-primary">🏫 Lớp ${escapeHtml(r.className || '')}</span>
+            ${r.groupName ? `<span class="badge badge-warning">👥 ${escapeHtml(r.groupName)}</span>` : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:6px">
+            ${statusBadge}
+            ${canDelete ? `<button class="btn-icon" title="Xóa báo cáo" onclick="deleteGradeReport('${r.classId}','${r.id}')"><i class="fas fa-trash" style="color:var(--danger);font-size:12px"></i></button>` : ''}
+          </div>
+        </div>
+        <div style="font-size:13px;color:var(--text);margin-bottom:6px">
+          <strong>📚 ${escapeHtml(r.subjectName || 'Chung')}</strong> (HK${r.semester || 1})
+          ${r.columnLabel ? ` • Cột: <strong>${escapeHtml(r.columnLabel)}</strong>` : ''}
+          ${r.enteredValue ? ` • Điểm đang nhập: <strong style="color:var(--danger)">${escapeHtml(r.enteredValue)}</strong>` : ''}
+          ${r.expectedValue ? ` → Đề xuất đúng: <strong style="color:var(--success)">${escapeHtml(r.expectedValue)}</strong>` : ''}
+        </div>
+        ${r.note ? `<div class="announcement-body">${escapeHtml(r.note)}</div>` : ''}
+        <div class="announcement-meta">
+          <span>${repRoleLabel}: <strong>${escapeHtml(r.reporterName || '')}</strong></span>
+          <span>🕒 ${r.createdAt ? new Date(r.createdAt).toLocaleString('vi-VN') : ''}</span>
+          ${r.resolvedByName ? `<span>✅ Xử lý bởi <strong>${escapeHtml(r.resolvedByName)}</strong> (${escapeHtml(r.resolvedByRole || '')})</span>` : ''}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
+          ${gradeReportsCanReceive ? `
+            <button class="btn-secondary btn-sm" onclick="openStudentGradesFromReport('${r.classId}','${r.targetUid}')">
+              <i class="fas fa-table"></i> Xem bảng điểm
+            </button>
+          ` : ''}
+          ${gradeReportsCanReceive && r.status === 'pending' ? `
+            <button class="btn-success btn-sm" onclick="resolveGradeReport('${r.classId}','${r.id}','resolved')">
+              <i class="fas fa-check"></i> Đánh dấu đã xử lý
+            </button>
+            <button class="btn-secondary btn-sm" onclick="resolveGradeReport('${r.classId}','${r.id}','dismissed')">
+              <i class="fas fa-times"></i> Bỏ qua
+            </button>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderGradeReportsBoardUI() {
+  const board = document.getElementById('grade-reports-board');
+  if (!board || !currentUser) return;
+
+  const shouldShow = gradeReportsCanReceive
+    ? cachedGradeReports.length > 0
+    : (gradeReportsCanSubmit && cachedGradeReports.length > 0);
+
+  if (!shouldShow) {
+    board.style.display = 'none';
+    board.innerHTML = '';
+    return;
+  }
+
+  board.style.display = 'block';
+  const titleText = gradeReportsCanReceive
+    ? '🚨 Thông Báo Báo Cáo Sai Điểm (Tổ trưởng → Lớp trưởng+)'
+    : '🚩 Báo Cáo Sai Điểm Bạn Đã Gửi Lên Lớp Trưởng+';
+
+  board.innerHTML = `
+    <div class="grade-report-card">
+      <div class="honor-header">
+        <h3 style="color:#B71C1C">${titleText}</h3>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          ${gradeReportsPendingCount > 0
+            ? `<span class="badge badge-danger">⏳ ${gradeReportsPendingCount} báo cáo chờ kiểm tra</span>`
+            : `<span class="badge badge-success">✅ Đã xử lý hết</span>`}
+          <button class="btn-secondary btn-sm" onclick="loadGradeReports()"><i class="fas fa-sync-alt"></i> Làm mới</button>
+        </div>
+      </div>
+      ${buildGradeReportsListHtml(cachedGradeReports.slice(0, 8))}
+      ${cachedGradeReports.length > 8 ? `
+        <div style="text-align:center;margin-top:8px">
+          <button class="btn-secondary btn-sm" onclick="openGradeReportsModal()">Xem toàn bộ (${cachedGradeReports.length}) báo cáo</button>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+async function openGradeReportsModal() {
+  await loadGradeReports();
+  const titleText = gradeReportsCanReceive
+    ? 'Thông Báo Báo Cáo Sai Điểm (Lớp trưởng trở lên)'
+    : 'Lịch Sử Báo Cáo Sai Điểm Đã Gửi';
+  openModal(`
+    <div class="modal-title" style="color:var(--danger)"><i class="fas fa-bell"></i> ${titleText}</div>
+    <p class="text-muted" style="margin-bottom:12px">
+      ${gradeReportsCanReceive
+        ? 'Các báo cáo do Tổ trưởng gửi lên khi phát hiện thành viên nhập sai điểm.'
+        : 'Theo dõi trạng thái xử lý của Lớp trưởng, Giáo viên hoặc Admin đối với báo cáo của bạn.'}
+    </p>
+    <div style="max-height:60vh;overflow-y:auto;padding-right:4px">
+      ${buildGradeReportsListHtml(cachedGradeReports)}
+    </div>
+    <div class="form-actions">
+      <button class="btn-secondary" onclick="loadGradeReports(); closeModal();">Đóng</button>
+    </div>
+  `);
+}
+
+function openStudentGradesFromReport(classId, targetUid) {
+  closeModal();
+  navigateTo('grades');
+  setTimeout(async () => {
+    const clsSel = document.getElementById('grades-class-select');
+    if (clsSel && classId) {
+      clsSel.value = classId;
+      await loadGradesForClass();
+    }
+    const stuSel = document.getElementById('grades-student-select');
+    if (stuSel && targetUid) {
+      stuSel.value = targetUid;
+      loadStudentGrades();
+    }
+  }, 200);
+}
+
+async function resolveGradeReport(classId, reportId, status) {
+  try {
+    const res = await apiCall(`/api/grades/reports/${classId}/${reportId}/resolve`, 'PUT', { status });
+    if (res.success) {
+      showToast(status === 'resolved' ? 'Đã đánh dấu xử lý xong! ✅' : 'Đã bỏ qua báo cáo.', 'success');
+      await loadGradeReports();
+      if (!document.getElementById('modal-overlay')?.classList.contains('hidden')) {
+        openGradeReportsModal();
+      }
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+async function deleteGradeReport(classId, reportId) {
+  const ok = await confirmDialog({
+    title: 'Xóa báo cáo sai điểm',
+    icon: 'fa-trash',
+    tone: 'danger',
+    message: 'Bạn có chắc muốn xóa thông báo báo cáo sai điểm này khỏi danh sách?'
+  });
+  if (!ok) return;
+  try {
+    const res = await apiCall(`/api/grades/reports/${classId}/${reportId}`, 'DELETE');
+    if (res.success) {
+      showToast('Đã xóa báo cáo!', 'success');
+      await loadGradeReports();
+      if (!document.getElementById('modal-overlay')?.classList.contains('hidden')) {
+        openGradeReportsModal();
+      }
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
 }
 
 async function loadAnnouncementsAndHonors() {
@@ -462,7 +796,13 @@ async function submitAnnouncement() {
 }
 
 async function deleteAnnouncement(id) {
-  if (!confirm('Xóa thông báo này?')) return;
+  const ok = await confirmDialog({
+    title: 'Xóa thông báo',
+    icon: 'fa-trash',
+    tone: 'danger',
+    message: 'Thông báo sẽ bị gỡ khỏi bảng tin Trang chủ của lớp/trường.'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/announcements/${id}`, 'DELETE');
     if (res.success) {
@@ -650,7 +990,13 @@ async function submitPinHonor() {
 }
 
 async function unpinHonorStudent(id) {
-  if (!confirm('Bỏ ghim vinh danh học sinh này?')) return;
+  const ok = await confirmDialog({
+    title: 'Bỏ ghim vinh danh',
+    icon: 'fa-thumbtack',
+    tone: 'warning',
+    message: 'Gỡ thẻ vinh danh học sinh này khỏi Bảng Vinh Danh Trang chủ?'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/announcements/honors/${id}`, 'DELETE');
     if (res.success) {
@@ -681,19 +1027,28 @@ async function openAccountSettings() {
         ${renderAvatarHtml(profile, '🎓')}
       </div>
       <div>
-        <div style="font-weight:700;font-size:16px">${profile.fullName || currentUser.email}</div>
-        <div class="text-muted">${currentUser.email} &nbsp;|&nbsp; ${currentUser.role === 'admin' ? '👑 Admin' : currentUser.role === 'modder' ? '🛡️ Modder' : currentUser.role === 'teacher' ? '👩‍🏫 Giáo viên' : '🎓 Học sinh'}</div>
+        <div style="font-weight:700;font-size:16px">
+          ${escapeHtml(profile.fullName || currentUser.email)}
+          ${profile.nickname ? `<span class="nickname-badge" style="margin-left:6px">🏷️ ${escapeHtml(profile.nickname)}</span>` : ''}
+        </div>
+        <div class="text-muted">${escapeHtml(currentUser.email)} &nbsp;|&nbsp; ${currentUser.role === 'admin' ? '👑 Admin' : currentUser.role === 'modder' ? '🛡️ Modder' : currentUser.role === 'teacher' ? '👩‍🏫 Giáo viên' : '🎓 Học sinh'}</div>
+      </div>
+    </div>
+
+    <div class="form-row">
+      <div class="form-group">
+        <label>Họ và tên hiển thị</label>
+        <input type="text" id="settings-fullname" class="form-input" value="${escapeHtml(profile.fullName || '')}" maxlength="80" placeholder="Nhập họ tên..."/>
+      </div>
+      <div class="form-group">
+        <label><i class="fas fa-tag"></i> Biệt danh (tất cả tài khoản đều tự đặt được)</label>
+        <input type="text" id="settings-nickname" class="form-input" value="${escapeHtml(profile.nickname || '')}" maxlength="50" placeholder="VD: Biệt danh cá nhân của bạn..."/>
       </div>
     </div>
 
     <div class="form-group">
-      <label>Họ và tên hiển thị</label>
-      <input type="text" id="settings-fullname" class="form-input" value="${profile.fullName || ''}" placeholder="Nhập họ tên..."/>
-    </div>
-
-    <div class="form-group">
       <label>Khẩu hiệu / Giới thiệu ngắn</label>
-      <input type="text" id="settings-bio" class="form-input" value="${profile.bio || ''}" placeholder="VD: Cố gắng học tốt mỗi ngày!"/>
+      <input type="text" id="settings-bio" class="form-input" value="${escapeHtml(profile.bio || '')}" maxlength="160" placeholder="VD: Cố gắng học tốt mỗi ngày!"/>
     </div>
 
     <div class="form-group">
@@ -851,6 +1206,7 @@ function handleAvatarFileUpload(input) {
 
 async function saveAccountSettings() {
   const fullName = document.getElementById('settings-fullname').value.trim();
+  const nickname = document.getElementById('settings-nickname')?.value.trim() || '';
   const bio = document.getElementById('settings-bio').value.trim();
   if (!fullName) {
     showToast('Họ và tên không được để trống!', 'warning');
@@ -860,13 +1216,14 @@ async function saveAccountSettings() {
   try {
     const res = await apiCall('/api/user/profile', 'PUT', {
       fullName,
+      nickname,
       bio,
       avatar: selectedSettingsAvatar
     });
     if (res.success) {
-      currentUser = { ...currentUser, fullName, bio, avatar: selectedSettingsAvatar };
+      currentUser = { ...currentUser, fullName, nickname, bio, avatar: selectedSettingsAvatar };
       if (allUsers[currentUser.uid]) {
-        allUsers[currentUser.uid] = { ...allUsers[currentUser.uid], fullName, bio, avatar: selectedSettingsAvatar };
+        allUsers[currentUser.uid] = { ...allUsers[currentUser.uid], fullName, nickname, bio, avatar: selectedSettingsAvatar };
       }
       updateNavbar(currentUser);
       renderHome();
@@ -885,10 +1242,10 @@ function openTermsModal() {
   openModal(`
     <div class="modal-title"><i class="fas fa-file-contract"></i> Điều Khoản &amp; Thỏa Thuận Sử Dụng</div>
     <div style="font-size:13px;line-height:1.65;color:var(--text);max-height:60vh;overflow-y:auto;padding-right:6px">
-      <p style="margin-bottom:10px">Chào mừng bạn đến với <strong>RMClass Manager</strong> (<em>Raumania Class Manager</em> — <span class="version-pill-dark">Pre-release 1.1.0</span>). Bằng việc tạo tài khoản và truy cập hệ thống, bạn xác nhận đã đọc và đồng ý với các điều khoản &amp; thỏa thuận sau:</p>
+      <p style="margin-bottom:10px">Chào mừng bạn đến với <strong>RMClass Manager</strong> (<em>Raumania Class Manager</em> — <span class="version-pill-dark">Release 1.2.0</span>). Bằng việc tạo tài khoản và truy cập hệ thống, bạn xác nhận đã đọc và đồng ý với các điều khoản &amp; thỏa thuận sau:</p>
       <ol style="padding-left:18px;display:flex;flex-direction:column;gap:8px">
         <li><strong>Thỏa thuận về giá trị điểm số (SMAS):</strong> Mọi điểm số hiển thị trên web và trong các tệp Excel/Word xuất ra <em>"Chỉ là điểm của bạn đã biết, ko phải điểm nhập vô smas nên ko đc sử dụng để đối chiếu điểm số"</em>.</li>
-        <li><strong>Trách nhiệm trung thực dữ liệu:</strong> Học sinh chỉ được nhập điểm đúng với kết quả thật của bản thân vào các ô còn trống; sau khi lưu, quyền sửa thuộc về Admin và Giáo viên.</li>
+        <li><strong>Trách nhiệm trung thực dữ liệu:</strong> Học sinh chỉ được nhập điểm đúng với kết quả thật của bản thân vào các ô còn trống; sau khi lưu, quyền sửa thuộc về Admin và Giáo viên. Tổ trưởng kiểm tra điểm tổ viên và có quyền báo cáo trung thực sai sót lên Lớp trưởng trở lên.</li>
         <li><strong>Thỏa thuận quyền riêng tư &amp; Bảo mật:</strong> Người dùng tự bảo mật thông tin đăng nhập. Hệ thống chỉ cho phép chính học sinh, Giáo viên, Admin, Lớp trưởng (phạm vi lớp) và Tổ trưởng (phạm vi tổ) truy cập điểm theo phân quyền.</li>
         <li><strong>Quy tắc ứng xử học đường:</strong> Sử dụng ngôn từ văn minh trên Chat lớp, Forum, biệt danh và ảnh đại diện. Nghiêm cấm spam, mạo danh hoặc đăng nội dung vi phạm nội quy nhà trường.</li>
         <li><strong>Quyền điều hành của Ban quản trị:</strong> Giáo viên, Ban cán sự và Admin có quyền nhắc nhở, chấm điểm trật tự, xóa nội dung vi phạm, khóa hoặc đặt lại tài khoản nếu vi phạm thỏa thuận.</li>
@@ -905,10 +1262,11 @@ function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><i class="fas fa-graduation-cap"></i> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Pre-release 1.1.0</span> là hệ thống quản lý lớp học theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Release 1.2.0</span> là hệ thống quản lý lớp học theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
       <div style="background:#F4F8FB;border:1px solid var(--border-light);padding:10px 12px;border-radius:8px;margin-bottom:12px">
         <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">👨‍💻 Devlog đội ngũ:</div>
         <div>• Leader Dev and Tester: <strong>Raumania Le^</strong></div>
+        <div>• Tester: <strong>Nguyễn Kim Đức Huy</strong></div>
         <div>• Script and Fix Bug: <strong>Antigravity models</strong></div>
       </div>
       <div style="background:#E8F5E9;border:1px solid #C8E6C9;padding:10px 12px;border-radius:8px;color:#1B5E20;font-size:12.5px">
@@ -1047,6 +1405,24 @@ function quickFixHardReset() {
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
   {
+    version: 'Release 1.2.0',
+    topic: '🎉 Bản Phát Hành Chính Thức — Tổng hợp các bản vá, Cửa sổ xác nhận & Kênh báo cáo Bugs',
+    date: '04/12/2026',
+    changes: '• Chính thức phát hành bản Release 1.2.0 sau khi hoàn tất kiểm thử toàn bộ hệ thống và áp dụng đầy đủ các bản vá từ Demo → Beta → Pre-release.\n• Hiển thị Thông báo Release toàn thể ở Trang chủ và mở chuyên mục 🐛 Báo lỗi (Bug Report) ngay trên Forum để mọi thành viên cùng đóng góp báo cáo lỗi nếu phát sinh.\n• Thay thế toàn bộ hộp thoại xác nhận mặc định bằng hệ thống cửa sổ xác nhận trực quan và an toàn (đặc biệt cửa sổ Xóa lớp có xem trước tác động, tự động gỡ classId học sinh và tùy chọn dọn dữ liệu điểm/trật tự/chat).\n• Nâng cấp cảnh báo 2 lớp trước khi xóa vĩnh viễn lớp học, môn học, tài khoản hoặc reset dữ liệu toàn lớp.'
+  },
+  {
+    version: 'New function 1.1.5',
+    topic: 'Tổ trưởng kiểm tra điểm tổ viên & Báo cáo sai điểm gửi Lớp trưởng trở lên',
+    date: '04/12/2026',
+    changes: '• Tổ trưởng khi xem Bảng điểm được gợi ý nhanh danh sách các thành viên trong tổ để kiểm tra và đối chiếu từng con điểm đã nhập.\n• Bổ sung nút "🚨 Báo cáo sai điểm" (trên thanh thông tin & từng dòng môn học), tự điền cột điểm hiện tại để Tổ trưởng gửi chi tiết sai lệch.\n• Thông báo báo cáo được gửi real-time tới Lớp trưởng, Giáo viên, Modder và Admin qua chuông thông báo trên thanh điều hướng, thông báo nổi (Toast) và Bảng Báo Cáo Sai Điểm ở Trang chủ.\n• Lớp trưởng trở lên có thể bấm nhảy thẳng tới bảng điểm học sinh liên quan, đánh dấu "Đã xử lý" hoặc "Bỏ qua".'
+  },
+  {
+    version: 'Account patch 1.1.1',
+    topic: 'Chức năng Đổi tên tài khoản cho Admin & Tự đặt biệt danh cho toàn bộ tài khoản',
+    date: '04/12/2026',
+    changes: '• Thêm tính năng Đổi tên tài khoản cho riêng Admin (áp dụng cho mọi tài khoản Học sinh, Giáo viên, Modder và Admin kể cả bản thân) tại Quản lý → Tài khoản và Tools Admin, đồng bộ cả Firebase Auth displayName.\n• Thêm tính năng Tự đặt biệt danh cho toàn bộ tài khoản (Học sinh, Giáo viên, Modder, Admin) ngay trong Cài đặt tài khoản và hiển thị đồng bộ trên thanh điều hướng, bảng điểm, chat lớp, forum và điểm trật tự.'
+  },
+  {
     version: 'Pre-release 1.1.0',
     topic: 'Đổi mật khẩu tài khoản, Mã tham gia lớp bảo mật & Sửa triệt để giao diện Mobile',
     date: '04/12/2026',
@@ -1152,7 +1528,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="Pre-release 1.1.0" placeholder="VD: v1.1.0"/>
+        <input type="text" id="ul-version" class="form-input" value="Release 1.2.0" placeholder="VD: v1.2.0"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>
@@ -1194,7 +1570,7 @@ async function submitUpdateLog() {
   }
 }
 
-// ===== MODAL =====
+// ===== MODAL & CUSTOM CONFIRM WINDOWS =====
 function openModal(htmlContent) {
   document.getElementById('modal-content').innerHTML = htmlContent;
   document.getElementById('modal-overlay').classList.remove('hidden');
@@ -1204,6 +1580,125 @@ function closeModal(e) {
     document.getElementById('modal-overlay').classList.add('hidden');
   }
 }
+
+let confirmModalState = null;
+
+function showConfirmModal({
+  title = 'Xác nhận thao tác',
+  icon = 'fa-exclamation-triangle',
+  tone = 'danger',
+  targetLabel = '',
+  message = '',
+  details = [],
+  requireCheck = false,
+  checkLabel = 'Tôi đã kiểm tra kỹ và xác nhận muốn thực hiện thao tác này',
+  extraCheckboxes = [],
+  confirmText = 'Xác nhận',
+  cancelText = 'Hủy'
+} = {}) {
+  return new Promise((resolve) => {
+    if (confirmModalState?.resolve) {
+      confirmModalState.resolve({ confirmed: false, extras: {} });
+    }
+    const overlay = document.getElementById('confirm-overlay');
+    const box = document.getElementById('confirm-modal-box');
+    const content = document.getElementById('confirm-modal-content');
+    if (!overlay || !box || !content) {
+      resolve({ confirmed: false, extras: {} });
+      return;
+    }
+
+    confirmModalState = {
+      resolve,
+      extraIds: extraCheckboxes.map(c => c.id)
+    };
+
+    box.className = `modal confirm-modal-box tone-${tone}`;
+    const btnClass = tone === 'danger' ? 'btn-danger' : 'btn-primary';
+
+    content.innerHTML = `
+      <div class="confirm-header">
+        <div class="confirm-icon-circle"><i class="fas ${escapeHtml(icon)}"></i></div>
+        <div>
+          <div class="modal-title" style="margin:0;font-size:17px">${escapeHtml(title)}</div>
+          ${targetLabel ? `<div style="font-size:13px;color:var(--text-secondary);margin-top:2px">Đối tượng: <strong>${escapeHtml(targetLabel)}</strong></div>` : ''}
+        </div>
+      </div>
+      ${message ? `<div class="confirm-target-box">${escapeHtml(message)}</div>` : ''}
+      ${details.length > 0 ? `<ul class="confirm-detail-list">${details.map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul>` : ''}
+      ${extraCheckboxes.map(c => `
+        <label class="confirm-check-row" for="${escapeHtml(c.id)}">
+          <input type="checkbox" id="${escapeHtml(c.id)}" ${c.checked ? 'checked' : ''}/>
+          <span>${escapeHtml(c.label)}</span>
+        </label>
+      `).join('')}
+      ${requireCheck ? `
+        <label class="confirm-check-row confirm-safety-box" for="confirm-safety-ack">
+          <input type="checkbox" id="confirm-safety-ack" onchange="toggleConfirmSafetyBtn()"/>
+          <span>${escapeHtml(checkLabel)}</span>
+        </label>
+      ` : ''}
+      <div class="form-actions" style="justify-content:flex-end;margin-top:18px">
+        <button type="button" class="btn-secondary" onclick="resolveConfirmModal(false)">${escapeHtml(cancelText)}</button>
+        <button type="button" id="confirm-submit-btn" class="${btnClass}" ${requireCheck ? 'disabled style="opacity:0.5;cursor:not-allowed"' : ''} onclick="resolveConfirmModal(true)">
+          <i class="fas ${escapeHtml(icon)}"></i> ${escapeHtml(confirmText)}
+        </button>
+      </div>
+    `;
+
+    overlay.classList.remove('hidden');
+  });
+}
+
+function toggleConfirmSafetyBtn() {
+  const ack = document.getElementById('confirm-safety-ack');
+  const btn = document.getElementById('confirm-submit-btn');
+  if (!ack || !btn) return;
+  const ok = Boolean(ack.checked);
+  btn.disabled = !ok;
+  btn.style.opacity = ok ? '1' : '0.5';
+  btn.style.cursor = ok ? 'pointer' : 'not-allowed';
+}
+
+function resolveConfirmModal(confirmed) {
+  const overlay = document.getElementById('confirm-overlay');
+  if (overlay) overlay.classList.add('hidden');
+  const state = confirmModalState;
+  confirmModalState = null;
+  if (!state?.resolve) return;
+
+  const extras = {};
+  if (confirmed && Array.isArray(state.extraIds)) {
+    state.extraIds.forEach(id => {
+      extras[id] = Boolean(document.getElementById(id)?.checked);
+    });
+  }
+  state.resolve({ confirmed: Boolean(confirmed), extras });
+}
+
+function cancelConfirmModal(e) {
+  if (!e || e.target === document.getElementById('confirm-overlay')) {
+    resolveConfirmModal(false);
+  }
+}
+
+async function confirmDialog(opts) {
+  const res = await showConfirmModal(opts);
+  return res.confirmed;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  const confirmOv = document.getElementById('confirm-overlay');
+  if (confirmOv && !confirmOv.classList.contains('hidden')) {
+    resolveConfirmModal(false);
+    return;
+  }
+  const modalOv = document.getElementById('modal-overlay');
+  if (modalOv && !modalOv.classList.contains('hidden')) {
+    closeModal();
+  }
+});
 
 // ===== TOAST =====
 function showToast(message, type = 'info', duration = 3500) {

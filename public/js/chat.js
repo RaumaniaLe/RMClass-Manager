@@ -111,6 +111,7 @@ function createChatMessageNode(m) {
           : '';
 
   const canDelete = (staff || isMine) && !String(m.id).startsWith('temp_');
+  const senderNick = uObj?.nickname || '';
   const timeStr = m.timestamp ? new Date(m.timestamp).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '';
 
   const row = document.createElement('div');
@@ -121,6 +122,7 @@ function createChatMessageNode(m) {
     <div class="chat-bubble">
       <div class="chat-sender">
         <span>${escapeHtml(m.senderName || 'Thành viên')}</span>
+        ${senderNick ? `<span class="nickname-badge" style="padding:1px 6px;font-size:10px">🏷️ ${escapeHtml(senderNick)}</span>` : ''}
         ${roleTag}
       </div>
       <div class="chat-text">${escapeHtml(m.text)}</div>
@@ -210,7 +212,13 @@ async function sendChatMessage() {
 }
 
 async function deleteChatMessage(msgId) {
-  if (!confirm('Xóa tin nhắn này?')) return;
+  const ok = await confirmDialog({
+    title: 'Xóa tin nhắn',
+    icon: 'fa-trash',
+    tone: 'danger',
+    message: 'Tin nhắn này sẽ bị gỡ khỏi phòng chat chung của lớp.'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/chat/${currentChatClassId}/${msgId}`, 'DELETE');
     if (res.success) {

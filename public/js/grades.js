@@ -42,6 +42,34 @@ function getAllowedViewableStudents(cls) {
   return myUid && students[myUid] ? [myUid] : [];
 }
 
+function canReportTargetGrade(classId, targetUid) {
+  if (!currentUser || !classId || !targetUid) return { allowed: false, isGroupLeader: false };
+  if (isStaff()) return { allowed: true, isGroupLeader: false, groupName: '' };
+
+  const myRole = (allUsers[currentUser.uid]?.classRole || currentUser.classRole || '').toLowerCase();
+  if (myRole === 'lop_truong' || myRole.includes('lớp trưởng')) {
+    return { allowed: true, isGroupLeader: false, groupName: '' };
+  }
+
+  if (myRole === 'to_truong' || myRole.includes('tổ trưởng')) {
+    const groups = allClasses[classId]?.groups || {};
+    for (const grp of Object.values(groups)) {
+      const members = grp.members || {};
+      if (members[currentUser.uid] && members[targetUid]) {
+        return { allowed: true, isGroupLeader: true, groupName: grp.name || '' };
+      }
+    }
+  }
+  return { allowed: false, isGroupLeader: false };
+}
+
+function selectGradeStudentQuick(uid) {
+  const sel = document.getElementById('grades-student-select');
+  if (!sel) return;
+  sel.value = uid;
+  loadStudentGrades();
+}
+
 function initGradesPage() {
   const sel = document.getElementById('grades-class-select');
   sel.innerHTML = '<option value="">-- Chọn lớp --</option>' +
@@ -80,14 +108,31 @@ async function loadGradesForClass() {
     sel.value = currentUser.uid;
     loadStudentGrades();
   } else {
-    const myRole = (allUsers[currentUser?.uid]?.classRole || '').toLowerCase();
-    const roleHint = (myRole === 'lop_truong' || myRole.includes('lớp trưởng'))
-      ? 'Bạn đang có quyền Lớp trưởng: có thể xem điểm tất cả thành viên trong lớp.'
-      : (myRole === 'to_truong' || myRole.includes('tổ trưởng'))
-        ? 'Bạn đang có quyền Tổ trưởng: có thể xem điểm các thành viên trong tổ của bạn.'
+    const myRole = (allUsers[currentUser?.uid]?.classRole || currentUser?.classRole || '').toLowerCase();
+    const isTT = myRole === 'to_truong' || myRole.includes('tổ trưởng');
+    const isLT = myRole === 'lop_truong' || myRole.includes('lớp trưởng');
+    const roleHint = isLT
+      ? 'Bạn đang có quyền Lớp trưởng: có thể xem điểm tất cả thành viên trong lớp và tiếp nhận báo cáo sai điểm từ Tổ trưởng.'
+      : isTT
+        ? 'Bạn đang có quyền Tổ trưởng: chọn từng tổ viên để kiểm tra điểm đã nhập; nếu phát hiện sai sót, bấm "🚨 Báo cáo sai điểm" để gửi lên Lớp trưởng trở lên.'
         : 'Chọn học sinh để xem và nhập điểm';
+
+    const chipsHtml = (isTT || isLT) && viewableUids.length > 0 ? `
+      <div style="margin-top:14px;text-align:left;max-width:680px;margin-left:auto;margin-right:auto;background:white;padding:14px;border-radius:10px;border:1px solid var(--border-light)">
+        <strong style="font-size:13px;color:var(--primary-dark)">${isTT ? '🚩 Chọn nhanh tổ viên để kiểm tra điểm:' : '⭐ Chọn nhanh học sinh trong lớp:'}</strong>
+        <div class="member-check-chips">
+          ${viewableUids.map(uid => {
+            const stu = allUsers[uid];
+            if (!stu) return '';
+            const label = (stu.fullName || stu.email) + (uid === currentUser?.uid ? ' (Bạn)' : '');
+            return `<button type="button" class="member-check-chip" onclick="selectGradeStudentQuick('${uid}')">🎓 ${escapeHtml(label)}</button>`;
+          }).join('')}
+        </div>
+      </div>
+    ` : '';
+
     document.getElementById('grades-content').innerHTML = `
-      <div class="empty-state"><span>🎓</span><p>${roleHint}</p></div>`;
+      <div class="empty-state"><span>🎓</span><p>${roleHint}</p>${chipsHtml}</div>`;
   }
 }
 
@@ -101,26 +146,34 @@ async function loadStudentGrades() {
   const user = allUsers[uid] || {};
   const cls = allClasses[currentGradesClassId] || {};
   const isSelfStudent = currentUser?.role === 'student' && currentUser?.uid === uid;
+  const reportPerm = canReportTargetGrade(currentGradesClassId, uid);
 
   const infoBar = `
     <div class="smas-notice">
       <i class="fas fa-exclamation-triangle" style="font-size:18px;flex-shrink:0"></i>
       <span>${SMAS_DISCLAIMER}</span>
     </div>
+    ${reportPerm.isGroupLeader && !isSelfStudent ? `
+      <div class="admin-notice" style="background:linear-gradient(135deg,#FFF8E1,#FFF3E0);border-color:#FFB74D;color:#BF360C;margin-bottom:14px">
+        <i class="fas fa-flag"></i>
+        <span><strong>Chế độ Tổ trưởng kiểm tra điểm (${escapeHtml(reportPerm.groupName || 'Tổ của bạn')}):</strong> Đối chiếu các cột điểm tổ viên đã nhập; nếu phát hiện nhập sai, bấm nút <strong>🚨 Báo cáo sai điểm</strong> hoặc biểu tượng 🚨 cạnh tên môn để gửi thông báo cho <strong>Lớp trưởng trở lên</strong>.</span>
+      </div>
+    ` : ''}
     <div class="student-info-bar">
       <div class="student-avatar" style="width:56px;height:56px;border-radius:50%;background:#E3F2FD;display:flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(user, '🎓')}</div>
       <div class="student-info-text">
-        <h3>${user.fullName || user.email} ${getClassRoleBadge(user.classRole)}</h3>
+        <h3>${escapeHtml(user.fullName || user.email)} ${getClassRoleBadge(user.classRole)}</h3>
         <p>
-          <i class="fas fa-id-card"></i> Mã HS: ${user.studentCode || 'N/A'} &nbsp;|&nbsp;
-          <i class="fas fa-chalkboard"></i> Lớp: ${cls.name || ''}
-          ${user.nickname ? `&nbsp;|&nbsp;<span class="nickname-badge">🏷️ ${user.nickname}</span>` : ''}
+          <i class="fas fa-id-card"></i> Mã HS: ${escapeHtml(user.studentCode || 'N/A')} &nbsp;|&nbsp;
+          <i class="fas fa-chalkboard"></i> Lớp: ${escapeHtml(cls.name || '')}
+          ${user.nickname ? `&nbsp;|&nbsp;<span class="nickname-badge">🏷️ ${escapeHtml(user.nickname)}</span>` : ''}
         </p>
         ${isSelfStudent ? `<p style="margin-top:6px;color:var(--info);font-size:12px"><i class="fas fa-info-circle"></i> Bạn có thể nhập điểm vào các ô trống và nhấn <strong>Enter</strong> (hoặc nút Lưu). Sau khi lưu, chỉ Admin/Giáo viên mới có quyền sửa.</p>` : ''}
       </div>
       <div class="no-print" style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
         ${isSelfStudent ? `<button class="btn-success btn-sm" onclick="saveAllPendingStudentGrades()"><i class="fas fa-save"></i> Lưu điểm đã nhập</button>` : ''}
-        ${isStaff() ? `<button class="btn-secondary btn-sm" onclick="openSetNickname('${uid}')"><i class="fas fa-tag"></i> Biệt danh</button>` : ''}
+        ${reportPerm.allowed ? `<button class="btn-danger btn-sm" onclick="openGradeReportModal('${currentGradesClassId}', '${uid}')" title="Báo cáo sai điểm gửi Lớp trưởng trở lên"><i class="fas fa-flag"></i> Báo cáo sai điểm</button>` : ''}
+        ${(isStaff() || currentUser?.uid === uid) ? `<button class="btn-secondary btn-sm" onclick="openSetNickname('${uid}')"><i class="fas fa-tag"></i> Biệt danh</button>` : ''}
         <button class="btn-secondary btn-sm" onclick="exportGradesExcel()" title="Xuất ra Excel"><i class="fas fa-file-excel" style="color:#2E7D32"></i> Excel</button>
         <button class="btn-secondary btn-sm" onclick="exportGradesWord()" title="Xuất ra Word"><i class="fas fa-file-word" style="color:#1565C0"></i> Word</button>
         <button class="btn-secondary btn-sm" onclick="printGrades()"><i class="fas fa-print"></i> In</button>
@@ -210,6 +263,7 @@ function renderGradesTable(uid, gradesData) {
 }
 
 function buildVerticalScoreTable(subjects, gradesData, uid, sem, staff, isSelfStudent) {
+  const canReport = canReportTargetGrade(currentGradesClassId, uid).allowed;
   let html = `<div class="grades-wrapper"><table class="grades-table">
     <thead>
       <tr>
@@ -232,9 +286,12 @@ function buildVerticalScoreTable(subjects, gradesData, uid, sem, staff, isSelfSt
     const sc = sub[`semester${sem}`] || {};
     const txMax = sc.thuongXuyen || 0;
     const subGrades = (gradesData[sub.id] || {})[`ky${sem}`] || {};
+    const reportBtn = canReport
+      ? ` <button type="button" class="btn-icon no-print" title="Báo cáo sai điểm môn ${escapeHtml(sub.name)}" onclick="openGradeReportModal('${currentGradesClassId}', '${uid}', '${sub.id}', ${sem})" style="font-size:12px;padding:1px 4px">🚨</button>`
+      : '';
 
     html += `<tr>`;
-    html += `<td style="font-weight:700;text-align:left;padding-left:12px;white-space:nowrap">${sub.name}</td>`;
+    html += `<td style="font-weight:700;text-align:left;padding-left:12px;white-space:nowrap">${escapeHtml(sub.name)}${reportBtn}</td>`;
 
     // 4 cột TX (môn chỉ có 2 TX thì 2 cột sau hiện "—")
     for (let i = 0; i < 4; i++) {
@@ -287,6 +344,7 @@ function buildVerticalScoreTable(subjects, gradesData, uid, sem, staff, isSelfSt
 }
 
 function buildVerticalPassFailTable(subjects, gradesData, uid, sem, staff, isSelfStudent) {
+  const canReport = canReportTargetGrade(currentGradesClassId, uid).allowed;
   let html = `<div class="grades-wrapper"><table class="grades-table">
     <thead>
       <tr>
@@ -305,9 +363,12 @@ function buildVerticalPassFailTable(subjects, gradesData, uid, sem, staff, isSel
     const sc = sub[`semester${sem}`] || {};
     const txMax = sc.thuongXuyen || 0;
     const subGrades = (gradesData[sub.id] || {})[`ky${sem}`] || {};
+    const reportBtn = canReport
+      ? ` <button type="button" class="btn-icon no-print" title="Báo cáo sai điểm môn ${escapeHtml(sub.name)}" onclick="openGradeReportModal('${currentGradesClassId}', '${uid}', '${sub.id}', ${sem})" style="font-size:12px;padding:1px 4px">🚨</button>`
+      : '';
 
     html += `<tr>`;
-    html += `<td style="font-weight:700;text-align:left;padding-left:12px">${sub.name}</td>`;
+    html += `<td style="font-weight:700;text-align:left;padding-left:12px">${escapeHtml(sub.name)}${reportBtn}</td>`;
 
     for (let i = 0; i < 2; i++) {
       if (i < txMax) {
@@ -765,15 +826,16 @@ async function initDefaultSubjects() {
 
 function openSetNickname(uid) {
   const user = allUsers[uid] || {};
+  const isSelf = uid === currentUser?.uid;
   openModal(`
-    <div class="modal-title"><i class="fas fa-tag"></i> Đặt biệt danh học sinh</div>
-    <p style="margin-bottom:16px;color:var(--text-secondary)">Học sinh: <strong>${user.fullName || user.email}</strong></p>
+    <div class="modal-title"><i class="fas fa-tag"></i> ${isSelf ? 'Tự đặt biệt danh của bạn' : 'Đặt biệt danh học sinh'}</div>
+    <p style="margin-bottom:16px;color:var(--text-secondary)">Tài khoản: <strong>${escapeHtml(user.fullName || user.email)}</strong></p>
     <div class="form-group">
-      <label>Biệt danh</label>
-      <input type="text" id="nickname-input" class="form-input" value="${user.nickname || ''}" placeholder="Nhập biệt danh..."/>
+      <label>Biệt danh (tối đa 50 ký tự, để trống để xóa)</label>
+      <input type="text" id="nickname-input" class="form-input" value="${escapeHtml(user.nickname || '')}" maxlength="50" placeholder="Nhập biệt danh..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); saveNickname('${uid}'); }"/>
     </div>
     <div class="form-actions">
-      <button class="btn-primary" onclick="saveNickname('${uid}')"><i class="fas fa-save"></i> Lưu</button>
+      <button class="btn-primary" onclick="saveNickname('${uid}')"><i class="fas fa-save"></i> Lưu biệt danh</button>
       <button class="btn-secondary" onclick="closeModal()">Hủy</button>
     </div>
   `);
@@ -781,17 +843,149 @@ function openSetNickname(uid) {
 
 async function saveNickname(uid) {
   const nickname = document.getElementById('nickname-input').value.trim();
+  const isSelf = uid === currentUser?.uid;
   try {
-    const res = await apiCall(`/api/admin/users/${uid}`, 'PUT', { nickname });
+    const res = isSelf
+      ? await apiCall('/api/user/profile', 'PUT', { nickname })
+      : await apiCall(`/api/admin/users/${uid}`, 'PUT', { nickname });
     if (res.success) {
       showToast('Đã cập nhật biệt danh! 🏷️', 'success');
       allUsers[uid] = { ...allUsers[uid], nickname };
+      if (isSelf && currentUser) {
+        currentUser.nickname = nickname;
+        updateNavbar(currentUser);
+      }
       closeModal();
-      loadStudentGrades();
+      if (currentPageName === 'grades' && currentGradesUid) loadStudentGrades();
     } else {
       showToast('Lỗi: ' + res.message, 'error');
     }
   } catch (err) {
     showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+// ===== TỔ TRƯỞNG BÁO CÁO SAI ĐIỂM -> LỚP TRƯỞNG TRỞ LÊN (1.1.5) =====
+function lookupGradeCellForReport(subjectId, sem, colLabel) {
+  if (!subjectId || !currentGradesData[subjectId]) return '';
+  const k = currentGradesData[subjectId][`ky${sem}`] || {};
+  switch (colLabel) {
+    case 'TX1': return k.thuongXuyen?.[0] ?? '';
+    case 'TX2': return k.thuongXuyen?.[1] ?? '';
+    case 'TX3': return k.thuongXuyen?.[2] ?? '';
+    case 'TX4': return k.thuongXuyen?.[3] ?? '';
+    case 'DP1': return k.duPhong?.[0] ?? '';
+    case 'DP2': return k.duPhong?.[1] ?? '';
+    case 'Điểm +': return k.diemCong ?? '';
+    case 'Giữa kỳ': return k.giuaKy ?? '';
+    case 'Cuối kỳ': return k.cuoiKy ?? '';
+    default: return '';
+  }
+}
+
+function onGradeReportFieldsChange() {
+  const subId = document.getElementById('gr-subject')?.value || '';
+  const sem = Number(document.getElementById('gr-semester')?.value || 1);
+  const col = document.getElementById('gr-column')?.value || '';
+  const enteredInp = document.getElementById('gr-entered');
+  if (!enteredInp) return;
+  const val = lookupGradeCellForReport(subId, sem, col);
+  if (val !== '' && val !== null && val !== undefined) {
+    enteredInp.value = String(val);
+  }
+}
+
+function openGradeReportModal(classId, targetUid, preSubjectId = '', preSem = 1) {
+  const targetUser = allUsers[targetUid] || {};
+  const cls = allClasses[classId] || {};
+  const subjects = Object.values(allSubjects);
+  const cols = ['TX1', 'TX2', 'TX3', 'TX4', 'DP1', 'DP2', 'Điểm +', 'Giữa kỳ', 'Cuối kỳ', 'Khác'];
+
+  openModal(`
+    <div class="modal-title" style="color:var(--danger)"><i class="fas fa-flag"></i> Báo Cáo Thành Viên Nhập Sai Điểm</div>
+    <p style="font-size:13px;color:var(--text-secondary);margin-bottom:14px">
+      Thông báo sẽ được gửi ngay tới <strong>Lớp trưởng, Giáo viên, Modder và Admin</strong> để kiểm tra và xử lý.
+    </p>
+    <div style="background:#FFF5F5;border:1px solid #FFCDD2;padding:10px 12px;border-radius:8px;margin-bottom:14px;font-size:13px">
+      <div>🎓 Học sinh: <strong>${escapeHtml(targetUser.fullName || targetUser.email || targetUid)}</strong> ${targetUser.studentCode ? `(${escapeHtml(targetUser.studentCode)})` : ''}</div>
+      <div>🏫 Lớp: <strong>${escapeHtml(cls.name || '')}</strong></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Môn học bị sai</label>
+        <select id="gr-subject" class="form-select" style="width:100%" onchange="onGradeReportFieldsChange()">
+          <option value="">-- Chọn môn học --</option>
+          ${subjects.map(s => `<option value="${s.id}" ${s.id === preSubjectId ? 'selected' : ''}>${escapeHtml(s.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Học kỳ</label>
+        <select id="gr-semester" class="form-select" style="width:100%" onchange="onGradeReportFieldsChange()">
+          <option value="1" ${Number(preSem) === 1 ? 'selected' : ''}>📘 Học kỳ 1</option>
+          <option value="2" ${Number(preSem) === 2 ? 'selected' : ''}>📗 Học kỳ 2</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Cột điểm nghi sai</label>
+        <select id="gr-column" class="form-select" style="width:100%" onchange="onGradeReportFieldsChange()">
+          ${cols.map(c => `<option value="${c}">${c}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Điểm đang hiển thị (tổ viên nhập)</label>
+        <input type="text" id="gr-entered" class="form-input" maxlength="30" placeholder="VD: 10"/>
+      </div>
+      <div class="form-group">
+        <label>Điểm đúng / Đề xuất sửa</label>
+        <input type="text" id="gr-expected" class="form-input" maxlength="30" placeholder="VD: 7.5"/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Chi tiết sai lệch gửi Lớp trưởng &amp; Giáo viên *</label>
+      <textarea id="gr-note" class="form-input" rows="3" maxlength="600" placeholder="VD: Bài kiểm tra 15p môn Toán ngày thứ 4 bạn nhập 10 nhưng bài phát lại được 7.5..."></textarea>
+    </div>
+    <div class="form-actions">
+      <button class="btn-danger" onclick="submitGradeReport('${classId}', '${targetUid}')"><i class="fas fa-paper-plane"></i> Gửi báo cáo lên Lớp trưởng+</button>
+      <button class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+  onGradeReportFieldsChange();
+}
+
+async function submitGradeReport(classId, targetUid) {
+  const subjectId = document.getElementById('gr-subject')?.value || '';
+  const semester = Number(document.getElementById('gr-semester')?.value || 1);
+  const columnLabel = document.getElementById('gr-column')?.value || '';
+  const enteredValue = document.getElementById('gr-entered')?.value.trim() || '';
+  const expectedValue = document.getElementById('gr-expected')?.value.trim() || '';
+  const note = document.getElementById('gr-note')?.value.trim() || '';
+
+  if (!note) {
+    showToast('Vui lòng nhập nội dung chi tiết sai lệch!', 'warning');
+    return;
+  }
+
+  try {
+    const res = await apiCall('/api/grades/report-mismatch', 'POST', {
+      classId,
+      targetUid,
+      subjectId,
+      semester,
+      columnLabel,
+      enteredValue,
+      expectedValue,
+      note
+    });
+    if (res.success) {
+      closeModal();
+      showToast('Đã gửi báo cáo sai điểm lên Lớp trưởng trở lên! 🚨', 'success', 4500);
+      if (typeof loadGradeReports === 'function') loadGradeReports();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối máy chủ!', 'error');
   }
 }

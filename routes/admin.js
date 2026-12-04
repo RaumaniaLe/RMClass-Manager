@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { getDB, getAuth } = require('../middleware/firebase');
 const { verifyPrivilegedSecret } = require('../middleware/secretGuard');
+const { validateParams } = require('../middleware/security');
 
 // Middleware kiểm tra admin tối cao
 function requireAdmin(req, res, next) {
@@ -61,17 +62,88 @@ router.get('/users', requireStaff, async (req, res) => {
 });
 
 // Cập nhật thông tin user (nickname, tên, mã HS; riêng classRole cho Modder hoặc Admin)
-router.put('/users/:uid', requireStaff, async (req, res) => {
+router.put('/users/:uid', requireStaff, validateParams('uid'), async (req, res) => {
   const { uid } = req.params;
-  const updates = { ...req.body };
-  delete updates.role; // Đổi vai trò chỉ làm qua route riêng trong Tools Admin
-  if (!['admin', 'modder'].includes(req.session.user.role)) {
-    delete updates.classRole;
+  const raw = req.body || {};
+  const updates = {};
+
+  if (typeof raw.fullName === 'string' && raw.fullName.trim()) {
+    updates.fullName = raw.fullName.trim().slice(0, 80);
   }
+  if (typeof raw.nickname === 'string') {
+    updates.nickname = raw.nickname.trim().slice(0, 50);
+  }
+  if (typeof raw.studentCode === 'string') {
+    updates.studentCode = raw.studentCode.trim().slice(0, 30);
+  }
+  if (['admin', 'modder'].includes(req.session.user.role) && typeof raw.classRole === 'string') {
+    updates.classRole = raw.classRole.trim().slice(0, 40);
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return res.status(400).json({ success: false, message: 'Không có thông tin hợp lệ để cập nhật!' });
+  }
+
   try {
     const db = getDB();
+    const auth = getAuth();
+    const targetSnap = await db.ref(`users/${uid}/role`).once('value');
+    const targetRole = targetSnap.val() || 'student';
+    if (req.session.user.role !== 'admin' && ['admin', 'modder'].includes(targetRole)) {
+      return res.status(403).json({ success: false, message: 'Không thể chỉnh sửa tài khoản Admin hoặc Modder!' });
+    }
+
+    if (updates.fullName) {
+      try {
+        await auth.updateUser(uid, { displayName: updates.fullName });
+      } catch (authErr) {
+        if (authErr?.code !== 'auth/user-not-found') throw authErr;
+      }
+    }
+
     await db.ref(`users/${uid}`).update(updates);
-    res.json({ success: true });
+
+    if (req.session.user.uid === uid) {
+      if (updates.fullName !== undefined) req.session.user.fullName = updates.fullName;
+      if (updates.nickname !== undefined) req.session.user.nickname = updates.nickname;
+      if (updates.classRole !== undefined) req.session.user.classRole = updates.classRole;
+    }
+
+    res.json({ success: true, updates });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Đổi tên tài khoản bất kỳ (CHỈ ADMIN — Account patch 1.1.1)
+router.put('/users/:uid/name', requireAdmin, validateParams('uid'), async (req, res) => {
+  const { uid } = req.params;
+  const rawName = typeof req.body.fullName === 'string' ? req.body.fullName.trim() : '';
+  if (!rawName) {
+    return res.status(400).json({ success: false, message: 'Tên tài khoản mới không được để trống!' });
+  }
+  const cleanName = rawName.slice(0, 80);
+
+  try {
+    const db = getDB();
+    const auth = getAuth();
+    const userSnap = await db.ref(`users/${uid}`).once('value');
+    if (!userSnap.exists()) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản!' });
+    }
+
+    try {
+      await auth.updateUser(uid, { displayName: cleanName });
+    } catch (authErr) {
+      if (authErr?.code !== 'auth/user-not-found') throw authErr;
+    }
+
+    await db.ref(`users/${uid}/fullName`).set(cleanName);
+    if (req.session.user.uid === uid) {
+      req.session.user.fullName = cleanName;
+    }
+
+    res.json({ success: true, fullName: cleanName });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

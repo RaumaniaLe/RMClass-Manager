@@ -80,7 +80,16 @@ function copyClassCode(code) {
 }
 
 async function regenerateClassCode(classId) {
-  if (!confirm(`Tạo mã lớp mới cho lớp "${allClasses[classId]?.name || ''}"? Mã cũ sẽ hết hiệu lực.`)) return;
+  const cls = allClasses[classId];
+  const ok = await confirmDialog({
+    title: 'Đổi mã lớp học mới',
+    icon: 'fa-sync-alt',
+    tone: 'warning',
+    targetLabel: `Lớp ${cls?.name || ''}`,
+    message: `Mã lớp hiện tại (${cls?.joinCode || '—'}) sẽ hết hiệu lực ngay lập tức sau khi đổi.`,
+    confirmText: 'Tạo mã mới'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/class/${classId}/regenerate-code`, 'POST');
     if (res.success) {
@@ -162,13 +171,49 @@ async function updateClass(classId) {
 }
 
 async function deleteClass(classId) {
-  if (!confirm(`Xóa lớp "${allClasses[classId]?.name}"? Thao tác này không thể hoàn tác!`)) return;
+  const cls = allClasses[classId];
+  if (!cls) return;
+  const stuCount = Object.keys(cls.students || {}).length;
+  const grpCount = Object.keys(cls.groups || {}).length;
+
+  const { confirmed, extras } = await showConfirmModal({
+    title: 'Xóa lớp học khỏi hệ thống',
+    icon: 'fa-trash-alt',
+    tone: 'danger',
+    targetLabel: `Lớp ${cls.name} (${cls.year || ''}–${(cls.year || 0) + 1})`,
+    message: `Bạn chuẩn bị xóa vĩnh viễn lớp "${cls.name}". Thao tác này không thể hoàn tác!`,
+    details: [
+      `Hiện có ${stuCount} học sinh và ${grpCount} tổ nhóm trong lớp.`,
+      'Mã lớp, sơ đồ chỗ ngồi và báo cáo sai điểm của lớp sẽ bị xóa.',
+      'Hồ sơ các học sinh trong lớp sẽ tự động được gỡ liên kết lớp để có thể vào lớp mới.'
+    ],
+    extraCheckboxes: [
+      {
+        id: 'confirm-purge-class-data',
+        label: 'Xóa kèm toàn bộ điểm số, điểm trật tự và tin nhắn chat của lớp này',
+        checked: false
+      }
+    ],
+    requireCheck: true,
+    checkLabel: `Tôi xác nhận muốn xóa vĩnh viễn lớp "${cls.name}"`,
+    confirmText: 'Xác nhận Xóa lớp'
+  });
+  if (!confirmed) return;
+
+  const purge = Boolean(extras['confirm-purge-class-data']);
   try {
-    const res = await apiCall(`/api/class/${classId}`, 'DELETE');
+    const res = await apiCall(`/api/class/${classId}?purgeData=${purge ? '1' : '0'}`, 'DELETE');
     if (res.success) {
       delete allClasses[classId];
-      showToast('Đã xóa lớp!', 'success');
+      Object.values(allUsers).forEach(u => {
+        if (u && u.classId === classId) u.classId = '';
+      });
+      if (currentUser && currentUser.classId === classId) {
+        currentUser.classId = '';
+      }
+      showToast(`Đã xóa lớp "${cls.name}"${purge ? ' và toàn bộ dữ liệu liên quan' : ''}!`, 'success');
       renderAdminClasses();
+      renderHome();
     } else { showToast('Lỗi: ' + res.message, 'error'); }
   } catch { showToast('Lỗi kết nối!', 'error'); }
 }
@@ -251,7 +296,17 @@ async function addStudentToClass() {
 }
 
 async function removeStudentFromClass(uid, classId) {
-  if (!confirm('Xóa học sinh này khỏi lớp?')) return;
+  const u = allUsers[uid] || {};
+  const cls = allClasses[classId] || {};
+  const ok = await confirmDialog({
+    title: 'Xóa học sinh khỏi lớp',
+    icon: 'fa-sign-out-alt',
+    tone: 'warning',
+    targetLabel: `${u.fullName || u.email || uid} — Lớp ${cls.name || ''}`,
+    message: 'Học sinh sẽ được gỡ khỏi danh sách lớp này (tài khoản vẫn được giữ nguyên).',
+    confirmText: 'Xóa khỏi lớp'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/class/${classId}/students/${uid}`, 'DELETE');
     if (res.success) {
@@ -445,7 +500,16 @@ async function updateGroup(classId, groupId) {
 }
 
 async function deleteGroup(classId, groupId) {
-  if (!confirm('Xóa tổ này?')) return;
+  const grp = allClasses[classId]?.groups?.[groupId] || {};
+  const memCount = Object.keys(grp.members || {}).length;
+  const ok = await confirmDialog({
+    title: 'Xóa tổ nhóm',
+    icon: 'fa-layer-group',
+    tone: 'danger',
+    targetLabel: grp.name || 'Tổ nhóm',
+    message: `Xóa tổ "${grp.name || ''}" (${memCount} thành viên)? Các thành viên trong tổ sẽ không còn thuộc tổ nào.`
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/class/${classId}/groups/${groupId}`, 'DELETE');
     if (res.success) {
@@ -541,7 +605,18 @@ async function initDefaultSubjectsAdmin() {
 }
 
 async function deleteSubject(id) {
-  if (!confirm('Xóa môn học này sẽ xóa toàn bộ điểm liên quan! Tiếp tục?')) return;
+  const sub = allSubjects[id] || {};
+  const ok = await confirmDialog({
+    title: 'Xóa môn học',
+    icon: 'fa-book',
+    tone: 'danger',
+    targetLabel: sub.name || 'Môn học',
+    message: 'Xóa môn học này sẽ làm mất toàn bộ điểm số liên quan của tất cả các lớp!',
+    requireCheck: true,
+    checkLabel: `Tôi xác nhận muốn xóa môn "${sub.name || ''}"`,
+    confirmText: 'Xóa môn học'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/admin/subjects/${id}`, 'DELETE');
     if (res.success) {
@@ -733,7 +808,7 @@ function renderAdminAccounts() {
             </select>
           </div>
         </div>
-        ${isAdmin() ? `<p class="text-muted" style="margin-bottom:12px">💡 Chức năng <strong>Gán quyền / Thay đổi vai trò</strong> (Học sinh, Giáo viên, Modder) đã được chuyển sang mục <strong>Tools Admin</strong>.</p>` : `<p class="text-muted" style="margin-bottom:12px">🛡️ Quyền Modder: quản lý khóa, đặt lại mật khẩu và xóa tài khoản Học sinh / Giáo viên (không can thiệp vào Admin hoặc Modder khác).</p>`}
+        ${isAdmin() ? `<p class="text-muted" style="margin-bottom:12px">💡 Quyền Admin: bạn có thể <strong>Đổi tên</strong> bất kỳ tài khoản nào tại đây; chức năng <strong>Gán quyền / Thay đổi vai trò</strong> (Học sinh, Giáo viên, Modder) nằm trong mục <strong>Tools Admin</strong>.</p>` : `<p class="text-muted" style="margin-bottom:12px">🛡️ Quyền Modder: quản lý khóa, đặt lại mật khẩu và xóa tài khoản Học sinh / Giáo viên (không can thiệp vào Admin hoặc Modder khác).</p>`}
         <div style="overflow-x:auto">
           <table class="data-table">
             <thead>
@@ -763,7 +838,7 @@ function filterAccountsTable() {
   const filtered = Object.values(allUsers).filter(u => {
     if (roleFilter && u.role !== roleFilter) return false;
     if (q) {
-      const hay = `${u.fullName || ''} ${u.email || ''} ${u.studentCode || ''}`.toLowerCase();
+      const hay = `${u.fullName || ''} ${u.nickname || ''} ${u.email || ''} ${u.studentCode || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -794,6 +869,7 @@ function filterAccountsTable() {
             <span style="width:30px;height:30px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(u, '🎓')}</span>
             <div>
               <strong>${escapeHtml(u.fullName || '—')}</strong> ${isSelf ? '<span class="badge badge-primary">Bạn</span>' : ''}
+              ${u.nickname ? `<span class="nickname-badge" style="margin-left:4px">🏷️ ${escapeHtml(u.nickname)}</span>` : ''}
               ${u.classRole ? `<div>${getClassRoleBadge(u.classRole)}</div>` : ''}
             </div>
           </div>
@@ -802,13 +878,14 @@ function filterAccountsTable() {
         <td>${roleBadge}</td>
         <td>${u.disabled ? '<span class="badge badge-danger">🔒 Đã khóa</span>' : '<span class="badge badge-success">✅ Hoạt động</span>'}</td>
         <td class="actions">
+          ${currentIsAdmin ? `<button class="btn-secondary btn-sm" title="Đổi tên tài khoản" onclick="openAdminRenameModal('${u.uid}')"><i class="fas fa-pen"></i> Đổi tên</button>` : ''}
           ${(!isSelf && !targetProtected) ? `
             <button class="btn-secondary btn-sm" title="Đặt lại mật khẩu" onclick="openResetPasswordModal('${u.uid}')"><i class="fas fa-key"></i></button>
             <button class="btn-secondary btn-sm" title="${u.disabled ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}" onclick="toggleAccountLock('${u.uid}', ${!u.disabled})">
               <i class="fas ${u.disabled ? 'fa-unlock' : 'fa-lock'}"></i>
             </button>
             <button class="btn-danger btn-sm" title="Xóa tài khoản" onclick="deleteAccount('${u.uid}')"><i class="fas fa-trash"></i></button>
-          ` : `<span class="text-muted">${isSelf ? 'Tài khoản hiện tại' : 'Được bảo vệ'}</span>`}
+          ` : (!currentIsAdmin ? `<span class="text-muted">${isSelf ? 'Tài khoản hiện tại' : 'Được bảo vệ'}</span>` : '')}
         </td>
       </tr>
     `;
@@ -827,6 +904,83 @@ async function assignRoleFromAdminTools() {
     if (res.success) {
       allUsers[uid] = { ...allUsers[uid], role };
       showToast(`Đã gán vai trò mới cho ${allUsers[uid]?.fullName || 'tài khoản'}! 🛡️`, 'success');
+      renderAdminTools();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+function openAdminRenameModal(uid) {
+  const u = allUsers[uid] || {};
+  openModal(`
+    <div class="modal-title"><i class="fas fa-pen"></i> Đổi tên tài khoản (Admin)</div>
+    <p style="margin-bottom:14px;color:var(--text-secondary)">Tài khoản: <strong>${escapeHtml(u.fullName || u.email || uid)}</strong> (${escapeHtml(u.email || '')})</p>
+    <div class="form-group">
+      <label>Tên tài khoản mới *</label>
+      <input type="text" id="admin-rename-input" class="form-input" value="${escapeHtml(u.fullName || '')}" maxlength="80" placeholder="Nhập họ và tên mới..." onkeydown="if(event.key==='Enter'){ event.preventDefault(); submitAdminRename('${uid}'); }"/>
+    </div>
+    <div class="form-actions">
+      <button class="btn-primary" onclick="submitAdminRename('${uid}')"><i class="fas fa-save"></i> Lưu tên mới</button>
+      <button class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+async function submitAdminRename(uid) {
+  const fullName = document.getElementById('admin-rename-input')?.value.trim() || '';
+  if (!fullName) {
+    showToast('Tên tài khoản mới không được để trống!', 'warning');
+    return;
+  }
+  try {
+    const res = await apiCall(`/api/admin/users/${uid}/name`, 'PUT', { fullName });
+    if (res.success) {
+      const savedName = res.fullName || fullName;
+      if (allUsers[uid]) allUsers[uid].fullName = savedName;
+      if (currentUser && currentUser.uid === uid) {
+        currentUser.fullName = savedName;
+        updateNavbar(currentUser);
+      }
+      showToast(`Đã đổi tên tài khoản thành "${savedName}"! ✏️`, 'success');
+      closeModal();
+      if (currentAdminTab === 'accounts') filterAccountsTable();
+      if (currentAdminTab === 'admin-tools') renderAdminTools();
+      if (currentAdminTab === 'students') renderAdminStudents();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+function onAdminToolsRenameSelectChange() {
+  const uid = document.getElementById('at-rename-uid')?.value;
+  const inp = document.getElementById('at-rename-input');
+  if (!inp) return;
+  inp.value = uid && allUsers[uid] ? (allUsers[uid].fullName || '') : '';
+}
+
+async function renameAccountFromAdminTools() {
+  const uid = document.getElementById('at-rename-uid')?.value;
+  const fullName = document.getElementById('at-rename-input')?.value.trim() || '';
+  if (!uid || !fullName) {
+    showToast('Vui lòng chọn tài khoản và nhập tên mới!', 'warning');
+    return;
+  }
+  try {
+    const res = await apiCall(`/api/admin/users/${uid}/name`, 'PUT', { fullName });
+    if (res.success) {
+      const savedName = res.fullName || fullName;
+      if (allUsers[uid]) allUsers[uid].fullName = savedName;
+      if (currentUser && currentUser.uid === uid) {
+        currentUser.fullName = savedName;
+        updateNavbar(currentUser);
+      }
+      showToast(`Đã đổi tên tài khoản thành "${savedName}"! ✏️`, 'success');
       renderAdminTools();
     } else {
       showToast('Lỗi: ' + res.message, 'error');
@@ -873,7 +1027,18 @@ async function submitResetPassword(uid) {
 
 async function toggleAccountLock(uid, disabled) {
   const actionLabel = disabled ? 'khóa' : 'mở khóa';
-  if (!confirm(`Bạn có chắc muốn ${actionLabel} tài khoản "${allUsers[uid]?.fullName || allUsers[uid]?.email}"?`)) return;
+  const u = allUsers[uid] || {};
+  const ok = await confirmDialog({
+    title: disabled ? 'Khóa tài khoản người dùng' : 'Mở khóa tài khoản',
+    icon: disabled ? 'fa-lock' : 'fa-unlock',
+    tone: disabled ? 'danger' : 'primary',
+    targetLabel: `${u.fullName || u.email || uid} (${u.email || ''})`,
+    message: disabled
+      ? 'Người dùng này sẽ bị đăng xuất ngay và không thể truy cập hệ thống cho đến khi được mở khóa.'
+      : 'Khôi phục quyền đăng nhập và sử dụng hệ thống cho tài khoản này.',
+    confirmText: disabled ? 'Khóa tài khoản' : 'Mở khóa'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/admin/users/${uid}/status`, 'PUT', { disabled });
     if (res.success) {
@@ -890,7 +1055,17 @@ async function toggleAccountLock(uid, disabled) {
 
 async function deleteAccount(uid) {
   const u = allUsers[uid] || {};
-  if (!confirm(`Xóa vĩnh viễn tài khoản "${u.fullName || u.email}"? Thao tác này không thể hoàn tác!`)) return;
+  const ok = await confirmDialog({
+    title: 'Xóa vĩnh viễn tài khoản',
+    icon: 'fa-user-times',
+    tone: 'danger',
+    targetLabel: `${u.fullName || u.email || uid} (${u.email || ''})`,
+    message: 'Tài khoản sẽ bị xóa vĩnh viễn khỏi cả Firebase Authentication và cơ sở dữ liệu. Không thể khôi phục!',
+    requireCheck: true,
+    checkLabel: 'Tôi xác nhận xóa vĩnh viễn tài khoản này',
+    confirmText: 'Xóa vĩnh viễn'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/admin/users/${uid}`, 'DELETE');
     if (res.success) {
@@ -1136,11 +1311,30 @@ async function renderAdminTools() {
   } catch {}
 
   const classesOpts = Object.values(allClasses).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
-  const assignableUsers = Object.values(allUsers).filter(u => u.role !== 'admin' && u.uid !== currentUser?.uid);
+  const allAccountsList = Object.values(allUsers);
+  const assignableUsers = allAccountsList.filter(u => u.role !== 'admin' && u.uid !== currentUser?.uid);
 
   document.getElementById('admin-content').innerHTML = `
     <div class="admin-panel">
       <div class="tools-grid">
+        <div class="tool-card">
+          <div>
+            <h4><i class="fas fa-pen" style="color:var(--primary)"></i> Đổi tên tài khoản (Admin Only)</h4>
+            <p>Đổi tên hiển thị &amp; tên xác thực của bất kỳ tài khoản nào (Học sinh, Giáo viên, Modder, Admin).</p>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <select id="at-rename-uid" class="form-select" onchange="onAdminToolsRenameSelectChange()">
+              <option value="">-- Chọn tài khoản --</option>
+              ${allAccountsList.map(u => {
+                const tag = u.role === 'admin' ? '👑 Admin' : u.role === 'modder' ? '🛡️ Modder' : u.role === 'teacher' ? '👩‍🏫 GV' : '🎓 HS';
+                return `<option value="${u.uid}">${escapeHtml(u.fullName || u.email)} (${tag})</option>`;
+              }).join('')}
+            </select>
+            <input type="text" id="at-rename-input" class="form-input" maxlength="80" placeholder="Nhập tên tài khoản mới..."/>
+            <button class="btn-primary btn-sm" onclick="renameAccountFromAdminTools()"><i class="fas fa-save"></i> Đổi tên tài khoản</button>
+          </div>
+        </div>
+
         <div class="tool-card gold">
           <div>
             <h4><i class="fas fa-user-tag" style="color:#E65100"></i> Gán quyền tài khoản (Admin Only)</h4>
@@ -1330,7 +1524,17 @@ async function downloadFullSystemBackup() {
 async function adminClearClassChat() {
   const classId = document.getElementById('at-clean-class')?.value;
   if (!classId) return;
-  if (!confirm(`Xóa toàn bộ tin nhắn chat của lớp ${allClasses[classId]?.name || ''}?`)) return;
+  const clsName = allClasses[classId]?.name || '';
+  const ok = await confirmDialog({
+    title: 'Dọn dẹp khung chat lớp',
+    icon: 'fa-comment-slash',
+    tone: 'danger',
+    targetLabel: `Lớp ${clsName}`,
+    message: `Toàn bộ lịch sử tin nhắn trong Phòng Chat Lớp ${clsName} sẽ bị xóa vĩnh viễn!`,
+    requireCheck: true,
+    confirmText: 'Xóa toàn bộ chat'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/admin/chat/${classId}`, 'DELETE');
     if (res.success) showToast('Đã xóa toàn bộ chat lớp!', 'success');
@@ -1346,7 +1550,16 @@ async function adminResetCurrentConduct() {
   const conductRes = await apiCall(`/api/conduct/${classId}`);
   const weekKey = conductRes.currentWeek?.weekKey;
   if (!weekKey) return;
-  if (!confirm(`Reset toàn bộ điểm trật tự tuần (${conductRes.currentWeek.label}) của lớp ${allClasses[classId]?.name} về 100đ?`)) return;
+  const clsName = allClasses[classId]?.name || '';
+  const ok = await confirmDialog({
+    title: 'Reset điểm trật tự tuần',
+    icon: 'fa-undo',
+    tone: 'warning',
+    targetLabel: `Lớp ${clsName} (${conductRes.currentWeek.label})`,
+    message: 'Toàn bộ ghi chú cộng/trừ điểm trật tự tuần này của lớp sẽ bị xóa và quay về mốc 100 điểm gốc.',
+    confirmText: 'Reset về 100đ'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/admin/conduct/${classId}/${weekKey}`, 'DELETE');
     if (res.success) showToast('Đã reset điểm trật tự tuần về 100đ!', 'success');
@@ -1360,7 +1573,17 @@ async function adminResetClassGrades() {
   const classId = document.getElementById('at-reset-grades-class')?.value;
   if (!classId) return;
   const clsName = allClasses[classId]?.name || '';
-  if (!confirm(`CẢNH BÁO: Xóa sạch TOÀN BỘ điểm của lớp ${clsName}? Không thể hoàn tác!`)) return;
+  const ok = await confirmDialog({
+    title: 'Cảnh báo: Xóa toàn bộ điểm lớp',
+    icon: 'fa-exclamation-triangle',
+    tone: 'danger',
+    targetLabel: `Lớp ${clsName}`,
+    message: `Xóa sạch TOÀN BỘ điểm HK1, HK2, Tổng kết và lịch sử xếp hạng tuần của toàn bộ học sinh lớp ${clsName}!`,
+    requireCheck: true,
+    checkLabel: `Tôi hiểu mọi điểm số của lớp ${clsName} sẽ mất vĩnh viễn`,
+    confirmText: 'Xóa sạch điểm lớp'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/admin/class-grades/${classId}`, 'DELETE');
     if (res.success) showToast(`Đã xóa toàn bộ điểm lớp ${clsName}!`, 'success');

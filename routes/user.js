@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getDB } = require('../middleware/firebase');
+const { getDB, getAuth } = require('../middleware/firebase');
 const { sanitizeAvatar } = require('../middleware/security');
 
 function requireAuth(req, res, next) {
@@ -46,15 +46,19 @@ router.get('/profile', requireAuth, async (req, res) => {
   }
 });
 
-// Cập nhật cài đặt tài khoản cá nhân (avatar, họ tên hiển thị, bio, màu chủ đề)
+// Cập nhật cài đặt tài khoản cá nhân (avatar, họ tên hiển thị, biệt danh, bio, màu chủ đề)
 router.put('/profile', requireAuth, async (req, res) => {
-  const { fullName, avatar, bio, themeColor } = req.body;
+  const { fullName, nickname, avatar, bio, themeColor } = req.body;
   const uid = req.session.user.uid;
   const updates = {};
 
   if (typeof fullName === 'string' && fullName.trim()) {
     updates.fullName = fullName.trim().slice(0, 80);
     req.session.user.fullName = updates.fullName;
+  }
+  if (typeof nickname === 'string') {
+    updates.nickname = nickname.trim().slice(0, 50);
+    req.session.user.nickname = updates.nickname;
   }
   if (typeof avatar === 'string') {
     const safeAvatar = sanitizeAvatar(avatar);
@@ -66,14 +70,25 @@ router.put('/profile', requireAuth, async (req, res) => {
   }
   if (typeof bio === 'string') {
     updates.bio = bio.trim().slice(0, 160);
+    req.session.user.bio = updates.bio;
   }
   if (typeof themeColor === 'string') {
     updates.themeColor = themeColor.slice(0, 30);
+    req.session.user.themeColor = updates.themeColor;
   }
 
   try {
     const db = getDB();
-    await db.ref(`users/${uid}`).update(updates);
+    if (updates.fullName) {
+      try {
+        await getAuth().updateUser(uid, { displayName: updates.fullName });
+      } catch (authErr) {
+        if (authErr?.code !== 'auth/user-not-found') throw authErr;
+      }
+    }
+    if (Object.keys(updates).length > 0) {
+      await db.ref(`users/${uid}`).update(updates);
+    }
     res.json({ success: true, updates, user: req.session.user });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

@@ -148,6 +148,7 @@ router.post('/verify-token', async (req, res) => {
       email: decoded.email,
       role: userData.role,
       fullName: userData.fullName,
+      nickname: userData.nickname || '',
       classRole: userData.classRole || '',
       classId: userData.classId || '',
       avatar: userData.avatar || '',

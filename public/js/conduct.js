@@ -144,7 +144,8 @@ function renderConductBoard(data) {
           <div style="display:flex;align-items:center;gap:8px">
             <span style="width:32px;height:32px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${renderAvatarHtml(u, '🎓')}</span>
             <div>
-              <strong>${u.fullName || u.email || uid}</strong>
+              <strong>${escapeHtml(u.fullName || u.email || uid)}</strong>
+              ${u.nickname ? `<span class="nickname-badge" style="margin-left:4px">🏷️ ${escapeHtml(u.nickname)}</span>` : ''}
               ${u.classRole ? `<div>${getClassRoleBadge(u.classRole)}</div>` : ''}
             </div>
           </div>
@@ -287,7 +288,15 @@ function openConductHistory(uid) {
 }
 
 async function deleteConductLog(uid, logId) {
-  if (!confirm('Xóa mục chấm điểm này?')) return;
+  const u = allUsers[uid] || {};
+  const ok = await confirmDialog({
+    title: 'Xóa mục chấm điểm trật tự',
+    icon: 'fa-trash',
+    tone: 'danger',
+    targetLabel: u.fullName || u.email || uid,
+    message: 'Điểm trật tự tuần sẽ được tính lại ngay sau khi xóa mục này.'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/conduct/${currentConductClassId}/log/${currentConductWeekKey}/${uid}/${logId}`, 'DELETE');
     if (res.success) {

@@ -215,13 +215,50 @@ router.put('/:classId', requireStaff, async (req, res) => {
   }
 });
 
-// Xóa lớp (Modder & Admin)
+// Xóa lớp (Modder & Admin) — tự động gỡ classId của học sinh và dọn dữ liệu liên quan nếu được chọn
 router.delete('/:classId', requireModOrAdmin, async (req, res) => {
+  const classId = req.params.classId;
+  const purgeData = req.query.purgeData === '1' || req.body?.purgeData === true;
   try {
     const db = getDB();
-    await db.ref(`classes/${req.params.classId}`).remove();
-    await db.ref(`classSecrets/${req.params.classId}`).remove();
-    res.json({ success: true });
+    const [clsSnap, usersSnap] = await Promise.all([
+      db.ref(`classes/${classId}`).once('value'),
+      db.ref('users').once('value')
+    ]);
+
+    const clsData = clsSnap.val() || {};
+    const allUsersData = usersSnap.val() || {};
+    const rootUpdates = {
+      [`classes/${classId}`]: null,
+      [`classSecrets/${classId}`]: null,
+      [`gradeReports/${classId}`]: null,
+      [`gradeReportPing/${classId}`]: null
+    };
+
+    // Gỡ classId cho tất cả học sinh từng thuộc lớp này để tránh kẹt trạng thái lớp không tồn tại
+    for (const stuUid of Object.keys(clsData.students || {})) {
+      if (allUsersData[stuUid]?.classId === classId) {
+        rootUpdates[`users/${stuUid}/classId`] = null;
+      }
+    }
+    for (const [uid, u] of Object.entries(allUsersData)) {
+      if (u?.classId === classId) {
+        rootUpdates[`users/${uid}/classId`] = null;
+      }
+    }
+
+    if (purgeData) {
+      rootUpdates[`grades/${classId}`] = null;
+      rootUpdates[`weeklyGradeLogs/${classId}`] = null;
+      rootUpdates[`conduct/${classId}`] = null;
+      rootUpdates[`chat/${classId}`] = null;
+    }
+
+    await db.ref('/').update(rootUpdates);
+    if (req.session?.user?.classId === classId) {
+      req.session.user.classId = '';
+    }
+    res.json({ success: true, purged: purgeData });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

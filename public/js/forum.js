@@ -88,6 +88,7 @@ function renderForumPosts() {
             <div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                 <strong>${escapeHtml(post.authorName || 'Thành viên')}</strong>
+                ${authorObj?.nickname ? `<span class="nickname-badge" style="padding:1px 6px;font-size:10px">🏷️ ${escapeHtml(authorObj.nickname)}</span>` : ''}
                 ${roleTag}
               </div>
               <div class="text-muted" style="font-size:11.5px">
@@ -137,22 +138,26 @@ function renderForumPosts() {
   }).join('') + `</div>`;
 }
 
-function openCreateForumPostModal() {
+function openCreateForumPostModal(defaultCategory = 'Hỏi bài') {
   pendingForumImage = '';
+  const placeholderHint = defaultCategory === 'Báo lỗi'
+    ? 'VD: Lỗi không hiển thị nút X trên màn hình điện thoại...'
+    : 'VD: Hỏi cách giải bài tập Toán trang 45...';
   openModal(`
-    <div class="modal-title"><i class="fas fa-pen"></i> Đăng bài viết lên Forum</div>
+    <div class="modal-title"><i class="fas ${defaultCategory === 'Báo lỗi' ? 'fa-bug' : 'fa-pen'}"></i> ${defaultCategory === 'Báo lỗi' ? 'Báo Cáo Lỗi (Bug Report)' : 'Đăng bài viết lên Forum'}</div>
     <div class="form-group">
       <label>Tiêu đề bài viết *</label>
-      <input type="text" id="forum-post-title" class="form-input" placeholder="VD: Hỏi cách giải bài tập Toán trang 45..."/>
+      <input type="text" id="forum-post-title" class="form-input" placeholder="${placeholderHint}"/>
     </div>
     <div class="form-row">
       <div class="form-group">
         <label>Chủ đề</label>
         <select id="forum-post-cat" class="form-select" style="width:100%">
-          <option value="Hỏi bài">📘 Hỏi bài</option>
-          <option value="Thảo luận">💬 Thảo luận</option>
-          <option value="Chia sẻ">📚 Chia sẻ</option>
-          <option value="Góp ý">💡 Góp ý</option>
+          <option value="Hỏi bài" ${defaultCategory === 'Hỏi bài' ? 'selected' : ''}>📘 Hỏi bài</option>
+          <option value="Thảo luận" ${defaultCategory === 'Thảo luận' ? 'selected' : ''}>💬 Thảo luận</option>
+          <option value="Chia sẻ" ${defaultCategory === 'Chia sẻ' ? 'selected' : ''}>📚 Chia sẻ</option>
+          <option value="Góp ý" ${defaultCategory === 'Góp ý' ? 'selected' : ''}>💡 Góp ý</option>
+          <option value="Báo lỗi" ${defaultCategory === 'Báo lỗi' ? 'selected' : ''}>🐛 Báo lỗi (Bug Report)</option>
         </select>
       </div>
       <div class="form-group">
@@ -318,7 +323,13 @@ async function submitForumComment(postId) {
 }
 
 async function deleteForumPost(postId) {
-  if (!confirm('Xóa bài viết này?')) return;
+  const ok = await confirmDialog({
+    title: 'Xóa bài viết Forum',
+    icon: 'fa-trash',
+    tone: 'danger',
+    message: 'Bài viết và toàn bộ bình luận bên dưới sẽ bị xóa vĩnh viễn!'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/forum/${postId}`, 'DELETE');
     if (res.success) {
@@ -333,7 +344,13 @@ async function deleteForumPost(postId) {
 }
 
 async function deleteForumComment(postId, commentId) {
-  if (!confirm('Xóa bình luận này?')) return;
+  const ok = await confirmDialog({
+    title: 'Xóa bình luận',
+    icon: 'fa-trash',
+    tone: 'danger',
+    message: 'Bạn có chắc muốn xóa bình luận này?'
+  });
+  if (!ok) return;
   try {
     const res = await apiCall(`/api/forum/${postId}/comments/${commentId}`, 'DELETE');
     if (res.success) {

@@ -16,7 +16,7 @@
       <div class="school-logo">🏫</div>
       <h2>RMClass Manager</h2>
       <p style="font-size:13px;opacity:0.85;margin-bottom:6px">Raumania Class Manager</p>
-      <span class="version-pill" style="margin-bottom:16px">Pre-release 1.1.0</span>
+      <span class="version-pill" style="margin-bottom:16px">Release 1.2.0</span>
       <div class="loading-bar"><div class="loading-fill"></div></div>
     </div>
   </div>
@@ -28,7 +28,7 @@
       <div class="navbar-brand" onclick="navigateTo(currentUser ? 'home' : 'auth')" style="cursor:pointer">
         <span class="brand-icon">🎓</span>
         <span class="brand-text">RMClass Manager</span>
-        <span class="version-pill-nav">Pre-release 1.1.0</span>
+        <span class="version-pill-nav">Release 1.2.0</span>
       </div>
       <div class="navbar-menu" id="navbar-menu">
         <a href="#" class="nav-link" data-page="home"><i class="fas fa-home"></i> <span>Trang chủ</span></a>
@@ -41,6 +41,10 @@
         <a href="#" class="nav-link" data-page="about"><i class="fas fa-info-circle"></i> <span>Giới thiệu</span></a>
       </div>
       <div class="navbar-user" id="navbar-user">
+        <button class="btn-logout btn-report-bell" id="btn-grade-reports-alert" onclick="openGradeReportsModal()" style="display:none;position:relative" title="Thông báo báo cáo sai điểm">
+          <i class="fas fa-bell"></i>
+          <span class="report-bell-count" id="report-bell-count" style="display:none">0</span>
+        </button>
         <button class="btn-logout" id="btn-quick-fix" onclick="openQuickFixModal()" title="Sửa lỗi nhanh nếu bị lỗi vặt"><i class="fas fa-wrench"></i></button>
         <div class="user-avatar" id="user-avatar" onclick="openAccountSettings()" title="Cài đặt tài khoản">👤</div>
         <span id="user-name-nav" onclick="openAccountSettings()" style="cursor:pointer" title="Cài đặt tài khoản">Chưa đăng nhập</span>
@@ -56,7 +60,7 @@
         <div class="auth-container">
           <!-- Tên trang web nổi bật ngay trên giữa trang đăng nhập -->
           <div class="auth-hero-title">
-            <div class="auth-hero-badge">🏫 HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • Pre-release 1.1.0</div>
+            <div class="auth-hero-badge">🏫 HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • Release 1.2.0</div>
             <h1>RMClass Manager</h1>
             <p class="auth-hero-sub">Raumania Class Manager — Kết nối Giáo viên, Ban cán sự &amp; Học sinh</p>
           </div>
@@ -234,8 +238,14 @@
             <div class="welcome-deco">🏫</div>
           </div>
 
+          <div id="release-announcement-banner"></div>
+
           <div class="stats-grid" id="stats-grid">
             <!-- filled by JS -->
+          </div>
+
+          <div class="announcement-section" id="grade-reports-board" style="display:none">
+            <!-- Báo cáo sai điểm từ Tổ trưởng gửi lên Lớp trưởng trở lên -->
           </div>
 
           <div class="announcement-section" id="announcement-board">
@@ -347,6 +357,7 @@
                 <option value="Thảo luận">💬 Thảo luận</option>
                 <option value="Chia sẻ">📚 Chia sẻ</option>
                 <option value="Góp ý">💡 Góp ý</option>
+                <option value="Báo lỗi">🐛 Báo lỗi (Bug Report)</option>
               </select>
               <button class="btn-primary btn-sm" onclick="openCreateForumPostModal()"><i class="fas fa-pen"></i> Đăng bài viết</button>
             </div>
@@ -381,7 +392,7 @@
       <div id="page-about" class="page hidden">
         <div class="page-container">
           <div class="about-hero">
-            <div class="about-badge">🏫 GIỚI THIỆU HỆ THỐNG • Pre-release 1.1.0</div>
+            <div class="about-badge">🏫 GIỚI THIỆU HỆ THỐNG • Release 1.2.0</div>
             <h1>RMClass Manager</h1>
             <p class="about-subtitle">Raumania Class Manager — Nền tảng quản lý điểm số, sơ đồ lớp, diễn đàn học sinh và nề nếp học đường theo thời gian thực</p>
             <div class="author-chip">
@@ -422,11 +433,15 @@
                 <strong class="devlog-val">Raumania Le^</strong>
               </div>
               <div class="devlog-row">
+                <span class="devlog-label">🧪 Tester:</span>
+                <strong class="devlog-val">Nguyễn Kim Đức Huy</strong>
+              </div>
+              <div class="devlog-row">
                 <span class="devlog-label">🤖 Script and Fix Bug:</span>
                 <strong class="devlog-val">Antigravity models</strong>
               </div>
               <p class="text-muted" style="margin-top:10px;line-height:1.5">
-                Phiên bản hiện tại: <span class="version-pill-dark">Pre-release 1.1.0</span> — Ghi nhận mọi góp ý từ lớp học để hoàn thiện bản chính thức ổn định nhất.
+                Phiên bản hiện tại: <span class="version-pill-dark">Release 1.2.0</span> — Bản phát hành chính thức đầu tiên sau chuỗi kiểm thử. Mọi lỗi phát sinh vui lòng báo ngay tại mục <strong>🐛 Báo lỗi</strong> trên Forum!
               </p>
             </div>
 
@@ -443,7 +458,7 @@
 
           <div class="admin-section mt-16">
             <div class="admin-section-header">
-              <div class="admin-section-title"><i class="fas fa-history"></i> Update Log — Nhật ký các bản Demo, Beta &amp; Pre-release</div>
+              <div class="admin-section-title"><i class="fas fa-history"></i> Update Log — Nhật ký các bản Demo, Beta, Pre-release &amp; Release</div>
               <button class="btn-primary btn-sm admin-only" style="display:none" onclick="openAddUpdateLogModal()"><i class="fas fa-plus"></i> Thêm Update Log</button>
             </div>
             <div id="update-log-list"></div>
@@ -483,7 +498,7 @@
     <!-- Footer -->
     <footer class="app-footer no-print">
       <div class="footer-inner">
-        <span>🎓 <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">Pre-release 1.1.0</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
+        <span>🎓 <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">Release 1.2.0</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
         <div class="footer-links">
           <a href="#" onclick="openQuickFixModal(); return false;"><i class="fas fa-wrench"></i> Sửa lỗi nhanh</a>
           <span>•</span>
@@ -500,6 +515,14 @@
     <div class="modal" id="modal-box" onclick="event.stopPropagation()">
       <button class="modal-close" onclick="closeModal()"><i class="fas fa-times"></i></button>
       <div id="modal-content"></div>
+    </div>
+  </div>
+
+  <!-- Confirm Modal Layer (luôn nổi trên modal thường) -->
+  <div id="confirm-overlay" class="modal-overlay confirm-overlay hidden" onclick="cancelConfirmModal(event)">
+    <div class="modal confirm-modal-box" id="confirm-modal-box" onclick="event.stopPropagation()">
+      <button class="modal-close" onclick="resolveConfirmModal(false)"><i class="fas fa-times"></i></button>
+      <div id="confirm-modal-content"></div>
     </div>
   </div>
 
