@@ -1,15 +1,38 @@
-// seating.js — Sơ đồ lớp học 2 dãy, chỉnh thông số từng dãy, quản lý điểm qua sơ đồ
+// seating.js — Sơ đồ lớp học 2 dãy + Bảng đen/Bục giảng trực quan cho PC & Mobile (Class patch 1.2.2)
 
 let currentSeatingClassId = null;
 let seatingListener = null;
+let seatingViewMode = ''; // 'both-fit' | 'both-wide' | 'aisle-1' | 'aisle-2'
+
+function getActiveSeatingViewMode() {
+  if (seatingViewMode) return seatingViewMode;
+  return window.innerWidth <= 768 ? 'both-fit' : 'both-wide';
+}
+
+function setSeatingViewMode(mode) {
+  seatingViewMode = mode;
+  if (currentSeatingClassId && allClasses[currentSeatingClassId]) {
+    renderSeatingMap(allClasses[currentSeatingClassId]);
+  }
+}
 
 function initSeatingPage() {
   const sel = document.getElementById('seating-class-select');
   sel.innerHTML = '<option value="">-- Chọn lớp --</option>' +
-    Object.values(allClasses).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    Object.values(allClasses).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
 
   if (isStaff()) {
     document.getElementById('seating-admin-controls').style.display = 'flex';
+  }
+
+  // Tự chọn lớp nếu người dùng đang thuộc lớp hoặc chỉ có 1 lớp
+  const classIds = Object.keys(allClasses);
+  const autoClassId = (currentUser?.classId && allClasses[currentUser.classId])
+    ? currentUser.classId
+    : (classIds.length === 1 ? classIds[0] : '');
+  if (autoClassId) {
+    sel.value = autoClassId;
+    loadSeatingMap();
   }
 }
 
@@ -19,10 +42,15 @@ function loadSeatingMap() {
   currentSeatingClassId = classId;
   if (seatingListener) { seatingListener(); seatingListener = null; }
 
+  if (allClasses[classId]) {
+    renderSeatingMap(allClasses[classId]);
+  }
+
   seatingListener = listenToClass(classId, (cls) => {
     if (!cls) return;
-    allClasses[classId] = cls;
-    renderSeatingMap(cls);
+    const savedCode = allClasses[classId]?.joinCode;
+    allClasses[classId] = savedCode ? { ...cls, joinCode: savedCode } : cls;
+    renderSeatingMap(allClasses[classId]);
   });
 }
 
@@ -44,40 +72,82 @@ function normalizeSeatingMap(rawMap) {
   };
 }
 
+function formatShortSeatName(fullName, mode) {
+  const raw = (fullName || '').trim();
+  if (!raw) return '';
+  if (mode === 'both-fit') {
+    const parts = raw.split(/\s+/);
+    const last = parts[parts.length - 1] || raw;
+    return truncate(last, 8);
+  }
+  return truncate(raw, 12);
+}
+
 function renderSeatingMap(cls) {
   const map = normalizeSeatingMap(cls.seatingMap);
   const staff = isStaff();
+  const mode = getActiveSeatingViewMode();
+  const stageClass = mode === 'both-fit'
+    ? 'mode-both-fit'
+    : mode === 'both-wide'
+      ? 'mode-both-wide'
+      : 'mode-single';
+
+  let aislesHtml = '';
+  if (mode === 'aisle-1') {
+    aislesHtml = renderAisleGrid(1, 'Dãy 1 (Trái)', map.aisle1, map.seats, staff, mode);
+  } else if (mode === 'aisle-2') {
+    aislesHtml = renderAisleGrid(2, 'Dãy 2 (Phải)', map.aisle2, map.seats, staff, mode);
+  } else {
+    aislesHtml = renderAisleGrid(1, 'Dãy 1 (Trái)', map.aisle1, map.seats, staff, mode)
+      + `<div class="aisle-divider">LỐI ĐI</div>`
+      + renderAisleGrid(2, 'Dãy 2 (Phải)', map.aisle2, map.seats, staff, mode);
+  }
 
   let html = `
     <div class="seating-legend">
-      <div class="legend-item"><div class="legend-box" style="background:#E3F2FD;border:2px solid var(--primary-light)"></div> Có học sinh</div>
+      <div class="legend-item"><div class="legend-box" style="background:#E3F2FD;border:2px solid var(--primary-light)"></div> Có HS</div>
       <div class="legend-item"><div class="legend-box" style="background:var(--bg);border:2px solid var(--border)"></div> Chỗ trống</div>
       ${staff ? '<div class="legend-item"><div class="legend-box" style="background:#FFF8E1;border:2px solid var(--secondary)"></div> Đang chọn</div>' : ''}
-      <span style="margin-left:auto;color:var(--text-secondary);font-size:13px">
+      <span style="margin-left:auto;color:var(--text-secondary);font-size:12px">
         📐 Dãy 1: ${map.aisle1.rows}×${map.aisle1.cols} &nbsp;|&nbsp; Dãy 2: ${map.aisle2.rows}×${map.aisle2.cols}
       </span>
     </div>
-    <div class="classroom-map">
-      <div class="classroom-top">
-        <div class="teacher-desk">🖊️ BẢN TRÌNH CHIẾU / BỤC GIẢNG</div>
+
+    <div class="seating-mode-bar">
+      <div class="seating-mode-tabs">
+        <button type="button" class="seating-mode-btn ${mode === 'both-fit' ? 'active' : ''}" onclick="setSeatingViewMode('both-fit')">
+          🤏 Thu gọn 2 dãy
+        </button>
+        <button type="button" class="seating-mode-btn ${mode === 'both-wide' ? 'active' : ''}" onclick="setSeatingViewMode('both-wide')">
+          🗺️ Cả 2 dãy (Chi tiết)
+        </button>
+        <button type="button" class="seating-mode-btn ${mode === 'aisle-1' ? 'active' : ''}" onclick="setSeatingViewMode('aisle-1')">
+          📘 Dãy 1
+        </button>
+        <button type="button" class="seating-mode-btn ${mode === 'aisle-2' ? 'active' : ''}" onclick="setSeatingViewMode('aisle-2')">
+          📗 Dãy 2
+        </button>
       </div>
-      <div class="seating-aisles-container">
+      <small class="text-muted">${mode === 'both-fit' ? '👆 Nhấn vào ghế bất kỳ để xem chi tiết / gán chỗ' : mode === 'both-wide' ? '↔️ Vuốt ngang để xem đầy đủ 2 dãy' : '🪑 Đang phóng to từng dãy'}</small>
+    </div>
+
+    <div class="classroom-map">
+      <div class="classroom-stage ${stageClass}">
+        <div class="classroom-top">
+          <div class="chalkboard-banner">🪧 BẢNG ĐEN / MÀN CHIẾU LỚP HỌC</div>
+          <div class="teacher-desk">🪑 BỤC GIẢNG — BÀN GIÁO VIÊN</div>
+        </div>
+        <div class="seating-aisles-container">
+          ${aislesHtml}
+        </div>
+      </div>
+    </div>
   `;
-
-  // Render Dãy 1 (Trái)
-  html += renderAisleGrid(1, 'Dãy 1 (Trái)', map.aisle1, map.seats, staff);
-
-  // Lối đi ở giữa
-  html += `<div class="aisle-divider">LỐI ĐI</div>`;
-
-  // Render Dãy 2 (Phải)
-  html += renderAisleGrid(2, 'Dãy 2 (Phải)', map.aisle2, map.seats, staff);
-
-  html += `</div></div>`;
 
   if (staff) {
     html += `
-      <div class="admin-section" style="margin-top:20px">
+      <div class="admin-section" style="margin-top:16px">
         <div class="admin-section-header">
           <div class="admin-section-title"><i class="fas fa-users-cog"></i> Quản lý vị trí & Điểm theo sơ đồ</div>
         </div>
@@ -91,16 +161,15 @@ function renderSeatingMap(cls) {
   document.getElementById('seating-content').innerHTML = html;
 }
 
-function renderAisleGrid(aisleNum, title, aisleConf, seats, staff) {
+function renderAisleGrid(aisleNum, title, aisleConf, seats, staff, mode = 'both-wide') {
+  const shortTitle = mode === 'both-fit'
+    ? `Dãy ${aisleNum} (${aisleNum === 1 ? 'Trái' : 'Phải'})`
+    : `${title} (${aisleConf.rows} hàng × ${aisleConf.cols} cột)`;
+
   let html = `
     <div class="seating-aisle-box">
-      <div class="aisle-title">${title} (${aisleConf.rows} hàng × ${aisleConf.cols} cột)</div>
-      <div class="seating-grid" style="
-        display:grid;
-        grid-template-columns: repeat(${aisleConf.cols}, 100px);
-        gap:10px;
-        justify-content:center;
-      ">
+      <div class="aisle-title">${shortTitle}</div>
+      <div class="seating-grid" style="--aisle-cols:${aisleConf.cols}">
   `;
 
   for (let r = 0; r < aisleConf.rows; r++) {
@@ -110,24 +179,55 @@ function renderAisleGrid(aisleNum, title, aisleConf, seats, staff) {
       const seat = seats[seatKey] || (aisleNum === 1 ? seats[`r${r}_c${c}`] : null);
       const uid = seat?.uid;
       const user = uid ? allUsers[uid] : null;
-      const roleIcon = user?.classRole ? '⭐ ' : '';
+      const roleIcon = user?.classRole ? '⭐' : '';
+      const coordLabel = mode === 'both-fit' ? `${r + 1}-${c + 1}` : `H${r + 1}-C${c + 1}`;
+      const displayName = user ? formatShortSeatName(user.fullName || user.email, mode) : '';
+
+      const clickAttr = staff
+        ? `adminClickSeat(${aisleNum}, ${r}, ${c}, '${seatKey}', '${uid || ''}')`
+        : uid
+          ? `openSeatStudentModal('${uid}', ${aisleNum}, ${r}, ${c})`
+          : 'return';
 
       html += `<div class="seat-cell ${uid ? 'occupied' : 'empty'}"
         id="seat-${seatKey}"
-        onclick="${staff ? `adminClickSeat(${aisleNum}, ${r}, ${c}, '${seatKey}', '${uid || ''}')` : uid ? `viewStudentGrades('${uid}')` : 'return'}"
-        title="${user ? `${user.fullName || user.email}${user.classRole ? ` (${getClassRoleLabel(user.classRole)})` : ''}` : `Dãy ${aisleNum} - Hàng ${r + 1}, Cột ${c + 1}`}">
-        <span class="seat-num">H${r + 1}-C${c + 1}</span>
+        onclick="${clickAttr}"
+        title="${user ? `${escapeHtml(user.fullName || user.email)}${user.classRole ? ` (${escapeHtml(getClassRoleLabel(user.classRole))})` : ''}` : `Dãy ${aisleNum} - Hàng ${r + 1}, Cột ${c + 1}`}">
+        <span class="seat-num">${coordLabel}</span>
         ${uid && user ? `
-          <span class="seat-avatar" style="width:24px;height:24px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(user, '🎓')}</span>
-          <span class="seat-name">${roleIcon}${truncate(user.fullName || user.email, 11)}</span>
-          ${user.nickname ? `<span class="seat-nickname">🏷️ ${truncate(user.nickname, 10)}</span>` : ''}
-        ` : `<span style="font-size:20px;color:var(--border)">💺</span><span class="seat-name" style="color:var(--text-light)">Trống</span>`}
+          <span class="seat-avatar">${renderAvatarHtml(user, '🎓')}</span>
+          <span class="seat-name">${roleIcon}${escapeHtml(displayName)}</span>
+          ${user.nickname ? `<span class="seat-nickname">🏷️ ${escapeHtml(truncate(user.nickname, 10))}</span>` : ''}
+        ` : `<span class="seat-empty-icon">💺</span><span class="seat-name seat-empty-label">Trống</span>`}
       </div>`;
     }
   }
 
   html += `</div></div>`;
   return html;
+}
+
+function openSeatStudentModal(uid, aisleNum, r, c) {
+  const u = allUsers[uid];
+  if (!u) return;
+  openModal(`
+    <div class="modal-title"><i class="fas fa-chair"></i> Thông Tin Vị Trí Ngồi</div>
+    <div style="display:flex;align-items:center;gap:14px;background:#F4F8FB;padding:14px;border-radius:10px;border:1px solid var(--border-light);margin-bottom:14px">
+      <div class="podium-avatar" style="width:52px;height:52px;font-size:24px">${renderAvatarHtml(u, '🎓')}</div>
+      <div>
+        <div style="font-size:16px;font-weight:800;color:var(--primary-dark)">${escapeHtml(u.fullName || u.email)}</div>
+        <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">
+          ${u.classRole ? getClassRoleBadge(u.classRole) : '<span class="badge badge-primary">🎓 Thành viên</span>'}
+          ${u.nickname ? `<span class="nickname-badge" style="margin:0">🏷️ ${escapeHtml(u.nickname)}</span>` : ''}
+        </div>
+        <div class="text-muted" style="margin-top:6px">📍 Dãy ${aisleNum} — Hàng ${r + 1}, Cột ${c + 1}</div>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn-primary" onclick="closeModal(); viewStudentGrades('${uid}')"><i class="fas fa-table"></i> Xem bảng điểm</button>
+      <button class="btn-secondary" onclick="closeModal()">Đóng</button>
+    </div>
+  `);
 }
 
 function truncate(str, maxLen) {
@@ -188,6 +288,7 @@ function adminClickSeat(aisle, row, col, seatKey, currentUid) {
       ` : ''}
     </div>
   `;
+  panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 async function assignSeat(aisle, row, col) {

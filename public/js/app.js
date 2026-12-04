@@ -1426,6 +1426,12 @@ function quickFixHardReset() {
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
   {
+    version: 'Release 1.2.2 (Class Patch)',
+    topic: '🗺️ Tối ưu Sơ đồ lớp 2 dãy & Bảng đen trực quan trên Mobile',
+    date: '04/12/2026',
+    changes: '• Sửa triệt để lỗi sơ đồ bị xếp chồng dọc, mất chữ bên trái và mất bảng lớp học trên điện thoại.\n• Thiết kế khung Bảng đen / Màn chiếu & Bục giảng trải đều phía trên 2 dãy (Dãy 1 Trái | Lối đi | Dãy 2 Phải) nằm song song rõ ràng.\n• Bổ sung 4 chế độ xem linh hoạt ngay trên Sơ đồ lớp: Thu gọn 2 dãy (mặc định vừa màn hình di động), Cả 2 dãy (chi tiết), Chỉ Dãy 1, Chỉ Dãy 2.\n• Sửa lỗi chồng chữ H1-C1 lên avatar trong ô ghế; bấm vào ghế khi thu gọn sẽ tự cuộn xuống bảng gán chỗ hoặc mở cửa sổ thông tin học sinh.'
+  },
+  {
     version: 'Release 1.2.1 (Paper Patch)',
     topic: '📜 Cập nhật Chính sách & Bổ sung 12 điều khoản sử dụng mới (Tổng 18 điều khoản)',
     date: '04/12/2026',
@@ -1561,7 +1567,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="Release 1.2.1" placeholder="VD: v1.2.1"/>
+        <input type="text" id="ul-version" class="form-input" value="Release 1.2.2" placeholder="VD: v1.2.2"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>
