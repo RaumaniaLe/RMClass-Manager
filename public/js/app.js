@@ -19,8 +19,12 @@ function isAdmin() {
   return currentUser?.role === 'admin';
 }
 
+function isModOrAdmin() {
+  return currentUser?.role === 'admin' || currentUser?.role === 'modder';
+}
+
 function isStaff() {
-  return currentUser?.role === 'admin' || currentUser?.role === 'teacher';
+  return ['admin', 'modder', 'teacher'].includes(currentUser?.role);
 }
 
 function getClassRoleLabel(roleKey) {
@@ -39,6 +43,7 @@ function renderAvatarHtml(user, defaultEmoji = '🎓') {
   }
   if (av) return av;
   if (user?.role === 'admin') return '👑';
+  if (user?.role === 'modder') return '🛡️';
   if (user?.role === 'teacher') return '👩‍🏫';
   return defaultEmoji;
 }
@@ -106,6 +111,7 @@ function updateNavbar(user) {
   const logoutBtn = document.getElementById('btn-logout');
   const settingsBtn = document.getElementById('btn-settings');
   const adminLinks = document.querySelectorAll('.admin-only');
+  const modOrAdminLinks = document.querySelectorAll('.mod-or-admin-only');
   const staffLinks = document.querySelectorAll('.staff-only');
 
   if (user) {
@@ -114,39 +120,69 @@ function updateNavbar(user) {
     logoutBtn.style.display = 'flex';
     if (settingsBtn) settingsBtn.style.display = 'flex';
     adminLinks.forEach(el => el.style.display = user.role === 'admin' ? 'flex' : 'none');
-    staffLinks.forEach(el => el.style.display = (user.role === 'admin' || user.role === 'teacher') ? 'flex' : 'none');
+    modOrAdminLinks.forEach(el => el.style.display = ['admin', 'modder'].includes(user.role) ? 'flex' : 'none');
+    staffLinks.forEach(el => el.style.display = ['admin', 'modder', 'teacher'].includes(user.role) ? 'flex' : 'none');
   } else {
     nameEl.textContent = 'Chưa đăng nhập';
     avatarEl.innerHTML = '👤';
     logoutBtn.style.display = 'none';
     if (settingsBtn) settingsBtn.style.display = 'none';
     adminLinks.forEach(el => el.style.display = 'none');
+    modOrAdminLinks.forEach(el => el.style.display = 'none');
     staffLinks.forEach(el => el.style.display = 'none');
   }
 }
 
 // ===== ĐIỀU HƯỚNG =====
+const VALID_PAGES = new Set(['auth', 'home', 'grades', 'conduct', 'seating', 'chat', 'forum', 'admin', 'about', '404']);
+let currentPageName = 'auth';
+
 function navigateTo(pageName) {
+  const targetPage = VALID_PAGES.has(pageName) ? pageName : '404';
+  currentPageName = targetPage;
+
   document.querySelectorAll('.page').forEach(p => {
     p.classList.remove('active');
     p.classList.add('hidden');
   });
   document.querySelectorAll('.nav-link[data-page]').forEach(l => l.classList.remove('active'));
-  
-  const page = document.getElementById(`page-${pageName}`);
+
+  const page = document.getElementById(`page-${targetPage}`);
   if (page) {
     page.classList.remove('hidden');
     page.classList.add('active');
+  } else {
+    const p404 = document.getElementById('page-404');
+    if (p404) {
+      p404.classList.remove('hidden');
+      p404.classList.add('active');
+    }
+    return;
   }
-  const navLink = document.querySelector(`.nav-link[data-page="${pageName}"]`);
+
+  const navLink = document.querySelector(`.nav-link[data-page="${targetPage}"]`);
   if (navLink) navLink.classList.add('active');
 
-  // Tải nội dung theo trang
-  if (pageName === 'home') renderHome();
-  if (pageName === 'grades') initGradesPage();
-  if (pageName === 'conduct') initConductPage();
-  if (pageName === 'seating') initSeatingPage();
-  if (pageName === 'admin') initAdminPage();
+  if (targetPage === '404') {
+    const msgEl = document.getElementById('spa-404-msg');
+    if (msgEl) msgEl.textContent = `Không tìm thấy trang "${escapeHtml(pageName)}" trên RMClass Manager.`;
+    return;
+  }
+
+  // Tải nội dung theo trang (có bắt lỗi để không treo giao diện)
+  try {
+    if (targetPage === 'home') renderHome();
+    if (targetPage === 'grades') initGradesPage();
+    if (targetPage === 'conduct') initConductPage();
+    if (targetPage === 'seating') initSeatingPage();
+    if (targetPage === 'chat') initChatPage();
+    if (targetPage === 'forum') initForumPage();
+    if (targetPage === 'admin') initAdminPage();
+    if (targetPage === 'about') renderUpdateLogs();
+  } catch (err) {
+    console.error('navigateTo error:', err);
+    showToast('Phát hiện lỗi hiển thị! Bạn có thể bấm nút 🔧 Sửa lỗi nhanh.', 'error');
+  }
 }
 
 // ===== HOME =====
@@ -156,10 +192,12 @@ function renderHome() {
   document.getElementById('welcome-greeting').textContent = `Chào mừng, ${currentUser.fullName || currentUser.email}! 👋`;
   document.getElementById('welcome-sub').textContent = 
     currentUser.role === 'admin' 
-      ? 'Bạn đang đăng nhập với quyền Quản trị viên 👑'
-      : currentUser.role === 'teacher'
-        ? 'Bạn đang đăng nhập với quyền Giáo viên 👩‍🏫'
-        : 'Đây là trang quản lý điểm học tập của lớp 📚';
+      ? 'Bạn đang đăng nhập với quyền Quản trị viên tối cao 👑'
+      : currentUser.role === 'modder'
+        ? 'Bạn đang đăng nhập với quyền Modder (Điều hành cấp cao) 🛡️'
+        : currentUser.role === 'teacher'
+          ? 'Bạn đang đăng nhập với quyền Giáo viên 👩‍🏫'
+          : 'Đây là trang quản lý điểm học tập của lớp 📚';
 
   // Stats
   const classCount = Object.keys(allClasses).length;
@@ -191,104 +229,372 @@ function renderHome() {
     }).join('');
   }
 
-  // Render bảng xếp hạng & vinh danh theo tuần
-  renderWeeklyHonorBoard();
+  // Render bảng thông báo & bảng xếp hạng + ghim vinh danh theo tuần
+  renderAnnouncementAndHonorBoards();
 }
 
-// ===== XẾP HẠNG & VINH DANH THEO TUẦN =====
-async function renderWeeklyHonorBoard() {
-  const board = document.getElementById('weekly-honor-board');
-  if (!board || !currentUser) return;
+// ===== BẢNG THÔNG BÁO (GIÁO VIÊN & ADMIN) + GHIM VINH DANH & XẾP HẠNG TUẦN =====
+let cachedAnnouncements = [];
+let cachedPinnedHonors = [];
+let homeRealtimeBound = false;
 
-  board.innerHTML = `
-    <div class="honor-card">
-      <div class="honor-header">
-        <h3>🏆 Bảng Xếp Hạng & Vinh Danh Tuần</h3>
-        <span class="text-muted">Đang tải...</span>
-      </div>
-    </div>
-  `;
+function bindHomeRealtimeListeners() {
+  if (homeRealtimeBound || !firebaseDb) return;
+  homeRealtimeBound = true;
+  firebaseDb.ref('announcements').on('value', () => {
+    if (document.getElementById('page-home')?.classList.contains('active')) {
+      loadAnnouncementsAndHonors();
+    }
+  });
+  firebaseDb.ref('pinnedHonors').on('value', () => {
+    if (document.getElementById('page-home')?.classList.contains('active')) {
+      loadAnnouncementsAndHonors();
+    }
+  });
+}
+
+async function renderAnnouncementAndHonorBoards() {
+  bindHomeRealtimeListeners();
+  await Promise.all([loadAnnouncementsAndHonors(), renderWeeklyHonorBoard()]);
+}
+
+async function loadAnnouncementsAndHonors() {
+  const annBoard = document.getElementById('announcement-board');
+  if (!annBoard || !currentUser) return;
 
   try {
-    const res = await apiCall('/api/grades/ranking/weekly');
-    if (!res.success) {
-      board.innerHTML = '';
-      return;
+    const res = await apiCall('/api/announcements');
+    if (res.success) {
+      cachedAnnouncements = res.announcements || [];
+      cachedPinnedHonors = res.pinnedHonors || [];
     }
+  } catch (err) {
+    console.error('loadAnnouncementsAndHonors error:', err);
+  }
 
-    const { weekInfo, rankings } = res;
-    const medals = ['🥇', '🥈', '🥉'];
+  renderAnnouncementBoardUI();
+}
 
-    if (!rankings || rankings.length === 0) {
-      board.innerHTML = `
-        <div class="honor-card">
-          <div class="honor-header">
-            <h3>🏆 Bảng Xếp Hạng & Vinh Danh Tuần</h3>
-            <span class="badge badge-primary">📅 ${weekInfo.label}</span>
-          </div>
-          <p class="text-muted">Chưa có con điểm nào được nhập trong tuần này. Hãy nhập điểm để lên bảng vinh danh!</p>
-        </div>
-      `;
-      return;
-    }
+function renderAnnouncementBoardUI() {
+  const annBoard = document.getElementById('announcement-board');
+  if (!annBoard) return;
+  const staff = isStaff();
 
-    const top3 = rankings.slice(0, 3);
-    const rest = rankings.slice(3, 15);
+  // Lọc thông báo theo lớp nếu là học sinh
+  const visibleAnns = cachedAnnouncements.filter(a => {
+    if (staff) return true;
+    if (!a.classId) return true;
+    return a.classId === currentUser?.classId;
+  });
 
-    board.innerHTML = `
-      <div class="honor-card">
-        <div class="honor-header">
-          <h3>🏆 Bảng Xếp Hạng & Vinh Danh Tuần</h3>
-          <span class="badge badge-primary">📅 ${weekInfo.label} (Tính trên mỗi con điểm nhập trong tuần)</span>
-        </div>
-        <div class="honor-podium">
-          ${top3.map((r, idx) => {
-            const u = allUsers[r.uid] || {};
-            const clsName = allClasses[r.classId]?.name || '';
+  annBoard.innerHTML = `
+    <div class="announcement-card">
+      <div class="honor-header">
+        <h3>📢 Bảng Thông Báo Giáo Viên &amp; Admin</h3>
+        ${staff ? `<button class="btn-success btn-sm" onclick="openCreateAnnouncementModal()"><i class="fas fa-bullhorn"></i> Đăng thông báo</button>` : ''}
+      </div>
+      ${visibleAnns.length === 0 ? `<p class="text-muted">Chưa có thông báo mới nào.</p>` : `
+        <div class="announcement-list">
+          ${visibleAnns.map(a => {
+            const pBadge = a.priority === 'urgent'
+              ? '<span class="badge badge-danger">🚨 Khẩn cấp</span>'
+              : a.priority === 'important'
+                ? '<span class="badge badge-warning">⚡ Quan trọng</span>'
+                : '<span class="badge badge-primary">📌 Thông báo</span>';
+            const clsLabel = a.classId ? `Lớp ${allClasses[a.classId]?.name || ''}` : 'Toàn trường';
+            const roleLabel = a.authorRole === 'admin' ? '👑 Admin' : a.authorRole === 'modder' ? '🛡️ Modder' : '👩‍🏫 Giáo viên';
             return `
-              <div class="podium-item rank-${idx + 1}">
-                <div class="podium-medal">${medals[idx]}</div>
-                <div class="podium-avatar">${renderAvatarHtml(u, '🎓')}</div>
-                <div class="podium-info">
-                  <div class="podium-name">${u.fullName || r.uid}</div>
-                  <div class="podium-sub">${clsName ? `Lớp ${clsName} • ` : ''}${r.count} con điểm</div>
+              <div class="announcement-item priority-${a.priority || 'normal'}">
+                <div class="announcement-item-head">
+                  <div class="announcement-title">
+                    ${a.pinned ? '📌 ' : ''}${escapeHtml(a.title)}
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px">
+                    ${pBadge}
+                    ${staff ? `<button class="btn-icon" title="Xóa thông báo" onclick="deleteAnnouncement('${a.id}')"><i class="fas fa-trash" style="color:var(--danger);font-size:13px"></i></button>` : ''}
+                  </div>
                 </div>
-                <div class="podium-score">${r.avgScore.toFixed(1)}</div>
+                <div class="announcement-body">${escapeHtml(a.content)}</div>
+                <div class="announcement-meta">
+                  <span>${roleLabel}: <strong>${escapeHtml(a.authorName)}</strong></span>
+                  <span>🏫 ${escapeHtml(clsLabel)}</span>
+                  <span>🕒 ${new Date(a.createdAt).toLocaleString('vi-VN')}</span>
+                </div>
               </div>
             `;
           }).join('')}
         </div>
-        ${rest.length > 0 ? `
-          <div style="overflow-x:auto">
-            <table class="data-table">
-              <thead><tr><th>Hạng</th><th>Học sinh</th><th>Lớp</th><th>Số con điểm</th><th>TB Tuần</th></tr></thead>
-              <tbody>
-                ${rest.map((r, idx) => {
-                  const u = allUsers[r.uid] || {};
-                  const clsName = allClasses[r.classId]?.name || '—';
-                  return `
-                    <tr>
-                      <td><strong>#${idx + 4}</strong></td>
-                      <td>
-                        <div style="display:flex;align-items:center;gap:8px">
-                          <span style="width:28px;height:28px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(u, '🎓')}</span>
-                          <span><strong>${u.fullName || r.uid}</strong> ${getClassRoleBadge(u.classRole)}</span>
-                        </div>
-                      </td>
-                      <td>${clsName}</td>
-                      <td>${r.count} điểm</td>
-                      <td><strong style="${getScoreColor(r.avgScore)}">${r.avgScore.toFixed(2)}</strong></td>
-                    </tr>
-                  `;
-                }).join('')}
-              </tbody>
-            </table>
+      `}
+    </div>
+  `;
+}
+
+function openCreateAnnouncementModal() {
+  openModal(`
+    <div class="modal-title"><i class="fas fa-bullhorn"></i> Đăng thông báo mới</div>
+    <div class="form-group">
+      <label>Tiêu đề thông báo *</label>
+      <input type="text" id="ann-title" class="form-input" placeholder="VD: Lịch kiểm tra giữa kỳ 1..."/>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Mức độ</label>
+        <select id="ann-priority" class="form-select" style="width:100%">
+          <option value="normal">🔵 Bình thường</option>
+          <option value="important">🟡 Quan trọng</option>
+          <option value="urgent">🔴 Khẩn cấp</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Phạm vi gửi</label>
+        <select id="ann-class" class="form-select" style="width:100%">
+          <option value="">Toàn trường (tất cả lớp)</option>
+          ${Object.values(allClasses).map(c => `<option value="${c.id}">Lớp ${c.name}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Nội dung chi tiết *</label>
+      <textarea id="ann-content" class="form-input" rows="4" placeholder="Nhập nội dung thông báo gửi tới lớp..."></textarea>
+    </div>
+    <div class="form-group" style="display:flex;align-items:center;gap:8px">
+      <input type="checkbox" id="ann-pinned" checked style="width:16px;height:16px"/>
+      <label for="ann-pinned" style="margin:0;cursor:pointer">📌 Ghim thông báo lên đầu bảng</label>
+    </div>
+    <div class="form-actions">
+      <button class="btn-success" onclick="submitAnnouncement()"><i class="fas fa-paper-plane"></i> Đăng thông báo</button>
+      <button class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+async function submitAnnouncement() {
+  const title = document.getElementById('ann-title').value.trim();
+  const content = document.getElementById('ann-content').value.trim();
+  const priority = document.getElementById('ann-priority').value;
+  const classId = document.getElementById('ann-class').value;
+  const pinned = document.getElementById('ann-pinned').checked;
+
+  if (!title || !content) {
+    showToast('Vui lòng nhập đầy đủ tiêu đề và nội dung!', 'warning');
+    return;
+  }
+
+  try {
+    const res = await apiCall('/api/announcements', 'POST', { title, content, priority, classId, pinned });
+    if (res.success) {
+      showToast('Đã đăng thông báo thành công! 📢', 'success');
+      closeModal();
+      await loadAnnouncementsAndHonors();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+async function deleteAnnouncement(id) {
+  if (!confirm('Xóa thông báo này?')) return;
+  try {
+    const res = await apiCall(`/api/announcements/${id}`, 'DELETE');
+    if (res.success) {
+      showToast('Đã xóa thông báo!', 'success');
+      await loadAnnouncementsAndHonors();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+// ===== GHIM VINH DANH & XẾP HẠNG THEO TUẦN =====
+async function renderWeeklyHonorBoard() {
+  const board = document.getElementById('weekly-honor-board');
+  if (!board || !currentUser) return;
+  const staff = isStaff();
+
+  try {
+    const [rankRes, annRes] = await Promise.all([
+      apiCall('/api/grades/ranking/weekly'),
+      cachedPinnedHonors.length ? Promise.resolve({ success: true, pinnedHonors: cachedPinnedHonors }) : apiCall('/api/announcements')
+    ]);
+
+    if (annRes.success && annRes.pinnedHonors) {
+      cachedPinnedHonors = annRes.pinnedHonors;
+    }
+
+    const weekInfo = rankRes.weekInfo || { label: '' };
+    const rankings = rankRes.rankings || [];
+    const medals = ['🥇', '🥈', '🥉'];
+    const top3 = rankings.slice(0, 3);
+    const rest = rankings.slice(3, 15);
+
+    const pinnedHtml = cachedPinnedHonors.length > 0 ? `
+      <div style="margin-bottom:20px">
+        <div style="font-size:14px;font-weight:700;color:#B71C1C;margin-bottom:10px;display:flex;align-items:center;gap:6px">
+          📌 Học Sinh Được Ghim Vinh Danh
+        </div>
+        <div class="pinned-honors-grid">
+          ${cachedPinnedHonors.map(h => {
+            const u = allUsers[h.uid] || {};
+            const clsName = allClasses[h.classId]?.name || (u.classId ? allClasses[u.classId]?.name : '');
+            return `
+              <div class="pinned-honor-card">
+                <div class="pin-badge">
+                  <span class="badge badge-warning">📌 Vinh danh</span>
+                  ${staff ? `<button class="btn-icon" title="Bỏ ghim" onclick="unpinHonorStudent('${h.id}')"><i class="fas fa-times" style="color:var(--danger);font-size:12px"></i></button>` : ''}
+                </div>
+                <div class="podium-avatar" style="width:48px;height:48px;border:2px solid #FFB300">${renderAvatarHtml(u, '🌟')}</div>
+                <div style="flex:1;min-width:0;padding-top:2px">
+                  <div style="font-weight:800;font-size:14px;color:var(--primary-dark)">${escapeHtml(u.fullName || h.uid)}</div>
+                  <div style="font-size:12px;font-weight:700;color:#E65100;margin:2px 0">🏆 ${escapeHtml(h.title)}</div>
+                  ${h.reason ? `<div style="font-size:12px;color:var(--text-secondary)">${escapeHtml(h.reason)}</div>` : ''}
+                  <div style="font-size:11px;color:var(--text-light);margin-top:4px">${clsName ? `Lớp ${escapeHtml(clsName)} • ` : ''}Bởi ${escapeHtml(h.byName || 'GV/Admin')}</div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    ` : '';
+
+    board.innerHTML = `
+      <div class="honor-card">
+        <div class="honor-header">
+          <h3>🏆 Bảng Vinh Danh &amp; Xếp Hạng Tuần</h3>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            ${weekInfo.label ? `<span class="badge badge-primary">📅 ${weekInfo.label}</span>` : ''}
+            ${staff ? `<button class="btn-primary btn-sm" onclick="openPinHonorModal()"><i class="fas fa-thumbtack"></i> Ghim vinh danh HS</button>` : ''}
           </div>
-        ` : ''}
+        </div>
+        ${pinnedHtml}
+        ${rankings.length === 0 ? `<p class="text-muted">Chưa có con điểm nào được nhập trong tuần này. Hãy nhập điểm để lên bảng xếp hạng tuần!</p>` : `
+          <div class="honor-podium">
+            ${top3.map((r, idx) => {
+              const u = allUsers[r.uid] || {};
+              const clsName = allClasses[r.classId]?.name || '';
+              return `
+                <div class="podium-item rank-${idx + 1}">
+                  <div class="podium-medal">${medals[idx]}</div>
+                  <div class="podium-avatar">${renderAvatarHtml(u, '🎓')}</div>
+                  <div class="podium-info">
+                    <div class="podium-name">${escapeHtml(u.fullName || r.uid)}</div>
+                    <div class="podium-sub">${clsName ? `Lớp ${escapeHtml(clsName)} • ` : ''}${r.count} con điểm</div>
+                  </div>
+                  <div class="podium-score">${r.avgScore.toFixed(1)}</div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+          ${rest.length > 0 ? `
+            <div style="overflow-x:auto">
+              <table class="data-table">
+                <thead><tr><th>Hạng</th><th>Học sinh</th><th>Lớp</th><th>Số con điểm</th><th>TB Tuần</th></tr></thead>
+                <tbody>
+                  ${rest.map((r, idx) => {
+                    const u = allUsers[r.uid] || {};
+                    const clsName = allClasses[r.classId]?.name || '—';
+                    return `
+                      <tr>
+                        <td><strong>#${idx + 4}</strong></td>
+                        <td>
+                          <div style="display:flex;align-items:center;gap:8px">
+                            <span style="width:28px;height:28px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(u, '🎓')}</span>
+                            <span><strong>${escapeHtml(u.fullName || r.uid)}</strong> ${getClassRoleBadge(u.classRole)}</span>
+                          </div>
+                        </td>
+                        <td>${escapeHtml(clsName)}</td>
+                        <td>${r.count} điểm</td>
+                        <td><strong style="${getScoreColor(r.avgScore)}">${r.avgScore.toFixed(2)}</strong></td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          ` : ''}
+        `}
       </div>
     `;
   } catch (err) {
     console.error('renderWeeklyHonorBoard error:', err);
+  }
+}
+
+function openPinHonorModal() {
+  const students = Object.values(allUsers).filter(u => u.role === 'student');
+  openModal(`
+    <div class="modal-title"><i class="fas fa-thumbtack"></i> Ghim Vinh Danh Học Sinh</div>
+    <div class="form-group">
+      <label>Chọn học sinh *</label>
+      <select id="pin-honor-uid" class="form-select" style="width:100%">
+        <option value="">-- Chọn học sinh --</option>
+        ${students.map(s => `<option value="${s.uid}">${escapeHtml(s.fullName || s.email)} ${s.classId ? `(${allClasses[s.classId]?.name || ''})` : ''}</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Danh hiệu vinh danh *</label>
+      <input type="text" id="pin-honor-title" class="form-input" value="Học sinh tiêu biểu tuần" placeholder="VD: Học sinh xuất sắc, Thủ khoa tuần..."/>
+    </div>
+    <div class="form-group">
+      <label>Thành tích / Lý do vinh danh</label>
+      <input type="text" id="pin-honor-reason" class="form-input" placeholder="VD: Đạt 3 điểm 10 môn Toán và phát biểu tích cực"/>
+    </div>
+    <div class="form-actions">
+      <button class="btn-primary" onclick="submitPinHonor()"><i class="fas fa-thumbtack"></i> Ghim lên trang chủ</button>
+      <button class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+async function submitPinHonor() {
+  const uid = document.getElementById('pin-honor-uid').value;
+  const title = document.getElementById('pin-honor-title').value.trim();
+  const reason = document.getElementById('pin-honor-reason').value.trim();
+  if (!uid || !title) {
+    showToast('Vui lòng chọn học sinh và nhập danh hiệu!', 'warning');
+    return;
+  }
+  const classId = allUsers[uid]?.classId || '';
+  try {
+    const res = await apiCall('/api/announcements/honors', 'POST', { uid, classId, title, reason });
+    if (res.success) {
+      showToast('Đã ghim vinh danh học sinh! 🌟', 'success');
+      cachedPinnedHonors = [];
+      closeModal();
+      await renderWeeklyHonorBoard();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+async function unpinHonorStudent(id) {
+  if (!confirm('Bỏ ghim vinh danh học sinh này?')) return;
+  try {
+    const res = await apiCall(`/api/announcements/honors/${id}`, 'DELETE');
+    if (res.success) {
+      showToast('Đã bỏ ghim vinh danh!', 'success');
+      cachedPinnedHonors = cachedPinnedHonors.filter(h => h.id !== id);
+      await renderWeeklyHonorBoard();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
   }
 }
 
@@ -309,7 +615,7 @@ async function openAccountSettings() {
       </div>
       <div>
         <div style="font-weight:700;font-size:16px">${profile.fullName || currentUser.email}</div>
-        <div class="text-muted">${currentUser.email} &nbsp;|&nbsp; ${currentUser.role === 'admin' ? '👑 Admin' : currentUser.role === 'teacher' ? '👩‍🏫 Giáo viên' : '🎓 Học sinh'}</div>
+        <div class="text-muted">${currentUser.email} &nbsp;|&nbsp; ${currentUser.role === 'admin' ? '👑 Admin' : currentUser.role === 'modder' ? '🛡️ Modder' : currentUser.role === 'teacher' ? '👩‍🏫 Giáo viên' : '🎓 Học sinh'}</div>
       </div>
     </div>
 
@@ -424,23 +730,23 @@ async function saveAccountSettings() {
   }
 }
 
-// ===== ĐIỀU KHOẢN NGƯỜI DÙNG & GIỚI THIỆU =====
+// ===== ĐIỀU KHOẢN, THỎA THUẬN SỬ DỤNG & GIỚI THIỆU =====
 function openTermsModal() {
   openModal(`
-    <div class="modal-title"><i class="fas fa-file-contract"></i> Điều Khoản Người Dùng &amp; Chính Sách Sử Dụng</div>
-    <div style="font-size:13px;line-height:1.65;color:var(--text);max-height:58vh;overflow-y:auto;padding-right:6px">
-      <p style="margin-bottom:10px">Chào mừng bạn đến với <strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>). Khi đăng ký và sử dụng hệ thống, bạn đồng ý tuân thủ các quy định sau:</p>
+    <div class="modal-title"><i class="fas fa-file-contract"></i> Điều Khoản &amp; Thỏa Thuận Sử Dụng</div>
+    <div style="font-size:13px;line-height:1.65;color:var(--text);max-height:60vh;overflow-y:auto;padding-right:6px">
+      <p style="margin-bottom:10px">Chào mừng bạn đến với <strong>RMClass Manager</strong> (<em>Raumania Class Manager</em> — <span class="version-pill-dark">Pre-release 1.0.2</span>). Bằng việc tạo tài khoản và truy cập hệ thống, bạn xác nhận đã đọc và đồng ý với các điều khoản &amp; thỏa thuận sau:</p>
       <ol style="padding-left:18px;display:flex;flex-direction:column;gap:8px">
-        <li><strong>Tính trung thực của dữ liệu:</strong> Học sinh chỉ nhập điểm đúng với kết quả thực tế của bản thân. Sau khi điểm đã được lưu, hệ thống khóa chỉnh sửa để đảm bảo minh bạch; chỉ Admin/Giáo viên mới có quyền điều chỉnh khi có sai sót.</li>
-        <li><strong>Bảo mật thông tin cá nhân:</strong> Không chia sẻ mật khẩu tài khoản cho người khác. Hệ thống bảo vệ điểm số riêng tư của từng học sinh và không công khai email cá nhân ra ngoài phạm vi quản trị.</li>
-        <li><strong>Quy định Ban cán sự &amp; Nề nếp:</strong> Tổ trưởng, Lớp trưởng, Lớp phó khi chấm điểm trật tự (Sổ theo dõi) phải công tâm, rõ ràng lý do, không lạm dụng quyền hạn.</li>
-        <li><strong>Ứng xử văn minh:</strong> Không đặt biệt danh, khẩu hiệu hoặc tải ảnh đại diện phản cảm, vi phạm nội quy học đường.</li>
-        <li><strong>Quyền quản trị:</strong> Admin có quyền tạm khóa, đặt lại mật khẩu, điều chỉnh vai trò hoặc xóa tài khoản nếu phát hiện vi phạm điều khoản sử dụng.</li>
+        <li><strong>Thỏa thuận về giá trị điểm số (SMAS):</strong> Mọi điểm số hiển thị trên web và trong các tệp Excel/Word xuất ra <em>"Chỉ là điểm của bạn đã biết, ko phải điểm nhập vô smas nên ko đc sử dụng để đối chiếu điểm số"</em>.</li>
+        <li><strong>Trách nhiệm trung thực dữ liệu:</strong> Học sinh chỉ được nhập điểm đúng với kết quả thật của bản thân vào các ô còn trống; sau khi lưu, quyền sửa thuộc về Admin và Giáo viên.</li>
+        <li><strong>Thỏa thuận quyền riêng tư &amp; Bảo mật:</strong> Người dùng tự bảo mật thông tin đăng nhập. Hệ thống chỉ cho phép chính học sinh, Giáo viên, Admin, Lớp trưởng (phạm vi lớp) và Tổ trưởng (phạm vi tổ) truy cập điểm theo phân quyền.</li>
+        <li><strong>Quy tắc ứng xử học đường:</strong> Sử dụng ngôn từ văn minh trên Chat lớp, Forum, biệt danh và ảnh đại diện. Nghiêm cấm spam, mạo danh hoặc đăng nội dung vi phạm nội quy nhà trường.</li>
+        <li><strong>Quyền điều hành của Ban quản trị:</strong> Giáo viên, Ban cán sự và Admin có quyền nhắc nhở, chấm điểm trật tự, xóa nội dung vi phạm, khóa hoặc đặt lại tài khoản nếu vi phạm thỏa thuận.</li>
+        <li><strong>Cam kết của tác giả:</strong> Tác giả <strong>Raumania Le^</strong> cam kết vận hành phi lợi nhuận vì tập thể lớp, không mua bán dữ liệu người dùng, minh bạch thông tin và liên tục vá lỗi.</li>
       </ol>
-      <p style="margin-top:12px;color:var(--text-secondary)"><em>Cập nhật bởi tác giả: <strong>Raumania Le^</strong></em></p>
     </div>
     <div class="form-actions">
-      <button class="btn-primary" onclick="closeModal()"><i class="fas fa-check"></i> Đã hiểu</button>
+      <button class="btn-primary" onclick="closeModal()"><i class="fas fa-check"></i> Tôi đồng ý &amp; Đã hiểu</button>
     </div>
   `);
 }
@@ -448,22 +754,288 @@ function openTermsModal() {
 function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><i class="fas fa-graduation-cap"></i> Giới thiệu RMClass Manager</div>
-    <div style="font-size:14px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) là hệ thống quản lý lớp học toàn diện theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
-      <ul style="padding-left:18px;margin-bottom:14px;font-size:13px;color:var(--text-secondary)">
-        <li>Bảng điểm dọc 2 học kỳ, 2 ô dự phòng, điểm cộng, xuất Excel / Word &amp; In ấn</li>
-        <li>Sơ đồ lớp 2 dãy tùy biến hàng/cột &amp; xem điểm trực tiếp</li>
-        <li>Xếp hạng vinh danh điểm tuần &amp; Quản lý điểm trật tự Thứ 6 → Thứ 5</li>
-        <li>Phân quyền Admin, Giáo viên, Ban cán sự &amp; Bảo mật thông tin cá nhân</li>
-      </ul>
-      <div style="background:#E3F2FD;padding:10px 14px;border-radius:8px;color:var(--primary-dark);font-weight:600">
-        ✍️ Tác giả phát triển: Raumania Le^
+    <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Pre-release 1.0.2</span> là hệ thống quản lý lớp học theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <div style="background:#F4F8FB;border:1px solid var(--border-light);padding:10px 12px;border-radius:8px;margin-bottom:12px">
+        <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">👨‍💻 Devlog đội ngũ:</div>
+        <div>• Leader Dev and Tester: <strong>Raumania Le^</strong></div>
+        <div>• Script and Fix Bug: <strong>Antigravity models</strong></div>
+      </div>
+      <div style="background:#E8F5E9;border:1px solid #C8E6C9;padding:10px 12px;border-radius:8px;color:#1B5E20;font-size:12.5px">
+        <strong>🤝 Cam kết:</strong> Bảo vệ quyền riêng tư, minh bạch điểm tham khảo (không thay thế SMAS) và liên tục sửa lỗi phục vụ lớp học.
       </div>
     </div>
     <div class="form-actions">
       <button class="btn-primary" onclick="closeModal()">Đóng</button>
     </div>
   `);
+}
+
+// ===== CÔNG CỤ SỬA LỖI NHANH (SELF-HEAL) =====
+function openQuickFixModal() {
+  openModal(`
+    <div class="modal-title"><i class="fas fa-wrench"></i> Công Cụ Sửa Lỗi Nhanh</div>
+    <p class="text-muted">Nếu gặp lỗi hiển thị, lag chat, chưa thấy dữ liệu mới hoặc kẹt phiên đăng nhập, hãy bấm các công cụ sửa nhanh bên dưới:</p>
+    <div id="quick-fix-status" style="margin-top:10px;font-size:13px"></div>
+    <div class="quick-fix-list">
+      <div class="quick-fix-item">
+        <div>
+          <strong>1. Kiểm tra kết nối Server &amp; Firebase</strong>
+          <small>Kiểm tra máy chủ và độ trễ phản hồi hiện tại</small>
+        </div>
+        <button class="btn-secondary btn-sm" onclick="quickFixCheckHealth()"><i class="fas fa-heartbeat"></i> Kiểm tra</button>
+      </div>
+      <div class="quick-fix-item">
+        <div>
+          <strong>2. Đồng bộ lại toàn bộ dữ liệu lớp</strong>
+          <small>Tải mới danh sách lớp, học sinh, môn học không cần F5</small>
+        </div>
+        <button class="btn-primary btn-sm" onclick="quickFixReloadData()"><i class="fas fa-sync-alt"></i> Đồng bộ</button>
+      </div>
+      <div class="quick-fix-item">
+        <div>
+          <strong>3. Kết nối lại Chat &amp; Realtime</strong>
+          <small>Khắc phục lỗi khung chat đứng hoặc bảng điểm chưa tự nhảy</small>
+        </div>
+        <button class="btn-success btn-sm" onclick="quickFixReconnectRealtime()"><i class="fas fa-plug"></i> Kết nối lại</button>
+      </div>
+      <div class="quick-fix-item">
+        <div>
+          <strong>4. Khôi phục phiên đăng nhập &amp; Xóa cache tạm</strong>
+          <small>Làm mới session từ Firebase Auth nếu bị lỗi quyền 401/403</small>
+        </div>
+        <button class="btn-secondary btn-sm" onclick="quickFixRecoverSession()"><i class="fas fa-key"></i> Khôi phục</button>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn-danger btn-sm" onclick="quickFixHardReset()"><i class="fas fa-redo"></i> Tải lại toàn trang (Hard Refresh)</button>
+      <button class="btn-secondary btn-sm" onclick="closeModal()">Đóng</button>
+    </div>
+  `);
+}
+
+async function quickFixCheckHealth() {
+  const statusEl = document.getElementById('quick-fix-status');
+  if (statusEl) statusEl.innerHTML = `<span class="badge badge-warning">⏳ Đang kiểm tra kết nối...</span>`;
+  const start = performance.now();
+  try {
+    const res = await apiCall('/api/health');
+    const ms = Math.round(performance.now() - start);
+    const fbOk = Boolean(firebaseApp && firebaseAuth && firebaseDb);
+    if (res.success && fbOk) {
+      statusEl.innerHTML = `<div class="success-msg" style="margin:0">✅ Server (${ms}ms) &amp; Firebase Realtime hoạt động bình thường! (${escapeHtml(res.version)})</div>`;
+    } else {
+      statusEl.innerHTML = `<div class="error-msg" style="margin:0">⚠️ Kết nối chưa đầy đủ (Server: ${res.success ? 'OK' : 'Lỗi'}, Firebase: ${fbOk ? 'OK' : 'Chưa sẵn sàng'}).</div>`;
+    }
+  } catch {
+    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">❌ Không kết nối được tới máy chủ! Hãy kiểm tra mạng hoặc tải lại trang.</div>`;
+  }
+}
+
+async function quickFixReloadData() {
+  const statusEl = document.getElementById('quick-fix-status');
+  try {
+    await loadGlobalData();
+    navigateTo(currentPageName || 'home');
+    if (statusEl) statusEl.innerHTML = `<div class="success-msg" style="margin:0">✅ Đã tải mới dữ liệu lớp học, thành viên &amp; môn học!</div>`;
+    showToast('Đã đồng bộ lại dữ liệu! ✅', 'success');
+  } catch {
+    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">❌ Không thể đồng bộ dữ liệu!</div>`;
+  }
+}
+
+function quickFixReconnectRealtime() {
+  const statusEl = document.getElementById('quick-fix-status');
+  try {
+    if (firebaseDb) {
+      firebaseDb.goOffline();
+      setTimeout(() => {
+        firebaseDb.goOnline();
+        if (currentPageName === 'chat' && typeof loadClassChat === 'function') loadClassChat();
+        if (currentPageName === 'grades' && typeof loadStudentGrades === 'function') loadStudentGrades();
+        if (currentPageName === 'conduct' && typeof loadConductForClass === 'function') loadConductForClass();
+        if (currentPageName === 'seating' && typeof loadSeatingMap === 'function') loadSeatingMap();
+        if (currentPageName === 'home') renderAnnouncementAndHonorBoards();
+      }, 250);
+    }
+    if (statusEl) statusEl.innerHTML = `<div class="success-msg" style="margin:0">✅ Đã khởi động lại luồng kết nối thời gian thực!</div>`;
+    showToast('Đã kết nối lại Realtime! 🔌', 'success');
+  } catch {
+    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">❌ Lỗi kết nối lại Realtime!</div>`;
+  }
+}
+
+async function quickFixRecoverSession() {
+  const statusEl = document.getElementById('quick-fix-status');
+  try {
+    if (firebaseAuth && firebaseAuth.currentUser) {
+      const idToken = await firebaseAuth.currentUser.getIdToken(true);
+      const rememberMe = localStorage.getItem('rememberLogin') !== '0';
+      const res = await apiCall('/api/auth/verify-token', 'POST', { idToken, rememberMe });
+      if (res.success && res.user) {
+        currentUser = res.user;
+        updateNavbar(currentUser);
+        await loadGlobalData();
+        if (statusEl) statusEl.innerHTML = `<div class="success-msg" style="margin:0">✅ Đã làm mới phiên đăng nhập thành công!</div>`;
+        showToast('Khôi phục phiên đăng nhập thành công!', 'success');
+        return;
+      }
+    }
+    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">⚠️ Không tìm thấy tài khoản đang lưu. Vui lòng đăng nhập lại.</div>`;
+  } catch {
+    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">❌ Lỗi khôi phục phiên đăng nhập!</div>`;
+  }
+}
+
+function quickFixHardReset() {
+  try {
+    sessionStorage.clear();
+  } catch {}
+  window.location.href = '/';
+}
+
+// ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
+const DEFAULT_UPDATE_LOGS = [
+  {
+    version: 'Pre-release 1.0.2',
+    topic: 'Đăng ảnh Forum, Vai trò Modder, Chuyển Gán quyền về Tools Admin & Trang trí màu sắc',
+    date: '04/12/2026',
+    changes: '• Thêm chức năng đăng hình ảnh lên Forum (tải ảnh nén tự động hoặc link HTTPS, xem trước & phóng to ảnh).\n• Bỏ vai trò Admin trong gán quyền, thay bằng vai trò Modder dưới quyền Admin (nhiều quyền hơn Giáo viên, không gán được quyền Admin).\n• Chuyển chức năng Gán quyền tài khoản (Học sinh / Giáo viên / Modder) vào riêng Tools Admin.\n• Trang trí thêm sắc độ màu học đường cho các thẻ, bảng biểu sọc xen kẽ và nền để giảm vùng trắng đơn điệu.'
+  },
+  {
+    version: 'pre-release 1.0.1 (Security Patch)',
+    topic: 'Ẩn mã đặc quyền & Triển khai Bảo mật 3 lớp',
+    date: '04/12/2026',
+    changes: '• Gỡ bỏ hoàn toàn mã xác thực Admin/Giáo viên dạng chữ rõ khỏi mã nguồn và tài liệu hướng dẫn.\n• Áp dụng bảo mật 3 lớp: (1) Băm đa tầng HMAC-SHA256 + PBKDF2-SHA512 120.000 vòng + timingSafeEqual, (2) Chống brute-force khóa IP 15 phút khi sai 5 lần kèm độ trễ ngẫu nhiên, (3) Cổng khóa đăng ký đặc quyền & Nhật ký cảnh báo bảo mật.'
+  },
+  {
+    version: 'pre-release 1.0.1',
+    topic: 'Hoàn thiện tiền phát hành — Trang 404, Sửa lỗi nhanh, Devlog, Cam kết & Tối ưu giao diện',
+    date: '04/12/2026',
+    changes: '• Bổ sung nhật ký đầy đủ các bản Demo & Beta trước đó kèm chủ đề.\n• Tăng kích thước & độ tương phản dòng cảnh báo SMAS trên bảng điểm và tệp xuất.\n• Tinh chỉnh lại bố cục thẻ, thanh điều hướng và khoảng cách giao diện tổng thể.\n• Thêm công cụ 🔧 Sửa lỗi nhanh (kiểm tra kết nối, đồng bộ dữ liệu, reconnect realtime, khôi phục phiên).\n• Thêm trang báo lỗi 404 (cả đường dẫn trực tiếp lẫn SPA fallback).\n• Cập nhật Điều khoản & Thỏa thuận sử dụng, thêm Cam kết của tác giả và Devlog đội ngũ (Raumania Le^ & Antigravity models).'
+  },
+  {
+    version: 'pre-release 1.0.0',
+    topic: 'Bản tiền phát hành chính thức — Forum học sinh, Tối ưu Chat & Nhập điểm theo từng môn',
+    date: '04/12/2026',
+    changes: '• Khung Chat lớp tối ưu mượt mà theo từng tin nhắn mới (child_added + optimistic UI, không khựng khi cuộn).\n• Thiết kế lại Nhập điểm nhanh theo từng môn học từ trên xuống dưới cho toàn bộ học sinh trong lớp.\n• Trang trí lại giao diện theo phong cách đơn sắc phối gradient tinh tế cùng 5 màu học đường.\n• Thêm Bảng Forum cho học sinh đăng bài, thích và bình luận.\n• Nâng cấp bảo mật (Rate limiting, kiểm tra khóa tài khoản tức thì, lọc XSS & path injection).'
+  },
+  {
+    version: 'Beta 0.4',
+    topic: 'Bảng thông báo, Ghim vinh danh, Tools Giáo viên, Tools Admin & Khung chat chung',
+    date: '04/12/2026',
+    changes: '• Thêm dòng cảnh báo SMAS trên bảng điểm và toàn bộ file Excel/Word xuất ra.\n• Thêm Bảng thông báo cho Giáo viên/Admin và chức năng Ghim vinh danh học sinh ở Trang chủ.\n• Bổ sung Tools Quản lý cho Giáo viên (nhập nhanh, chia tổ tự động, tạo lớp, xuất Excel cả lớp) và Tools toàn quyền cho Admin.\n• Thêm Khung chat chung cho lớp học theo thời gian thực và tối ưu giao diện 5 màu PC/Mobile.'
+  },
+  {
+    version: 'Beta 0.3',
+    topic: 'Định danh RMClass Manager, Quyền Lớp trưởng/Tổ trưởng, Tài khoản & Giới thiệu tác giả',
+    date: '02/12/2026',
+    changes: '• Đổi tên thành RMClass Manager (Raumania Class Manager), đưa tên web nổi bật lên chính giữa trang đăng nhập.\n• Thêm Điều khoản người dùng và trang Giới thiệu tác giả Raumania Le^.\n• Thêm tab Quản lý tài khoản cho Admin (đổi vai trò, khóa/mở khóa, đặt lại mật khẩu, xóa) và nâng cao bảo mật tránh lộ thông tin cá nhân.\n• Cho phép Lớp trưởng xem điểm cả lớp và Tổ trưởng xem điểm thành viên trong tổ mình quản lý.'
+  },
+  {
+    version: 'Beta 0.2.5',
+    topic: 'Xếp hạng điểm tuần, Tùy chỉnh Avatar cá nhân & Điểm trật tự (Thứ 6 → Thứ 5)',
+    date: '01/12/2026',
+    changes: '• Thêm Bảng Xếp Hạng & Vinh Danh điểm theo tuần ở Trang chủ (tính trên mỗi con điểm nhập trong tuần).\n• Thêm Cài đặt & Tùy chỉnh tài khoản cá nhân (đổi avatar emoji/ảnh/URL, họ tên, khẩu hiệu).\n• Thêm Quản lý điểm trật tự: 100đ gốc/tuần (bắt đầu Thứ 6, tổng hợp Thứ 5), chấm nhanh Nói chuyện -5đ, Ra khỏi chỗ -5đ, Phát biểu +2đ, Sổ theo dõi (+/-), xếp loại tuần & trung bình tháng 4 tuần.\n• Cập nhật tên giao diện "Quản Lý Học Đường".'
+  },
+  {
+    version: 'Beta 0.2',
+    topic: 'Sửa lỗi sơ đồ 2 dãy, Bảng điểm dọc 2 ô dự phòng, Điểm cộng, Giáo viên & Xuất Excel/Word',
+    date: '01/12/2026',
+    changes: '• Cho phép học sinh tự nhập điểm vào ô trống và nhấn Enter để lưu (lưu xong tự khóa, chỉ Admin/GV sửa).\n• Sửa lỗi "dãy NaN" trên sơ đồ lớp, chia thành 2 dãy tùy chỉnh hàng/cột riêng từng dãy.\n• Chuyển bảng điểm sang chiều dọc rõ theo từng Học kỳ (HK1, HK2 & Tổng kết), thêm 2 ô dự phòng (DP1, DP2) và Điểm cộng (+).\n• Thêm lưu đăng nhập (Firebase persistence + session), phân quyền Ban cán sự, tài khoản Giáo viên và xuất file Excel (.xlsx) / Word (.doc) / In ấn.'
+  },
+  {
+    version: 'Beta 0.1',
+    topic: 'Hoàn thiện đồng bộ Realtime, Chia tổ, Biệt danh & Triển khai Railway',
+    date: '30/11/2026',
+    changes: '• Kết nối Firebase Realtime Database cập nhật điểm, lớp học và sơ đồ theo thời gian thực.\n• Hoàn thiện chức năng chia tổ, đổi thành viên tổ, đặt biệt danh cho học sinh và chọn học sinh vào ghế sơ đồ để quản lý điểm.\n• Bổ sung cấu hình triển khai hosting trực tuyến trên Railway và hướng dẫn cài đặt.'
+  },
+  {
+    version: 'Demo 0.0.1',
+    topic: 'Khởi tạo dự án — Hệ thống Đăng nhập/Đăng ký & Khung 11 môn học chuẩn',
+    date: '30/11/2026',
+    changes: '• Khởi tạo kiến trúc Node.js Express + Firebase Auth + Realtime Database với giao diện phong cách học đường.\n• Xây dựng đăng ký/đăng nhập tài khoản Học sinh và tạo tài khoản Admin có mã xác thực.\n• Thiết kế cấu trúc điểm HK1 & HK2 cho 11 môn học: 8 môn điểm số (Toán, Văn, Anh, KHTN, Sử-Địa 4 TX; GDCD, Tin, Công nghệ 2 TX) và 3 môn Đạt/Chưa đạt (GDTC, Âm nhạc & Mĩ thuật, HDTN-HN).'
+  }
+];
+
+async function renderUpdateLogs() {
+  const container = document.getElementById('update-log-list');
+  if (!container) return;
+
+  let serverLogs = [];
+  try {
+    const res = await apiCall('/api/admin/update-logs');
+    if (res.success && Array.isArray(res.logs)) {
+      serverLogs = res.logs.map(l => ({
+        version: l.version,
+        topic: l.topic,
+        date: l.createdAt ? new Date(l.createdAt).toLocaleDateString('vi-VN') : '',
+        changes: l.changes
+      }));
+    }
+  } catch {}
+
+  const allLogs = [...serverLogs, ...DEFAULT_UPDATE_LOGS];
+  container.innerHTML = allLogs.map(log => `
+    <div class="update-log-item">
+      <div class="update-log-head">
+        <span class="update-log-topic">📝 ${escapeHtml(log.topic)}</span>
+        <div style="display:flex;gap:8px;align-items:center">
+          <span class="version-pill-dark">${escapeHtml(log.version)}</span>
+          ${log.date ? `<small class="text-muted">${escapeHtml(log.date)}</small>` : ''}
+        </div>
+      </div>
+      <div class="update-log-changes">${escapeHtml(log.changes)}</div>
+    </div>
+  `).join('');
+}
+
+function openAddUpdateLogModal() {
+  openModal(`
+    <div class="modal-title"><i class="fas fa-history"></i> Thêm Update Log mới</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Phiên bản *</label>
+        <input type="text" id="ul-version" class="form-input" value="Pre-release 1.0.2" placeholder="VD: v1.0.2"/>
+      </div>
+      <div class="form-group">
+        <label>Chủ đề cập nhật *</label>
+        <input type="text" id="ul-topic" class="form-input" placeholder="VD: Sửa lỗi và tối ưu hiệu năng"/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Chi tiết các thay đổi *</label>
+      <textarea id="ul-changes" class="form-input" rows="5" placeholder="• Thay đổi 1...&#10;• Thay đổi 2..."></textarea>
+    </div>
+    <div class="form-actions">
+      <button class="btn-primary" onclick="submitUpdateLog()"><i class="fas fa-save"></i> Lưu Update Log</button>
+      <button class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+async function submitUpdateLog() {
+  const version = document.getElementById('ul-version').value.trim();
+  const topic = document.getElementById('ul-topic').value.trim();
+  const changes = document.getElementById('ul-changes').value.trim();
+
+  if (!version || !topic || !changes) {
+    showToast('Vui lòng nhập đầy đủ phiên bản, chủ đề và nội dung!', 'warning');
+    return;
+  }
+
+  try {
+    const res = await apiCall('/api/admin/update-logs', 'POST', { version, topic, changes });
+    if (res.success) {
+      showToast('Đã thêm Update Log mới! 📝', 'success');
+      closeModal();
+      renderUpdateLogs();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
 }
 
 // ===== MODAL =====

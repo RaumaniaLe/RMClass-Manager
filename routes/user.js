@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { getDB } = require('../middleware/firebase');
+const { sanitizeAvatar } = require('../middleware/security');
 
 function requireAuth(req, res, next) {
   if (!req.session.user) return res.status(401).json({ success: false, message: 'Chưa đăng nhập!' });
@@ -56,12 +57,12 @@ router.put('/profile', requireAuth, async (req, res) => {
     req.session.user.fullName = updates.fullName;
   }
   if (typeof avatar === 'string') {
-    // Giới hạn độ dài avatar (emoji hoặc URL/base64 nhỏ)
-    if (avatar.length > 200000) {
-      return res.status(400).json({ success: false, message: 'Ảnh đại diện quá lớn! Vui lòng chọn ảnh nhỏ hơn.' });
+    const safeAvatar = sanitizeAvatar(avatar);
+    if (safeAvatar === null) {
+      return res.status(400).json({ success: false, message: 'Định dạng avatar không hợp lệ hoặc không an toàn (chỉ nhận emoji, link HTTPS hoặc ảnh PNG/JPEG/WEBP)!' });
     }
-    updates.avatar = avatar;
-    req.session.user.avatar = avatar;
+    updates.avatar = safeAvatar;
+    req.session.user.avatar = safeAvatar;
   }
   if (typeof bio === 'string') {
     updates.bio = bio.trim().slice(0, 160);

@@ -1,6 +1,15 @@
 const { getAuth, getDB } = require('../middleware/firebase');
+const { createRateLimiter } = require('../middleware/security');
+const { verifyPrivilegedSecret } = require('../middleware/secretGuard');
 const express = require('express');
 const router = express.Router();
+
+const authLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 25,
+  message: 'Quá nhiều yêu cầu xác thực. Vui lòng đợi 1 phút rồi thử lại!'
+});
+router.use(authLimiter);
 
 // Đăng ký tài khoản thường (học sinh)
 router.post('/register', async (req, res) => {
@@ -31,17 +40,24 @@ router.post('/register', async (req, res) => {
   }
 });
 
-// Đăng ký tài khoản Admin (cần mật khẩu đặc biệt)
+// Đăng ký tài khoản Admin (bảo vệ 3 lớp qua secretGuard)
 router.post('/register-admin', async (req, res) => {
   const { email, password, fullName, adminSecret } = req.body;
-  
-  if (adminSecret !== 'VuBinhDepTrai') {
-    return res.status(403).json({ success: false, message: 'Mật khẩu xác thực admin không đúng!' });
-  }
 
   try {
     const auth = getAuth();
     const db = getDB();
+
+    const check = await verifyPrivilegedSecret({
+      db,
+      req,
+      scope: 'admin',
+      candidateSecret: adminSecret,
+      email
+    });
+    if (!check.ok) {
+      return res.status(check.status || 403).json({ success: false, message: check.message });
+    }
 
     const userRecord = await auth.createUser({
       email,
@@ -67,17 +83,24 @@ router.post('/register-admin', async (req, res) => {
   }
 });
 
-// Đăng ký tài khoản Giáo viên (cần mật khẩu đặc biệt)
+// Đăng ký tài khoản Giáo viên (bảo vệ 3 lớp qua secretGuard)
 router.post('/register-teacher', async (req, res) => {
   const { email, password, fullName, teacherSecret } = req.body;
-
-  if (teacherSecret !== 'TKGiaovien@') {
-    return res.status(403).json({ success: false, message: 'Mật khẩu xác thực giáo viên không đúng!' });
-  }
 
   try {
     const auth = getAuth();
     const db = getDB();
+
+    const check = await verifyPrivilegedSecret({
+      db,
+      req,
+      scope: 'teacher',
+      candidateSecret: teacherSecret,
+      email
+    });
+    if (!check.ok) {
+      return res.status(check.status || 403).json({ success: false, message: check.message });
+    }
 
     const userRecord = await auth.createUser({
       email,
@@ -115,6 +138,9 @@ router.post('/verify-token', async (req, res) => {
     
     if (!userData) {
       return res.status(404).json({ success: false, message: 'Người dùng không tồn tại trong hệ thống' });
+    }
+    if (userData.disabled) {
+      return res.status(403).json({ success: false, message: 'Tài khoản này đã bị Admin tạm khóa!' });
     }
 
     req.session.user = {

@@ -15,7 +15,8 @@
     <div class="loading-content">
       <div class="school-logo">🏫</div>
       <h2>RMClass Manager</h2>
-      <p style="font-size:13px;opacity:0.85;margin-bottom:16px">Raumania Class Manager</p>
+      <p style="font-size:13px;opacity:0.85;margin-bottom:6px">Raumania Class Manager</p>
+      <span class="version-pill" style="margin-bottom:16px">Pre-release 1.0.2</span>
       <div class="loading-bar"><div class="loading-fill"></div></div>
     </div>
   </div>
@@ -24,19 +25,23 @@
   <div id="app" style="display:none">
     <!-- Navbar -->
     <nav class="navbar" id="navbar">
-      <div class="navbar-brand">
+      <div class="navbar-brand" onclick="navigateTo(currentUser ? 'home' : 'auth')" style="cursor:pointer">
         <span class="brand-icon">🎓</span>
         <span class="brand-text">RMClass Manager</span>
+        <span class="version-pill-nav">Pre-release 1.0.2</span>
       </div>
       <div class="navbar-menu" id="navbar-menu">
         <a href="#" class="nav-link" data-page="home"><i class="fas fa-home"></i> <span>Trang chủ</span></a>
         <a href="#" class="nav-link" data-page="grades"><i class="fas fa-table"></i> <span>Bảng điểm</span></a>
         <a href="#" class="nav-link" data-page="conduct"><i class="fas fa-star"></i> <span>Trật tự</span></a>
         <a href="#" class="nav-link" data-page="seating"><i class="fas fa-th"></i> <span>Sơ đồ lớp</span></a>
+        <a href="#" class="nav-link" data-page="chat"><i class="fas fa-comments"></i> <span>Chat lớp</span></a>
+        <a href="#" class="nav-link" data-page="forum"><i class="fas fa-newspaper"></i> <span>Forum</span></a>
         <a href="#" class="nav-link staff-only" data-page="admin" style="display:none"><i class="fas fa-cog"></i> <span>Quản lý</span></a>
         <a href="#" class="nav-link" data-page="about"><i class="fas fa-info-circle"></i> <span>Giới thiệu</span></a>
       </div>
       <div class="navbar-user" id="navbar-user">
+        <button class="btn-logout" id="btn-quick-fix" onclick="openQuickFixModal()" title="Sửa lỗi nhanh nếu bị lỗi vặt"><i class="fas fa-wrench"></i></button>
         <div class="user-avatar" id="user-avatar" onclick="openAccountSettings()" title="Cài đặt tài khoản">👤</div>
         <span id="user-name-nav" onclick="openAccountSettings()" style="cursor:pointer" title="Cài đặt tài khoản">Chưa đăng nhập</span>
         <button class="btn-logout" id="btn-settings" onclick="openAccountSettings()" style="display:none" title="Cài đặt tài khoản"><i class="fas fa-user-cog"></i></button>
@@ -51,7 +56,7 @@
         <div class="auth-container">
           <!-- Tên trang web nổi bật ngay trên giữa trang đăng nhập -->
           <div class="auth-hero-title">
-            <div class="auth-hero-badge">🏫 HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH</div>
+            <div class="auth-hero-badge">🏫 HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • Pre-release 1.0.2</div>
             <h1>RMClass Manager</h1>
             <p class="auth-hero-sub">Raumania Class Manager — Kết nối Giáo viên, Ban cán sự &amp; Học sinh</p>
           </div>
@@ -118,7 +123,7 @@
               <div class="form-group" style="display:flex;align-items:flex-start;gap:8px;margin-bottom:16px">
                 <input type="checkbox" id="reg-terms" style="width:16px;height:16px;margin-top:2px;cursor:pointer"/>
                 <label for="reg-terms" style="margin:0;cursor:pointer;font-weight:500;font-size:12px;line-height:1.4">
-                  Tôi đã đọc và đồng ý với <a href="#" onclick="openTermsModal(); return false;" style="color:var(--primary);font-weight:700">Điều khoản người dùng &amp; Chính sách sử dụng</a>.
+                  Tôi đã đọc và đồng ý với <a href="#" onclick="openTermsModal(); return false;" style="color:var(--primary);font-weight:700">Điều khoản &amp; Thỏa thuận sử dụng</a>.
                 </label>
               </div>
               <button class="btn-primary btn-full" onclick="handleRegister()">
@@ -199,9 +204,11 @@
             </div>
 
             <div class="auth-card-footer">
-              <a href="#" onclick="openTermsModal(); return false;"><i class="fas fa-file-contract"></i> Điều khoản sử dụng</a>
+              <a href="#" onclick="openTermsModal(); return false;"><i class="fas fa-file-contract"></i> Điều khoản &amp; Thỏa thuận</a>
               <span>•</span>
-              <a href="#" onclick="openAboutPreviewModal(); return false;"><i class="fas fa-info-circle"></i> Giới thiệu &amp; Tác giả</a>
+              <a href="#" onclick="openAboutPreviewModal(); return false;"><i class="fas fa-info-circle"></i> Giới thiệu</a>
+              <span>•</span>
+              <a href="#" onclick="openQuickFixModal(); return false;"><i class="fas fa-wrench"></i> Sửa lỗi nhanh</a>
             </div>
           </div>
 
@@ -231,8 +238,12 @@
             <!-- filled by JS -->
           </div>
 
+          <div class="announcement-section" id="announcement-board">
+            <!-- Bảng thông báo cho Giáo viên & Admin -->
+          </div>
+
           <div class="honor-section" id="weekly-honor-board">
-            <!-- filled by JS -->
+            <!-- Ghim vinh danh & Xếp hạng tuần -->
           </div>
 
           <div class="class-list" id="class-list-home">
@@ -307,6 +318,45 @@
         </div>
       </div>
 
+      <!-- Chat Page -->
+      <div id="page-chat" class="page hidden">
+        <div class="page-container">
+          <div class="page-header">
+            <h2><i class="fas fa-comments"></i> Khung Chat Chung Lớp Học</h2>
+            <div class="page-controls">
+              <select id="chat-class-select" class="form-select" onchange="loadClassChat()">
+                <option value="">-- Chọn lớp --</option>
+              </select>
+            </div>
+          </div>
+          <div id="chat-content">
+            <div class="empty-state"><span>💬</span><p>Chọn lớp để tham gia khung chat chung</p></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Forum Page (Bảng Forum cho học sinh đăng) -->
+      <div id="page-forum" class="page hidden">
+        <div class="page-container">
+          <div class="page-header">
+            <h2><i class="fas fa-newspaper"></i> Diễn đàn học sinh (Forum)</h2>
+            <div class="page-controls">
+              <select id="forum-filter-cat" class="form-select" onchange="renderForumPosts()">
+                <option value="">Tất cả chủ đề</option>
+                <option value="Hỏi bài">📘 Hỏi bài</option>
+                <option value="Thảo luận">💬 Thảo luận</option>
+                <option value="Chia sẻ">📚 Chia sẻ</option>
+                <option value="Góp ý">💡 Góp ý</option>
+              </select>
+              <button class="btn-primary btn-sm" onclick="openCreateForumPostModal()"><i class="fas fa-pen"></i> Đăng bài viết</button>
+            </div>
+          </div>
+          <div id="forum-content">
+            <div class="empty-state"><span>⏳</span><p>Đang tải diễn đàn...</p></div>
+          </div>
+        </div>
+      </div>
+
       <!-- Admin Page -->
       <div id="page-admin" class="page hidden">
         <div class="page-container">
@@ -314,10 +364,12 @@
           <div class="admin-tabs">
             <button class="admin-tab active" data-atab="classes" onclick="switchAdminTab('classes')"><i class="fas fa-chalkboard"></i> Lớp học</button>
             <button class="admin-tab" data-atab="students" onclick="switchAdminTab('students')"><i class="fas fa-users"></i> Học sinh</button>
-            <button class="admin-tab admin-only" data-atab="accounts" onclick="switchAdminTab('accounts')" style="display:none"><i class="fas fa-user-shield"></i> Tài khoản</button>
             <button class="admin-tab" data-atab="groups" onclick="switchAdminTab('groups')"><i class="fas fa-layer-group"></i> Tổ nhóm</button>
             <button class="admin-tab" data-atab="subjects" onclick="switchAdminTab('subjects')"><i class="fas fa-book"></i> Môn học</button>
             <button class="admin-tab" data-atab="grades-manage" onclick="switchAdminTab('grades-manage')"><i class="fas fa-edit"></i> Nhập điểm</button>
+            <button class="admin-tab" data-atab="teacher-tools" onclick="switchAdminTab('teacher-tools')"><i class="fas fa-toolbox"></i> Tools Giáo viên</button>
+            <button class="admin-tab mod-or-admin-only" data-atab="accounts" onclick="switchAdminTab('accounts')" style="display:none"><i class="fas fa-user-shield"></i> Tài khoản</button>
+            <button class="admin-tab admin-only" data-atab="admin-tools" onclick="switchAdminTab('admin-tools')" style="display:none"><i class="fas fa-crown"></i> Tools Admin</button>
           </div>
           <div id="admin-content">
             <!-- Filled by JS -->
@@ -329,9 +381,9 @@
       <div id="page-about" class="page hidden">
         <div class="page-container">
           <div class="about-hero">
-            <div class="about-badge">🏫 GIỚI THIỆU HỆ THỐNG</div>
+            <div class="about-badge">🏫 GIỚI THIỆU HỆ THỐNG • Pre-release 1.0.2</div>
             <h1>RMClass Manager</h1>
-            <p class="about-subtitle">Raumania Class Manager — Nền tảng quản lý điểm số, sơ đồ lớp và nề nếp học đường theo thời gian thực</p>
+            <p class="about-subtitle">Raumania Class Manager — Nền tảng quản lý điểm số, sơ đồ lớp, diễn đàn học sinh và nề nếp học đường theo thời gian thực</p>
             <div class="author-chip">
               <span>✍️ Tác giả:</span>
               <strong>Raumania Le^</strong>
@@ -361,11 +413,68 @@
             </div>
           </div>
 
+          <!-- Devlog nhỏ & Cam kết của tác giả -->
+          <div class="about-dev-grid mt-16">
+            <div class="devlog-card">
+              <div class="admin-section-title" style="margin-bottom:12px"><i class="fas fa-code"></i> Devlog — Đội ngũ phát triển</div>
+              <div class="devlog-row">
+                <span class="devlog-label">👑 Leader Dev and Tester:</span>
+                <strong class="devlog-val">Raumania Le^</strong>
+              </div>
+              <div class="devlog-row">
+                <span class="devlog-label">🤖 Script and Fix Bug:</span>
+                <strong class="devlog-val">Antigravity models</strong>
+              </div>
+              <p class="text-muted" style="margin-top:10px;line-height:1.5">
+                Phiên bản hiện tại: <span class="version-pill-dark">Pre-release 1.0.2</span> — Ghi nhận mọi góp ý từ lớp học để hoàn thiện bản chính thức ổn định nhất.
+              </p>
+            </div>
+
+            <div class="pledge-card">
+              <div class="admin-section-title" style="margin-bottom:12px;color:var(--success)"><i class="fas fa-handshake"></i> Cam Kết Của Tác Giả</div>
+              <ul class="pledge-list">
+                <li><strong>🔒 Bảo vệ quyền riêng tư:</strong> Không mua bán, chia sẻ hay khai thác trái phép email, tài khoản và dữ liệu điểm của học sinh, giáo viên.</li>
+                <li><strong>📘 Minh bạch điểm số:</strong> Luôn hiển thị rõ ràng cảnh báo điểm trên hệ thống chỉ mang tính tham khảo cá nhân, không thay thế SMAS.</li>
+                <li><strong>🛠️ Duy trì &amp; Sửa lỗi nhanh:</strong> Lắng nghe phản hồi sau mỗi đợt kiểm thử, liên tục cập nhật bản vá và cung cấp công cụ tự sửa lỗi nhanh ngay trên web.</li>
+                <li><strong>🎓 Phi lợi nhuận vì học đường:</strong> Phục vụ mục đích hỗ trợ quản lý lớp học văn minh, tiện lợi và miễn phí cho tập thể lớp.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="admin-section mt-16">
+            <div class="admin-section-header">
+              <div class="admin-section-title"><i class="fas fa-history"></i> Update Log — Nhật ký các bản Demo, Beta &amp; Pre-release</div>
+              <button class="btn-primary btn-sm admin-only" style="display:none" onclick="openAddUpdateLogModal()"><i class="fas fa-plus"></i> Thêm Update Log</button>
+            </div>
+            <div id="update-log-list"></div>
+          </div>
+
           <div class="admin-section mt-16" style="text-align:center">
-            <p style="margin-bottom:14px;color:var(--text-secondary)">Vui lòng đọc kỹ quy định sử dụng để đảm bảo môi trường học đường văn minh và an toàn.</p>
-            <button class="btn-primary" style="margin:0 auto" onclick="openTermsModal()">
-              <i class="fas fa-file-contract"></i> Xem Điều Khoản Người Dùng &amp; Sử Dụng
-            </button>
+            <p style="margin-bottom:14px;color:var(--text-secondary)">Vui lòng đọc kỹ điều khoản và thỏa thuận sử dụng để đảm bảo môi trường học đường văn minh và an toàn.</p>
+            <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+              <button class="btn-primary" onclick="openTermsModal()">
+                <i class="fas fa-file-contract"></i> Xem Điều Khoản &amp; Thỏa Thuận Sử Dụng
+              </button>
+              <button class="btn-secondary" onclick="openQuickFixModal()">
+                <i class="fas fa-wrench"></i> Công cụ Sửa lỗi nhanh
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 404 Page (SPA Fallback) -->
+      <div id="page-404" class="page hidden">
+        <div class="page-container">
+          <div class="error-404-card" style="margin:24px auto">
+            <div class="error-404-code">404</div>
+            <div style="font-size:48px;margin-bottom:8px">🎒📄❓</div>
+            <h1>Không tìm thấy trang hoặc tính năng yêu cầu</h1>
+            <p id="spa-404-msg">Trang bạn vừa truy cập không tồn tại hoặc đã phát sinh lỗi điều hướng.</p>
+            <div class="error-404-actions">
+              <button class="btn-primary" onclick="navigateTo(currentUser ? 'home' : 'auth')"><i class="fas fa-home"></i> Quay về Trang chủ</button>
+              <button class="btn-secondary" onclick="openQuickFixModal()"><i class="fas fa-wrench"></i> Sửa lỗi nhanh</button>
+            </div>
           </div>
         </div>
       </div>
@@ -374,11 +483,13 @@
     <!-- Footer -->
     <footer class="app-footer no-print">
       <div class="footer-inner">
-        <span>🎓 <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
+        <span>🎓 <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">Pre-release 1.0.2</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
         <div class="footer-links">
-          <a href="#" onclick="openTermsModal(); return false;">Điều khoản sử dụng</a>
+          <a href="#" onclick="openQuickFixModal(); return false;"><i class="fas fa-wrench"></i> Sửa lỗi nhanh</a>
           <span>•</span>
-          <a href="#" onclick="navigateTo('about'); return false;">Giới thiệu</a>
+          <a href="#" onclick="openTermsModal(); return false;">Điều khoản &amp; Thỏa thuận</a>
+          <span>•</span>
+          <a href="#" onclick="navigateTo('about'); return false;">Giới thiệu &amp; Devlog</a>
         </div>
       </div>
     </footer>
@@ -406,6 +517,8 @@
   <script src="/js/grades.js"></script>
   <script src="/js/conduct.js"></script>
   <script src="/js/seating.js"></script>
+  <script src="/js/chat.js"></script>
+  <script src="/js/forum.js"></script>
   <script src="/js/admin.js"></script>
 </body>
 </html>

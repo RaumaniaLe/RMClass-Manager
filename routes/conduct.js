@@ -21,7 +21,7 @@ const ALLOWED_OFFICER_ROLES = new Set([
 
 async function canManageConduct(db, sessionUser) {
   if (!sessionUser) return false;
-  if (sessionUser.role === 'admin' || sessionUser.role === 'teacher') return true;
+  if (['admin', 'modder', 'teacher'].includes(sessionUser.role)) return true;
 
   // Đọc classRole mới nhất từ DB để không bị lệ thuộc session cũ
   const snap = await db.ref(`users/${sessionUser.uid}/classRole`).once('value');
@@ -150,7 +150,7 @@ router.delete('/:classId/log/:weekKey/:uid/:logId', requireAuth, async (req, res
     const db = getDB();
     const { classId, weekKey, uid, logId } = req.params;
     const user = req.session.user;
-    const isStaff = user.role === 'admin' || user.role === 'teacher';
+    const isStaff = ['admin', 'modder', 'teacher'].includes(user.role);
 
     const logSnap = await db.ref(`conduct/${classId}/${weekKey}/${uid}/${logId}`).once('value');
     if (!logSnap.exists()) {

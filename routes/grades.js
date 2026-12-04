@@ -11,7 +11,7 @@ function requireAuth(req, res, next) {
 }
 
 function isStaff(user) {
-  return user && (user.role === 'admin' || user.role === 'teacher');
+  return user && (user.role === 'admin' || user.role === 'modder' || user.role === 'teacher');
 }
 
 async function canViewStudentGrades(db, sessionUser, classId, targetUid) {
@@ -134,8 +134,15 @@ router.put('/:classId/:uid', requireAuth, async (req, res) => {
       path += `/${columnIndex}`;
     }
 
-    // Nếu là học sinh: kiểm tra ô đã có điểm chưa
+    // Nếu là học sinh: kiểm tra setting cho phép nhập điểm & kiểm tra ô đã có điểm chưa
     if (!staff) {
+      const allowSnap = await db.ref('settings/allowStudentGradeInput').once('value');
+      if (allowSnap.val() === false) {
+        return res.status(403).json({
+          success: false,
+          message: 'Admin đã tạm khóa chức năng tự nhập điểm của học sinh!'
+        });
+      }
       const existingSnap = await db.ref(path).once('value');
       const existingVal = existingSnap.val();
       if (existingVal !== null && existingVal !== undefined && existingVal !== '') {
@@ -168,9 +175,9 @@ router.put('/:classId/:uid', requireAuth, async (req, res) => {
     }
 
     // Tính lại điểm trung bình
-    await recalcAverage(db, req.params.classId, req.params.uid, subjectId, semester);
+    const avg = await recalcAverage(db, req.params.classId, req.params.uid, subjectId, semester);
 
-    res.json({ success: true });
+    res.json({ success: true, trungBinh: avg });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -188,6 +195,15 @@ router.put('/:classId/:uid/bulk', requireAuth, async (req, res) => {
 
   try {
     const db = getDB();
+    if (!staff) {
+      const allowSnap = await db.ref('settings/allowStudentGradeInput').once('value');
+      if (allowSnap.val() === false) {
+        return res.status(403).json({
+          success: false,
+          message: 'Admin đã tạm khóa chức năng tự nhập điểm của học sinh!'
+        });
+      }
+    }
     const dbUpdates = {};
     const touchedSubjects = new Set();
 
@@ -301,8 +317,10 @@ async function recalcAverage(db, classId, uid, subjectId, semester) {
     } else {
       await db.ref(`grades/${classId}/${uid}/${subjectId}/trungBinhCaNam`).remove();
     }
+    return avg;
   } catch (err) {
     console.error('Lỗi tính trung bình:', err);
+    return null;
   }
 }
 

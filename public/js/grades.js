@@ -1,5 +1,7 @@
 // grades.js — Bảng điểm dọc theo học kỳ, 2 ô dự phòng, điểm cộng, học sinh nhập (Enter lưu & khóa), xuất Excel/Word & In
 
+const SMAS_DISCLAIMER = 'Chỉ là điểm của bạn đã biết, ko phải điểm nhập vô smas nên ko đc sử dụng để đối chiếu điểm số';
+
 let currentGradesClassId = null;
 let currentGradesUid = null;
 let currentGradesData = {};
@@ -7,10 +9,48 @@ let gradesListener = null;
 let saveTimer = null;
 let activeSemesterFilter = 'all'; // 'all' | '1' | '2'
 
+function getAllowedViewableStudents(cls) {
+  const students = cls?.students || {};
+  const allUids = Object.keys(students);
+  if (isStaff()) return allUids;
+
+  const myUid = currentUser?.uid;
+  const myRole = (allUsers[myUid]?.classRole || currentUser?.classRole || '').toLowerCase();
+
+  // Lớp trưởng được xem điểm tất cả học sinh trong lớp mình quản lý
+  if (myRole === 'lop_truong' || myRole.includes('lớp trưởng')) {
+    return allUids;
+  }
+
+  // Tổ trưởng được xem điểm các thành viên thuộc tổ mình quản lý
+  if (myRole === 'to_truong' || myRole.includes('tổ trưởng')) {
+    const allowedSet = new Set();
+    if (myUid && students[myUid]) allowedSet.add(myUid);
+    const groups = cls?.groups || {};
+    Object.values(groups).forEach(grp => {
+      const members = grp.members || {};
+      if (members[myUid]) {
+        Object.keys(members).forEach(mUid => {
+          if (students[mUid]) allowedSet.add(mUid);
+        });
+      }
+    });
+    return Array.from(allowedSet);
+  }
+
+  // Học sinh thường chỉ xem điểm của chính mình
+  return myUid && students[myUid] ? [myUid] : [];
+}
+
 function initGradesPage() {
   const sel = document.getElementById('grades-class-select');
   sel.innerHTML = '<option value="">-- Chọn lớp --</option>' +
     Object.values(allClasses).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+
+  if (currentUser?.classId && allClasses[currentUser.classId]) {
+    sel.value = currentUser.classId;
+    loadGradesForClass();
+  }
 }
 
 async function loadGradesForClass() {
@@ -19,12 +59,12 @@ async function loadGradesForClass() {
   currentGradesClassId = classId;
 
   const cls = allClasses[classId];
-  const students = cls?.students || {};
+  const viewableUids = getAllowedViewableStudents(cls);
 
   const sel = document.getElementById('grades-student-select');
   sel.innerHTML = '<option value="">-- Chọn học sinh --</option>';
 
-  for (const uid of Object.keys(students)) {
+  for (const uid of viewableUids) {
     const user = allUsers[uid];
     if (user) {
       const opt = document.createElement('option');
@@ -35,13 +75,19 @@ async function loadGradesForClass() {
     }
   }
 
-  // Nếu là học sinh thì tự chọn mình
-  if (currentUser?.role === 'student') {
+  // Nếu là học sinh thường hoặc chỉ có 1 lựa chọn là bản thân thì tự chọn
+  if (currentUser?.role === 'student' && viewableUids.length <= 1 && viewableUids.includes(currentUser.uid)) {
     sel.value = currentUser.uid;
     loadStudentGrades();
   } else {
+    const myRole = (allUsers[currentUser?.uid]?.classRole || '').toLowerCase();
+    const roleHint = (myRole === 'lop_truong' || myRole.includes('lớp trưởng'))
+      ? 'Bạn đang có quyền Lớp trưởng: có thể xem điểm tất cả thành viên trong lớp.'
+      : (myRole === 'to_truong' || myRole.includes('tổ trưởng'))
+        ? 'Bạn đang có quyền Tổ trưởng: có thể xem điểm các thành viên trong tổ của bạn.'
+        : 'Chọn học sinh để xem và nhập điểm';
     document.getElementById('grades-content').innerHTML = `
-      <div class="empty-state"><span>🎓</span><p>Chọn học sinh để xem và nhập điểm</p></div>`;
+      <div class="empty-state"><span>🎓</span><p>${roleHint}</p></div>`;
   }
 }
 
@@ -57,6 +103,10 @@ async function loadStudentGrades() {
   const isSelfStudent = currentUser?.role === 'student' && currentUser?.uid === uid;
 
   const infoBar = `
+    <div class="smas-notice">
+      <i class="fas fa-exclamation-triangle" style="font-size:18px;flex-shrink:0"></i>
+      <span>${SMAS_DISCLAIMER}</span>
+    </div>
     <div class="student-info-bar">
       <div class="student-avatar" style="width:56px;height:56px;border-radius:50%;background:#E3F2FD;display:flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(user, '🎓')}</div>
       <div class="student-info-text">
@@ -79,6 +129,16 @@ async function loadStudentGrades() {
   `;
 
   document.getElementById('grades-content').innerHTML = infoBar + `<div id="grades-table-container"><div class="empty-state"><span>⏳</span><p>Đang tải điểm...</p></div></div>`;
+
+  // Kiểm tra quyền & lấy dữ liệu điểm qua backend bảo mật trước
+  const res = await apiCall(`/api/grades/${currentGradesClassId}/${uid}`);
+  if (!res.success) {
+    document.getElementById('grades-table-container').innerHTML = `<div class="empty-state"><span>🔒</span><p>${res.message || 'Không có quyền xem điểm!'}</p></div>`;
+    return;
+  }
+
+  currentGradesData = res.grades || {};
+  renderGradesTable(uid, currentGradesData);
 
   gradesListener = listenToGrades(currentGradesClassId, uid, (gradesData) => {
     currentGradesData = gradesData || {};
@@ -422,6 +482,13 @@ async function saveGrade(el, isStudentSubmit = false) {
       subjectId, semester: Number(semester), columnType: colType, columnIndex: colIndex, value
     });
     if (res.success) {
+      if (res.trungBinh !== undefined) {
+        const quickAvgCell = document.getElementById(`quick-avg-${uid}`);
+        if (quickAvgCell) {
+          quickAvgCell.textContent = formatScore(res.trungBinh);
+          quickAvgCell.setAttribute('style', getScoreColor(res.trungBinh));
+        }
+      }
       if (isStudentSubmit) {
         showToast('Đã lưu điểm! (Điểm đã khóa, chỉ Admin/GV mới có quyền sửa)', 'success');
       } else {
@@ -511,6 +578,7 @@ function exportGradesExcel() {
   for (const sem of [1, 2]) {
     const rows = [
       [`BẢNG ĐIỂM HỌC KỲ ${sem} - LỚP ${cls.name || ''}`],
+      [`Lưu ý: ${SMAS_DISCLAIMER}`],
       [`Học sinh: ${user.fullName || user.email}`, `Mã HS: ${user.studentCode || ''}`, `Biệt danh: ${user.nickname || ''}`],
       [],
       ['Môn học', 'TX1', 'TX2', 'TX3', 'TX4', 'DP1', 'DP2', 'Điểm +', 'Giữa kỳ', 'Cuối kỳ', `TB HK${sem}`]
@@ -557,6 +625,7 @@ function exportGradesExcel() {
   // Sheet tổng kết
   const sumRows = [
     [`TỔNG KẾT CẢ NĂM - ${user.fullName || user.email} (${cls.name || ''})`],
+    [`Lưu ý: ${SMAS_DISCLAIMER}`],
     [],
     ['Môn học', 'TB HK1', 'TB HK2', 'TB Cả năm']
   ];
@@ -653,6 +722,9 @@ function exportGradesWord() {
     </style></head>
     <body>
       <h2>PHIẾU BẢNG ĐIỂM HỌC TẬP</h2>
+      <p style="border:1px solid #D32F2F;background:#FFEBEE;color:#B71C1C;padding:8px;font-weight:bold;text-align:center">
+        ${SMAS_DISCLAIMER}
+      </p>
       <p><strong>Học sinh:</strong> ${user.fullName || user.email} &nbsp;|&nbsp; <strong>Mã HS:</strong> ${user.studentCode || 'N/A'} &nbsp;|&nbsp; <strong>Lớp:</strong> ${cls.name || ''}</p>
       ${buildSemHtml(1)}
       ${buildSemHtml(2)}

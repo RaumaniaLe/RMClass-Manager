@@ -3,16 +3,16 @@ const router = express.Router();
 const { getDB } = require('../middleware/firebase');
 const { v4: uuidv4 } = require('uuid');
 
-function requireAdmin(req, res, next) {
-  if (!req.session.user || req.session.user.role !== 'admin') {
-    return res.status(403).json({ success: false, message: 'Chỉ Admin mới có quyền thực hiện thao tác này!' });
+function requireModOrAdmin(req, res, next) {
+  if (!req.session.user || !['admin', 'modder'].includes(req.session.user.role)) {
+    return res.status(403).json({ success: false, message: 'Chỉ Modder hoặc Admin mới có quyền thực hiện thao tác này!' });
   }
   next();
 }
 
 function requireStaff(req, res, next) {
-  if (!req.session.user || !['admin', 'teacher'].includes(req.session.user.role)) {
-    return res.status(403).json({ success: false, message: 'Yêu cầu quyền Admin hoặc Giáo viên!' });
+  if (!req.session.user || !['admin', 'modder', 'teacher'].includes(req.session.user.role)) {
+    return res.status(403).json({ success: false, message: 'Yêu cầu quyền Admin, Modder hoặc Giáo viên!' });
   }
   next();
 }
@@ -78,8 +78,8 @@ router.put('/:classId', requireStaff, async (req, res) => {
   }
 });
 
-// Xóa lớp (chỉ Admin)
-router.delete('/:classId', requireAdmin, async (req, res) => {
+// Xóa lớp (Modder & Admin)
+router.delete('/:classId', requireModOrAdmin, async (req, res) => {
   try {
     const db = getDB();
     await db.ref(`classes/${req.params.classId}`).remove();
@@ -176,6 +176,52 @@ router.delete('/:classId/groups/:groupId/members/:uid', requireStaff, async (req
     await db.ref(`classes/${req.params.classId}/groups/${req.params.groupId}/members/${req.params.uid}`).remove();
     await db.ref(`classes/${req.params.classId}/students/${req.params.uid}/groupId`).set(null);
     res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Chia tổ tự động cho Giáo viên & Admin
+router.post('/:classId/groups/auto-divide', requireStaff, async (req, res) => {
+  const count = Math.min(12, Math.max(2, Number(req.body.groupCount) || 4));
+  const shuffle = req.body.shuffle !== false;
+  try {
+    const db = getDB();
+    const classId = req.params.classId;
+    const stuSnap = await db.ref(`classes/${classId}/students`).once('value');
+    const students = stuSnap.val() || {};
+    let uids = Object.keys(students);
+
+    if (uids.length === 0) {
+      return res.status(400).json({ success: false, message: 'Lớp chưa có học sinh để chia tổ!' });
+    }
+
+    if (shuffle) {
+      for (let i = uids.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [uids[i], uids[j]] = [uids[j], uids[i]];
+      }
+    }
+
+    const groupsObj = {};
+    const groupKeys = [];
+    for (let g = 1; g <= count; g++) {
+      const ref = db.ref(`classes/${classId}/groups`).push();
+      groupKeys.push(ref.key);
+      groupsObj[ref.key] = { id: ref.key, name: `Tổ ${g}`, members: {} };
+    }
+
+    const stuUpdates = {};
+    uids.forEach((uid, idx) => {
+      const gKey = groupKeys[idx % count];
+      groupsObj[gKey].members[uid] = true;
+      stuUpdates[`${uid}/groupId`] = gKey;
+    });
+
+    await db.ref(`classes/${classId}/groups`).set(groupsObj);
+    await db.ref(`classes/${classId}/students`).update(stuUpdates);
+
+    res.json({ success: true, groups: groupsObj });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
