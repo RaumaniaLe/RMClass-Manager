@@ -16,7 +16,7 @@
       <div class="school-logo">🏫</div>
       <h2>RMClass Manager</h2>
       <p style="font-size:13px;opacity:0.85;margin-bottom:6px">Raumania Class Manager</p>
-      <span class="version-pill" style="margin-bottom:16px">Release 1.3.0</span>
+      <span class="version-pill" style="margin-bottom:16px">Release 1.3.2</span>
       <div class="loading-bar"><div class="loading-fill"></div></div>
     </div>
   </div>
@@ -28,7 +28,7 @@
       <div class="navbar-brand" onclick="navigateTo(currentUser ? 'home' : 'auth')" style="cursor:pointer">
         <span class="brand-icon">🎓</span>
         <span class="brand-text">RMClass Manager</span>
-        <span class="version-pill-nav">Release 1.3.0</span>
+        <span class="version-pill-nav">Release 1.3.2</span>
       </div>
       <div class="navbar-menu" id="navbar-menu">
         <a href="#" class="nav-link auth-required-nav" data-page="home"><i class="fas fa-home"></i> <span>Trang chủ</span></a>
@@ -65,7 +65,7 @@
         <div class="auth-container">
           <!-- Tên trang web nổi bật ngay trên giữa trang đăng nhập -->
           <div class="auth-hero-title">
-            <div class="auth-hero-badge">🏫 HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • New Design 1.3.0</div>
+            <div class="auth-hero-badge">🏫 HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • Release 1.3.2</div>
             <h1>RMClass Manager</h1>
             <p class="auth-hero-sub">Raumania Class Manager — Kết nối Giáo viên, Ban cán sự &amp; Học sinh</p>
           </div>
@@ -133,7 +133,7 @@
               <div class="form-group" style="display:flex;align-items:flex-start;gap:8px;margin-bottom:16px">
                 <input type="checkbox" id="reg-terms" style="width:16px;height:16px;margin-top:2px;cursor:pointer"/>
                 <label for="reg-terms" style="margin:0;cursor:pointer;font-weight:500;font-size:12px;line-height:1.4">
-                  Tôi đã đọc và đồng ý với <a href="#" onclick="openTermsModal(); return false;" style="color:var(--primary);font-weight:700">Chính sách, Điều khoản &amp; Thỏa thuận sử dụng (18 điều khoản)</a>.
+                  Tôi đã đọc và đồng ý với <a href="#" onclick="openTermsModal('privacy'); return false;" style="color:var(--primary);font-weight:700">Chính sách Riêng tư</a> &amp; <a href="#" onclick="openTermsModal('terms'); return false;" style="color:var(--primary);font-weight:700">Điều khoản Dịch vụ</a>.
                 </label>
               </div>
               <button class="btn-primary btn-full" onclick="handleRegister()">
@@ -214,7 +214,7 @@
             </div>
 
             <div class="auth-card-footer">
-              <a href="#" onclick="openTermsModal(); return false;"><i class="fas fa-file-contract"></i> Điều khoản &amp; Thỏa thuận</a>
+              <a href="#" onclick="openTermsModal('all'); return false;"><i class="fas fa-shield-alt"></i> Chính sách &amp; Điều khoản</a>
               <span>•</span>
               <a href="#" onclick="openAboutPreviewModal(); return false;"><i class="fas fa-info-circle"></i> Giới thiệu</a>
               <span>•</span>
@@ -399,7 +399,7 @@
       <!-- Admin Page -->
       <div id="page-admin" class="page hidden">
         <div class="page-container">
-          <h2><i class="fas fa-cog"></i> Quản lý hệ thống</h2>
+          <div id="staff-command-banner-wrap"></div>
           <div class="admin-tabs">
             <button class="admin-tab active" data-atab="classes" onclick="switchAdminTab('classes')"><i class="fas fa-chalkboard"></i> Lớp học</button>
             <button class="admin-tab" data-atab="students" onclick="switchAdminTab('students')"><i class="fas fa-users"></i> Học sinh</button>
@@ -420,7 +420,7 @@
       <div id="page-about" class="page hidden">
         <div class="page-container">
           <div class="about-hero">
-            <div class="about-badge">🏫 GIỚI THIỆU HỆ THỐNG • Release 1.3.0</div>
+            <div class="about-badge">🏫 GIỚI THIỆU HỆ THỐNG • Release 1.3.2</div>
             <h1>RMClass Manager</h1>
             <p class="about-subtitle">Raumania Class Manager — Nền tảng quản lý điểm số, sơ đồ lớp, diễn đàn học sinh và nề nếp học đường theo thời gian thực</p>
             <div class="author-chip">
@@ -452,7 +452,7 @@
             </div>
           </div>
 
-          <!-- Dev Team & Cam kết của tác giả -->
+          <!-- Dev Team & Chính sách Riêng tư / Điều khoản Dịch vụ -->
           <div class="about-dev-grid mt-16">
             <div class="devlog-card">
               <div class="admin-section-title" style="margin-bottom:12px"><i class="fas fa-users-cog"></i> Dev Team — Đội ngũ phát triển</div>
@@ -469,7 +469,7 @@
                 <strong class="devlog-val">Antigravity models</strong>
               </div>
               <p class="text-muted" style="margin-top:10px;line-height:1.5">
-                Phiên bản hiện tại: <span class="version-pill-dark">Release 1.3.0</span> — Giao diện học đường mới sắc màu, chế độ Mobile App tiện tay &amp; Bảo mật tài khoản nâng cao.
+                Phiên bản hiện tại: <span class="version-pill-dark">Release 1.3.2</span> — Chính sách Riêng tư &amp; Điều khoản Dịch vụ đầy đủ, Truyện Cười Long MX hàng tuần (xóa sau 30 ngày), 3 Minigame T7–CN &amp; Xuất Excel/Word mới.
               </p>
               <div style="margin-top:12px">
                 <button type="button" class="btn-secondary btn-sm" style="border-color:#E53935;color:#C62828;background:#FFF5F5" onclick="openSpecialThanksModal()">
@@ -479,13 +479,17 @@
             </div>
 
             <div class="pledge-card">
-              <div class="admin-section-title" style="margin-bottom:12px;color:var(--success)"><i class="fas fa-handshake"></i> Cam Kết Của Tác Giả</div>
+              <div class="admin-section-title" style="margin-bottom:12px;color:var(--success)"><i class="fas fa-user-shield"></i> Chính Sách Riêng Tư &amp; Điều Khoản Dịch Vụ</div>
               <ul class="pledge-list">
-                <li><strong>🔒 Bảo vệ quyền riêng tư:</strong> Không mua bán, chia sẻ hay khai thác trái phép email, tài khoản và dữ liệu điểm của học sinh, giáo viên.</li>
-                <li><strong>📘 Minh bạch điểm số:</strong> Luôn hiển thị rõ ràng cảnh báo điểm trên hệ thống chỉ mang tính tham khảo cá nhân, không thay thế SMAS.</li>
-                <li><strong>🛠️ Duy trì &amp; Sửa lỗi nhanh:</strong> Lắng nghe phản hồi sau mỗi đợt kiểm thử, liên tục cập nhật bản vá và cung cấp công cụ tự sửa lỗi nhanh ngay trên web.</li>
-                <li><strong>🎓 Phi lợi nhuận vì học đường:</strong> Phục vụ mục đích hỗ trợ quản lý lớp học văn minh, tiện lợi và miễn phí cho tập thể lớp.</li>
+                <li><strong>🔒 Chính sách Riêng tư:</strong> Chỉ thu thập thông tin phục vụ quản lý lớp học, bảo vệ mật khẩu/mã đặc quyền 3 lớp, tách quyền chặt chẽ theo vai trò và không chia sẻ dữ liệu ra bên ngoài.</li>
+                <li><strong>📘 Quy định về Điểm số (SMAS):</strong> Điểm số hiển thị trên hệ thống và trong tệp xuất chỉ dùng ghi chú tham khảo nội bộ, không liên quan đến SMAS và không sử dụng để phúc khảo dưới mọi hình thức.</li>
+                <li><strong>⏳ Lưu trữ &amp; Giải trí cuối tuần:</strong> Truyện Cười Long MX tự động xóa sau 30 ngày; 3 Minigame Toán – KHTN – T.Anh chỉ mở Thứ 7 &amp; Chủ Nhật hàng tuần và cấm gian lận điểm.</li>
+                <li><strong>🛡️ Điều khoản sử dụng:</strong> Người dùng giữ bí mật tài khoản, tôn trọng chuẩn mực học đường và phối hợp báo lỗi qua Forum thay vì khai thác lỗ hổng.</li>
               </ul>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+                <button type="button" class="btn-success btn-sm" onclick="openTermsModal('privacy')"><i class="fas fa-lock"></i> Đọc Chính sách Riêng tư</button>
+                <button type="button" class="btn-primary btn-sm" onclick="openTermsModal('terms')"><i class="fas fa-file-contract"></i> Đọc Điều khoản Dịch vụ</button>
+              </div>
             </div>
           </div>
 
@@ -501,10 +505,13 @@
           </div>
 
           <div class="admin-section mt-16" style="text-align:center">
-            <p style="margin-bottom:14px;color:var(--text-secondary)">Vui lòng đọc kỹ chính sách, điều khoản và thỏa thuận sử dụng để đảm bảo môi trường học đường văn minh và an toàn.</p>
+            <p style="margin-bottom:14px;color:var(--text-secondary)">Vui lòng đọc kỹ <strong>Chính sách Riêng tư</strong> và <strong>Điều khoản Dịch vụ</strong> để nắm rõ quyền lợi dữ liệu cá nhân và quy định sử dụng hệ thống.</p>
             <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-              <button class="btn-primary" onclick="openTermsModal()">
-                <i class="fas fa-file-contract"></i> Xem Chính Sách &amp; Điều Khoản (18 điều khoản)
+              <button class="btn-success" onclick="openTermsModal('privacy')">
+                <i class="fas fa-user-shield"></i> Chính sách Riêng tư (8 điều)
+              </button>
+              <button class="btn-primary" onclick="openTermsModal('terms')">
+                <i class="fas fa-file-contract"></i> Điều khoản Dịch vụ (10 điều)
               </button>
               <button class="btn-secondary" onclick="openQuickFixModal()">
                 <i class="fas fa-wrench"></i> Công cụ Sửa lỗi nhanh
@@ -534,11 +541,13 @@
     <!-- Footer -->
     <footer class="app-footer no-print">
       <div class="footer-inner">
-        <span>🎓 <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">Release 1.3.0</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
+        <span>🎓 <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">Release 1.3.2</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
         <div class="footer-links">
           <a href="#" onclick="openQuickFixModal(); return false;"><i class="fas fa-wrench"></i> Sửa lỗi nhanh</a>
           <span>•</span>
-          <a href="#" onclick="openTermsModal(); return false;">Điều khoản &amp; Thỏa thuận</a>
+          <a href="#" onclick="openTermsModal('privacy'); return false;">Chính sách Riêng tư</a>
+          <span>•</span>
+          <a href="#" onclick="openTermsModal('terms'); return false;">Điều khoản Dịch vụ</a>
           <span>•</span>
           <a href="#" onclick="navigateTo('entertainment'); return false;">Giải trí Long MX</a>
           <span>•</span>

@@ -1,6 +1,6 @@
 // grades.js — Bảng điểm dọc theo học kỳ, 2 ô dự phòng, điểm cộng, học sinh nhập (Enter lưu & khóa), xuất Excel/Word & In
 
-const SMAS_DISCLAIMER = 'Chỉ là điểm của bạn đã biết, ko phải điểm nhập vô smas nên ko đc sử dụng để đối chiếu điểm số';
+const SMAS_DISCLAIMER = 'Điểm số hiện thị ở đây ko liên quan đến SMAS, vui lòng không sử dụng để phúc khảo trong bất kì trường hợp nào!';
 
 let currentGradesClassId = null;
 let currentGradesUid = null;
@@ -549,6 +549,7 @@ async function saveGrade(el, isStudentSubmit = false) {
           quickAvgCell.textContent = formatScore(res.trungBinh);
           quickAvgCell.setAttribute('style', getScoreColor(res.trungBinh));
         }
+        if (typeof refreshQuickGradeStats === 'function') refreshQuickGradeStats();
       }
       if (isStudentSubmit) {
         showToast('Đã lưu điểm! (Điểm đã khóa, chỉ Admin/GV mới có quyền sửa)', 'success');
@@ -620,193 +621,1014 @@ function printGrades() {
   window.print();
 }
 
-// ===== XUẤT EXCEL =====
+// ===== HỆ THỐNG XUẤT FILE EXCEL (.XLSX) & WORD (.DOC) CHUYÊN NGHIỆP (1.3.1) =====
+function sanitizeExportFilename(str) {
+  return String(str || 'RMClass_Export')
+    .replace(/[\\/:*?"<>|]/g, '')
+    .replace(/\s+/g, '_')
+    .slice(0, 80) || 'RMClass_Export';
+}
+
+function toExcelNumOrEmpty(val) {
+  if (val === null || val === undefined || val === '') return '';
+  const n = Number(val);
+  return isNaN(n) ? '' : n;
+}
+
+function getAcademicRankInfo(avg) {
+  if (avg === null || avg === undefined || avg === '' || isNaN(Number(avg))) {
+    return { label: '—', color: '#64748B', bg: '#F8FAFC' };
+  }
+  const n = Number(avg);
+  if (n >= 8.0) return { label: 'Tốt', color: '#1B5E20', bg: '#E8F5E9' };
+  if (n >= 6.5) return { label: 'Khá', color: '#0D47A1', bg: '#E3F2FD' };
+  if (n >= 5.0) return { label: 'Đạt', color: '#E65100', bg: '#FFF3E0' };
+  return { label: 'Chưa đạt', color: '#B71C1C', bg: '#FFEBEE' };
+}
+
+function applyExcelSheetLayout(ws, rows, mergeColCount = 0, bannerRowIndices = [], opts = {}) {
+  const colWidths = [];
+  const skipSet = new Set(bannerRowIndices);
+
+  rows.forEach((row, rIdx) => {
+    if (!Array.isArray(row) || skipSet.has(rIdx)) return;
+    row.forEach((cell, cIdx) => {
+      const len = String(cell ?? '').length;
+      const prev = colWidths[cIdx] || 8;
+      if (len + 3 > prev) colWidths[cIdx] = Math.min(len + 3, 46);
+    });
+  });
+
+  // Đảm bảo cột STT / ô điểm tối thiểu dễ nhìn và cột Tên đủ rộng
+  ws['!cols'] = colWidths.map((w, idx) => ({ wch: Math.max(idx === 0 ? 10 : 8, w || 10) }));
+
+  // Row heights cho tiêu đề & SMAS disclaimer
+  ws['!rows'] = rows.map((_, rIdx) => {
+    if (rIdx === 0) return { hpt: 28 };
+    if (rIdx === 1) return { hpt: 26 };
+    if (bannerRowIndices.includes(rIdx)) return { hpt: 22 };
+    return { hpt: 19 };
+  });
+
+  if (mergeColCount > 1 && bannerRowIndices.length > 0) {
+    ws['!merges'] = bannerRowIndices.map(rIdx => ({
+      s: { r: rIdx, c: 0 },
+      e: { r: rIdx, c: mergeColCount - 1 }
+    }));
+  }
+
+  if (typeof opts.autoFilterRow === 'number' && opts.colCount > 1) {
+    const startRef = XLSX.utils.encode_cell({ r: opts.autoFilterRow, c: 0 });
+    const endRef = XLSX.utils.encode_cell({ r: opts.autoFilterRow, c: opts.colCount - 1 });
+    ws['!autofilter'] = { ref: `${startRef}:${endRef}` };
+  }
+
+  // Định dạng 1 chữ số thập phân (0.0) cho các cột điểm thập phân
+  if (Array.isArray(opts.floatCols) && opts.floatCols.length > 0) {
+    const floatSet = new Set(opts.floatCols);
+    const headerRow = typeof opts.dataStartRow === 'number' ? opts.dataStartRow : 0;
+    for (let r = headerRow; r < rows.length; r++) {
+      floatSet.forEach(c => {
+        const addr = XLSX.utils.encode_cell({ r, c });
+        if (ws[addr] && typeof ws[addr].v === 'number') {
+          ws[addr].z = '0.0';
+        }
+      });
+    }
+  }
+}
+
+function buildWordDocumentHtml({ title, subtitle = '', landscape = false, bodyHtml = '', showSignature = true, teacherName = '', studentName = '', schoolTag = 'HỆ THỐNG QUẢN LÝ LỚP HỌC RMCLASS MANAGER' }) {
+  const nowStr = new Date();
+  const dateLine = `Ngày ${String(nowStr.getDate()).padStart(2, '0')} tháng ${String(nowStr.getMonth() + 1).padStart(2, '0')} năm ${nowStr.getFullYear()}`;
+  const pageSizeCss = landscape ? '29.7cm 21cm' : '21cm 29.7cm';
+  const pageOrient = landscape ? 'landscape' : 'portrait';
+
+  const signatureHtml = showSignature ? `
+    <table class="sig-table">
+      <tr>
+        <td>
+          <strong>PHỤ HUYNH HỌC SINH</strong><br/>
+          <em>(Ký và ghi rõ họ tên)</em>
+          <div style="height:56px"></div>
+          <span>....................................</span>
+        </td>
+        <td>
+          <strong>${studentName ? 'HỌC SINH' : 'ĐẠI DIỆN LỚP'}</strong><br/>
+          <em>(Ký và ghi rõ họ tên)</em>
+          <div style="height:56px"></div>
+          <span>${studentName ? escapeHtml(studentName) : '....................................'}</span>
+        </td>
+        <td>
+          <em>${dateLine}</em><br/>
+          <strong>GIÁO VIÊN CHỦ NHIỆM</strong><br/>
+          <em>(Ký và ghi rõ họ tên)</em>
+          <div style="height:44px"></div>
+          <span>${teacherName ? escapeHtml(teacherName) : '....................................'}</span>
+        </td>
+      </tr>
+    </table>
+  ` : `<p style="text-align:right;font-style:italic;margin-top:16px">Xuất lúc ${nowStr.toLocaleString('vi-VN')}</p>`;
+
+  return `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8"/>
+<title>${escapeHtml(title)}</title>
+<!--[if gte mso 9]><xml>
+ <w:WordDocument>
+  <w:View>Print</w:View>
+  <w:Zoom>100</w:Zoom>
+  <w:DoNotOptimizeForBrowser/>
+ </w:WordDocument>
+</xml><![endif]-->
+<style>
+  @page WordSection1 {
+    size: ${pageSizeCss};
+    mso-page-orientation: ${pageOrient};
+    margin: 1.5cm 1.4cm 1.5cm 1.4cm;
+  }
+  div.WordSection1 { page: WordSection1; }
+  body {
+    font-family: 'Times New Roman', Times, serif;
+    font-size: 12pt;
+    color: #111827;
+    line-height: 1.4;
+  }
+  .doc-header-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 12px;
+  }
+  .doc-header-table td {
+    border: none;
+    text-align: center;
+    vertical-align: top;
+    padding: 2px 4px;
+    font-size: 11pt;
+  }
+  h1.doc-title {
+    text-align: center;
+    font-size: 16pt;
+    color: #0D47A1;
+    margin: 8px 0 4px;
+    text-transform: uppercase;
+  }
+  .doc-subtitle {
+    text-align: center;
+    font-size: 11pt;
+    color: #475569;
+    margin: 0 0 10px;
+  }
+  .smas-box {
+    border: 1.5px solid #C62828;
+    background-color: #FFEBEE;
+    color: #B71C1C;
+    padding: 7px 10px;
+    font-weight: bold;
+    text-align: center;
+    font-size: 10.5pt;
+    margin-bottom: 12px;
+  }
+  .info-grid-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 14px;
+    background-color: #F8FBFF;
+  }
+  .info-grid-table td {
+    border: 1px solid #BBDEFB;
+    padding: 6px 10px;
+    text-align: left;
+    font-size: 11pt;
+  }
+  h3.sec-title {
+    color: #0D47A1;
+    font-size: 12.5pt;
+    margin: 14px 0 6px;
+    border-bottom: 1.5px solid #1565C0;
+    padding-bottom: 3px;
+  }
+  table.data-grid {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 12px;
+  }
+  table.data-grid th, table.data-grid td {
+    border: 1px solid #334155;
+    padding: 5px 5px;
+    text-align: center;
+    font-size: 10.5pt;
+  }
+  table.data-grid th {
+    background-color: #DBEAFE;
+    color: #0F172A;
+    font-weight: bold;
+  }
+  table.data-grid tr.summary-row td {
+    background-color: #FEF3C7;
+    font-weight: bold;
+  }
+  .sig-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 20px;
+  }
+  .sig-table td {
+    width: 33.3%;
+    border: none;
+    text-align: center;
+    vertical-align: top;
+    font-size: 11pt;
+  }
+</style>
+</head>
+<body>
+<div class="WordSection1">
+  <table class="doc-header-table">
+    <tr>
+      <td style="width:45%">
+        <strong>${escapeHtml(schoolTag)}</strong><br/>
+        <span>PHIẾU BÁO KẾT QUẢ HỌC TẬP</span><br/>
+        <span>——————</span>
+      </td>
+      <td style="width:55%">
+        <strong>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</strong><br/>
+        <strong>Độc lập - Tự do - Hạnh phúc</strong><br/>
+        <span>————————————</span>
+      </td>
+    </tr>
+  </table>
+  <h1 class="doc-title">${escapeHtml(title)}</h1>
+  ${subtitle ? `<p class="doc-subtitle">${escapeHtml(subtitle)}</p>` : ''}
+  <div class="smas-box">⚠️ LƯU Ý BẮT BUỘC: ${escapeHtml(SMAS_DISCLAIMER)}</div>
+  ${bodyHtml}
+  ${signatureHtml}
+</div>
+</body>
+</html>`;
+}
+
+function downloadWordBlob(docHtml, fileName) {
+  const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+// ===== MỞ MODAL TÙY CHỈNH & XUẤT EXCEL / WORD HỌC SINH =====
 function exportGradesExcel() {
   if (typeof XLSX === 'undefined') {
     showToast('Đang tải thư viện Excel, vui lòng thử lại sau giây lát!', 'warning');
     return;
   }
-  if (!currentGradesUid || !currentGradesClassId) return;
+  if (!currentGradesUid || !currentGradesClassId) {
+    showToast('Vui lòng chọn lớp và học sinh trước khi xuất!', 'warning');
+    return;
+  }
+  openStudentExportModal('excel');
+}
 
+function exportGradesWord() {
+  if (!currentGradesUid || !currentGradesClassId) {
+    showToast('Vui lòng chọn lớp và học sinh trước khi xuất!', 'warning');
+    return;
+  }
+  openStudentExportModal('word');
+}
+
+function openStudentExportModal(mode) {
+  const user = allUsers[currentGradesUid] || {};
+  const cls = allClasses[currentGradesClassId] || {};
+  const isWord = mode === 'word';
+  const defaultName = `${isWord ? 'PhieuDiem' : 'BangDiem'}_${sanitizeExportFilename(user.fullName || 'HocSinh')}_${sanitizeExportFilename(cls.name || '')}`;
+
+  openModal(`
+    <div class="modal-title" style="color:${isWord ? '#1565C0' : '#2E7D32'}">
+      <i class="fas ${isWord ? 'fa-file-word' : 'fa-file-excel'}"></i> Tùy Chỉnh Xuất ${isWord ? 'Word (.doc)' : 'Excel (.xlsx)'} Cá Nhân
+    </div>
+    <p class="text-muted" style="margin-bottom:12px">
+      Học sinh: <strong>${escapeHtml(user.fullName || user.email)}</strong> • Lớp: <strong>${escapeHtml(cls.name || '—')}</strong>
+    </p>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Phạm vi học kỳ</label>
+        <select id="exp-stu-scope" class="form-select" style="width:100%">
+          <option value="all" ${activeSemesterFilter === 'all' ? 'selected' : ''}>📚 Cả năm (HK1 + HK2 + Tổng kết)</option>
+          <option value="1" ${activeSemesterFilter === '1' ? 'selected' : ''}>📘 Chỉ Học kỳ 1</option>
+          <option value="2" ${activeSemesterFilter === '2' ? 'selected' : ''}>📗 Chỉ Học kỳ 2</option>
+        </select>
+      </div>
+      ${isWord ? `
+        <div class="form-group">
+          <label>Khổ giấy in A4</label>
+          <select id="exp-stu-orient" class="form-select" style="width:100%">
+            <option value="portrait">📄 Khổ dọc (Portrait)</option>
+            <option value="landscape">📃 Khổ ngang (Landscape)</option>
+          </select>
+        </div>
+      ` : `
+        <div class="form-group">
+          <label>Tên tệp xuất ra</label>
+          <input type="text" id="exp-stu-filename" class="form-input" value="${escapeHtml(defaultName)}"/>
+        </div>
+      `}
+    </div>
+    ${isWord ? `
+      <div class="form-group">
+        <label>Tên tệp xuất ra</label>
+        <input type="text" id="exp-stu-filename" class="form-input" value="${escapeHtml(defaultName)}"/>
+      </div>
+    ` : ''}
+    <div class="export-options-grid">
+      <label class="export-opt-check"><input type="checkbox" id="exp-stu-pf" checked/> Kèm môn Đạt / Chưa đạt</label>
+      <label class="export-opt-check"><input type="checkbox" id="exp-stu-rank" checked/> Kèm cột Xếp loại tham khảo</label>
+      ${isWord ? `<label class="export-opt-check"><input type="checkbox" id="exp-stu-sig" checked/> Kèm khung Chữ ký (PHHS/HS/GVCN)</label>` : ''}
+    </div>
+    <div class="form-actions">
+      <button type="button" class="${isWord ? 'btn-primary' : 'btn-success'}" onclick="submitStudentExport('${mode}')">
+        <i class="fas fa-download"></i> Xuất file ${isWord ? '.doc' : '.xlsx'} ngay
+      </button>
+      <button type="button" class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+function submitStudentExport(mode) {
+  const opts = {
+    scope: document.getElementById('exp-stu-scope')?.value || 'all',
+    includePassFail: Boolean(document.getElementById('exp-stu-pf')?.checked),
+    includeRank: Boolean(document.getElementById('exp-stu-rank')?.checked),
+    includeSignature: Boolean(document.getElementById('exp-stu-sig')?.checked),
+    landscape: document.getElementById('exp-stu-orient')?.value === 'landscape',
+    fileName: sanitizeExportFilename(document.getElementById('exp-stu-filename')?.value || 'BangDiem')
+  };
+  closeModal();
+  if (mode === 'word') executeStudentWordExport(opts);
+  else executeStudentExcelExport(opts);
+}
+
+function executeStudentExcelExport(opts) {
   const user = allUsers[currentGradesUid] || {};
   const cls = allClasses[currentGradesClassId] || {};
   const subjects = Object.values(allSubjects);
   const scoreSubjects = subjects.filter(s => s.type === 'score');
   const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
+  const sems = opts.scope === 'all' ? [1, 2] : [Number(opts.scope)];
 
   const wb = XLSX.utils.book_new();
 
-  for (const sem of [1, 2]) {
-    const rows = [
-      [`BẢNG ĐIỂM HỌC KỲ ${sem} - LỚP ${cls.name || ''}`],
+  // Sheet Tổng Quan & Tổng Kết
+  if (opts.scope === 'all') {
+    const yearAvgs = [];
+    const hk1Avgs = [];
+    const hk2Avgs = [];
+    const sumHeader = ['STT', 'Môn học', 'Loại đánh giá', 'TB HK1', 'TB HK2', 'TB Cả năm'];
+    if (opts.includeRank) sumHeader.push('Xếp loại tham khảo');
+
+    const sumRows = [
+      [`PHIẾU TỔNG KẾT KẾT QUẢ HỌC TẬP CẢ NĂM — ${user.fullName || user.email}`],
       [`Lưu ý: ${SMAS_DISCLAIMER}`],
-      [`Học sinh: ${user.fullName || user.email}`, `Mã HS: ${user.studentCode || ''}`, `Biệt danh: ${user.nickname || ''}`],
+      [`Học sinh: ${user.fullName || user.email}  |  Mã HS: ${user.studentCode || 'N/A'}  |  Lớp: ${cls.name || 'N/A'}  |  Biệt danh: ${user.nickname || '—'}  |  Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}`],
       [],
-      ['Môn học', 'TX1', 'TX2', 'TX3', 'TX4', 'DP1', 'DP2', 'Điểm +', 'Giữa kỳ', 'Cuối kỳ', `TB HK${sem}`]
+      sumHeader
     ];
 
-    scoreSubjects.forEach(sub => {
-      const g = (currentGradesData[sub.id] || {})[`ky${sem}`] || {};
-      rows.push([
-        sub.name,
-        g.thuongXuyen?.[0] ?? '',
-        g.thuongXuyen?.[1] ?? '',
-        g.thuongXuyen?.[2] ?? '',
-        g.thuongXuyen?.[3] ?? '',
-        g.duPhong?.[0] ?? '',
-        g.duPhong?.[1] ?? '',
-        g.diemCong ?? '',
-        g.giuaKy ?? '',
-        g.cuoiKy ?? '',
-        g.trungBinh ?? ''
-      ]);
+    scoreSubjects.forEach((sub, idx) => {
+      const g = currentGradesData[sub.id] || {};
+      const tb1 = toExcelNumOrEmpty(g.ky1?.trungBinh);
+      const tb2 = toExcelNumOrEmpty(g.ky2?.trungBinh);
+      const tbCn = toExcelNumOrEmpty(g.trungBinhCaNam);
+      if (typeof tb1 === 'number') hk1Avgs.push(tb1);
+      if (typeof tb2 === 'number') hk2Avgs.push(tb2);
+      if (typeof tbCn === 'number') yearAvgs.push(tbCn);
+
+      const row = [idx + 1, sub.name, 'Điểm số', tb1, tb2, tbCn];
+      if (opts.includeRank) row.push(getAcademicRankInfo(tbCn).label);
+      sumRows.push(row);
     });
 
-    if (pfSubjects.length > 0) {
+    if (opts.includePassFail && pfSubjects.length > 0) {
+      pfSubjects.forEach((sub, idx) => {
+        const g = currentGradesData[sub.id] || {};
+        const fmt = v => v === 'D' ? 'Đạt' : v === 'CD' ? 'Chưa đạt' : '—';
+        const ck1 = fmt(g.ky1?.cuoiKy);
+        const ck2 = fmt(g.ky2?.cuoiKy);
+        const yearRes = g.ky2?.cuoiKy ? ck2 : ck1;
+        const row = [scoreSubjects.length + idx + 1, sub.name, 'Đạt / Chưa đạt', ck1, ck2, yearRes];
+        if (opts.includeRank) row.push(yearRes);
+        sumRows.push(row);
+      });
+    }
+
+    const avgAll = arr => arr.length ? Math.round((arr.reduce((a, b) => a + b, 0) / arr.length) * 10) / 10 : '';
+    const ov1 = avgAll(hk1Avgs);
+    const ov2 = avgAll(hk2Avgs);
+    const ovCn = avgAll(yearAvgs);
+    const totalRow = ['', 'ĐIỂM TRUNG BÌNH CHUNG TẤT CẢ MÔN', '', ov1, ov2, ovCn];
+    if (opts.includeRank) totalRow.push(getAcademicRankInfo(ovCn).label);
+    sumRows.push([]);
+    sumRows.push(totalRow);
+
+    const wsSum = XLSX.utils.aoa_to_sheet(sumRows);
+    applyExcelSheetLayout(wsSum, sumRows, sumHeader.length, [0, 1, 2], { floatCols: [3, 4, 5], dataStartRow: 5 });
+    XLSX.utils.book_append_sheet(wb, wsSum, 'Tong Ket Ca Nam');
+  }
+
+  for (const sem of sems) {
+    const header = ['STT', 'Môn học', 'TX1', 'TX2', 'TX3', 'TX4', 'DP1', 'DP2', 'Điểm +', 'Giữa kỳ', 'Cuối kỳ', `TB HK${sem}`];
+    if (opts.includeRank) header.push('Xếp loại');
+
+    const rows = [
+      [`BẢNG ĐIỂM HỌC KỲ ${sem} — LỚP ${cls.name || ''} (${cls.year || ''}–${(cls.year || 0) + 1})`],
+      [`Lưu ý: ${SMAS_DISCLAIMER}`],
+      [`Học sinh: ${user.fullName || user.email}  |  Mã HS: ${user.studentCode || 'N/A'}  |  Biệt danh: ${user.nickname || '—'}  |  Chức vụ: ${user.classRole ? getClassRoleLabel(user.classRole) : 'Thành viên'}`],
+      [],
+      header
+    ];
+
+    const semAvgs = [];
+    scoreSubjects.forEach((sub, idx) => {
+      const g = (currentGradesData[sub.id] || {})[`ky${sem}`] || {};
+      const tb = toExcelNumOrEmpty(g.trungBinh);
+      if (typeof tb === 'number') semAvgs.push(tb);
+      const row = [
+        idx + 1,
+        sub.name,
+        toExcelNumOrEmpty(g.thuongXuyen?.[0]),
+        toExcelNumOrEmpty(g.thuongXuyen?.[1]),
+        toExcelNumOrEmpty(g.thuongXuyen?.[2]),
+        toExcelNumOrEmpty(g.thuongXuyen?.[3]),
+        toExcelNumOrEmpty(g.duPhong?.[0]),
+        toExcelNumOrEmpty(g.duPhong?.[1]),
+        toExcelNumOrEmpty(g.diemCong),
+        toExcelNumOrEmpty(g.giuaKy),
+        toExcelNumOrEmpty(g.cuoiKy),
+        tb
+      ];
+      if (opts.includeRank) row.push(getAcademicRankInfo(tb).label);
+      rows.push(row);
+    });
+
+    const overallSem = semAvgs.length ? Math.round((semAvgs.reduce((a, b) => a + b, 0) / semAvgs.length) * 10) / 10 : '';
+    const sumRow = ['', `ĐIỂM TRUNG BÌNH CHUNG HỌC KỲ ${sem}`, '', '', '', '', '', '', '', '', '', overallSem];
+    if (opts.includeRank) sumRow.push(getAcademicRankInfo(overallSem).label);
+    rows.push(sumRow);
+
+    if (opts.includePassFail && pfSubjects.length > 0) {
       rows.push([]);
-      rows.push(['Môn đánh giá Đạt/Chưa đạt', 'TX1', 'TX2', 'DP1', 'DP2', 'Cuối kỳ']);
-      pfSubjects.forEach(sub => {
+      rows.push(['STT', 'Môn đánh giá Đạt / Chưa đạt', 'TX1', 'TX2', 'DP1', 'DP2', 'Cuối kỳ', `Kết quả HK${sem}`]);
+      pfSubjects.forEach((sub, idx) => {
         const g = (currentGradesData[sub.id] || {})[`ky${sem}`] || {};
-        const fmt = v => v === 'D' ? 'Đạt' : v === 'CD' ? 'Chưa đạt' : '';
+        const fmt = v => v === 'D' ? 'Đạt' : v === 'CD' ? 'Chưa đạt' : '—';
         rows.push([
+          idx + 1,
           sub.name,
           fmt(g.thuongXuyen?.[0]),
           fmt(g.thuongXuyen?.[1]),
           fmt(g.duPhong?.[0]),
           fmt(g.duPhong?.[1]),
+          fmt(g.cuoiKy),
           fmt(g.cuoiKy)
         ]);
       });
     }
 
     const ws = XLSX.utils.aoa_to_sheet(rows);
+    applyExcelSheetLayout(ws, rows, header.length, [0, 1, 2], { floatCols: [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], dataStartRow: 5 });
     XLSX.utils.book_append_sheet(wb, ws, `Hoc Ky ${sem}`);
   }
 
-  // Sheet tổng kết
-  const sumRows = [
-    [`TỔNG KẾT CẢ NĂM - ${user.fullName || user.email} (${cls.name || ''})`],
-    [`Lưu ý: ${SMAS_DISCLAIMER}`],
-    [],
-    ['Môn học', 'TB HK1', 'TB HK2', 'TB Cả năm']
-  ];
-  scoreSubjects.forEach(sub => {
-    const g = currentGradesData[sub.id] || {};
-    sumRows.push([sub.name, g.ky1?.trungBinh ?? '', g.ky2?.trungBinh ?? '', g.trungBinhCaNam ?? '']);
-  });
-  const wsSum = XLSX.utils.aoa_to_sheet(sumRows);
-  XLSX.utils.book_append_sheet(wb, wsSum, 'Tong Ket');
-
-  const fileName = `BangDiem_${(user.fullName || 'HocSinh').replace(/\s+/g, '_')}.xlsx`;
-  XLSX.writeFile(wb, fileName);
-  showToast('Đã xuất file Excel thành công! 📊', 'success');
+  XLSX.writeFile(wb, `${opts.fileName}.xlsx`);
+  showToast('Đã xuất file Excel định dạng chuẩn! 📊', 'success');
 }
 
-// ===== XUẤT WORD =====
-function exportGradesWord() {
-  if (!currentGradesUid || !currentGradesClassId) return;
-
+function executeStudentWordExport(opts) {
   const user = allUsers[currentGradesUid] || {};
   const cls = allClasses[currentGradesClassId] || {};
   const subjects = Object.values(allSubjects);
   const scoreSubjects = subjects.filter(s => s.type === 'score');
   const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
+  const sems = opts.scope === 'all' ? [1, 2] : [Number(opts.scope)];
+
+  const infoGrid = `
+    <table class="info-grid-table">
+      <tr>
+        <td><strong>Họ và tên học sinh:</strong> ${escapeHtml(user.fullName || user.email)}</td>
+        <td><strong>Mã học sinh:</strong> ${escapeHtml(user.studentCode || 'N/A')}</td>
+      </tr>
+      <tr>
+        <td><strong>Lớp / Niên khóa:</strong> ${escapeHtml(cls.name || '—')} (${cls.year || ''}–${(cls.year || 0) + 1})</td>
+        <td><strong>Biệt danh / Chức vụ:</strong> ${escapeHtml(user.nickname || '—')} (${escapeHtml(user.classRole ? getClassRoleLabel(user.classRole) : 'Thành viên')})</td>
+      </tr>
+    </table>
+  `;
 
   const buildSemHtml = (sem) => {
-    let trs = '';
-    scoreSubjects.forEach(sub => {
+    const semAvgs = [];
+    const trs = scoreSubjects.map((sub, idx) => {
       const g = (currentGradesData[sub.id] || {})[`ky${sem}`] || {};
-      trs += `<tr>
-        <td style="text-align:left;font-weight:bold">${sub.name}</td>
-        <td>${g.thuongXuyen?.[0] ?? ''}</td>
-        <td>${g.thuongXuyen?.[1] ?? ''}</td>
-        <td>${g.thuongXuyen?.[2] ?? ''}</td>
-        <td>${g.thuongXuyen?.[3] ?? ''}</td>
-        <td>${g.duPhong?.[0] ?? ''}</td>
-        <td>${g.duPhong?.[1] ?? ''}</td>
-        <td>${g.diemCong ?? ''}</td>
-        <td>${g.giuaKy ?? ''}</td>
-        <td>${g.cuoiKy ?? ''}</td>
-        <td style="font-weight:bold">${formatScore(g.trungBinh)}</td>
-      </tr>`;
-    });
+      const tb = g.trungBinh;
+      if (tb !== null && tb !== undefined && tb !== '') semAvgs.push(Number(tb));
+      const rk = getAcademicRankInfo(tb);
+      const cell = v => (v !== null && v !== undefined && v !== '') ? escapeHtml(String(v)) : '—';
 
-    let pfTrs = '';
-    pfSubjects.forEach(sub => {
-      const g = (currentGradesData[sub.id] || {})[`ky${sem}`] || {};
-      const fmt = v => v === 'D' ? 'Đạt' : v === 'CD' ? 'Chưa đạt' : '';
-      pfTrs += `<tr>
-        <td style="text-align:left;font-weight:bold">${sub.name}</td>
-        <td>${fmt(g.thuongXuyen?.[0])}</td>
-        <td>${fmt(g.thuongXuyen?.[1])}</td>
-        <td>${fmt(g.duPhong?.[0])}</td>
-        <td>${fmt(g.duPhong?.[1])}</td>
-        <td colspan="5">Cuối kỳ: ${fmt(g.cuoiKy)}</td>
-        <td style="font-weight:bold">${fmt(g.cuoiKy)}</td>
+      return `<tr>
+        <td>${idx + 1}</td>
+        <td style="text-align:left;font-weight:bold">${escapeHtml(sub.name)}</td>
+        <td>${cell(g.thuongXuyen?.[0])}</td>
+        <td>${cell(g.thuongXuyen?.[1])}</td>
+        <td>${cell(g.thuongXuyen?.[2])}</td>
+        <td>${cell(g.thuongXuyen?.[3])}</td>
+        <td>${cell(g.duPhong?.[0])}</td>
+        <td>${cell(g.duPhong?.[1])}</td>
+        <td>${cell(g.diemCong)}</td>
+        <td>${cell(g.giuaKy)}</td>
+        <td>${cell(g.cuoiKy)}</td>
+        <td style="font-weight:bold;color:${rk.color};background-color:${rk.bg}">${formatScore(tb)}</td>
+        ${opts.includeRank ? `<td style="color:${rk.color};font-weight:bold">${escapeHtml(rk.label)}</td>` : ''}
       </tr>`;
-    });
+    }).join('');
+
+    const overallSem = semAvgs.length ? Math.round((semAvgs.reduce((a, b) => a + b, 0) / semAvgs.length) * 10) / 10 : null;
+    const overallRk = getAcademicRankInfo(overallSem);
+
+    let pfHtml = '';
+    if (opts.includePassFail && pfSubjects.length > 0) {
+      const pfRows = pfSubjects.map((sub, idx) => {
+        const g = (currentGradesData[sub.id] || {})[`ky${sem}`] || {};
+        const fmt = v => v === 'D' ? 'Đạt' : v === 'CD' ? 'Chưa đạt' : '—';
+        const resColor = g.cuoiKy === 'D' ? '#1B5E20' : g.cuoiKy === 'CD' ? '#B71C1C' : '#64748B';
+        return `<tr>
+          <td>${idx + 1}</td>
+          <td style="text-align:left;font-weight:bold">${escapeHtml(sub.name)}</td>
+          <td>${fmt(g.thuongXuyen?.[0])}</td>
+          <td>${fmt(g.thuongXuyen?.[1])}</td>
+          <td>${fmt(g.duPhong?.[0])}</td>
+          <td>${fmt(g.duPhong?.[1])}</td>
+          <td style="font-weight:bold;color:${resColor}">${fmt(g.cuoiKy)}</td>
+        </tr>`;
+      }).join('');
+
+      pfHtml = `
+        <table class="data-grid" style="margin-top:8px">
+          <thead>
+            <tr><th style="width:36px">STT</th><th style="text-align:left">Môn đánh giá Đạt / Chưa đạt (HK${sem})</th><th>TX1</th><th>TX2</th><th>DP1</th><th>DP2</th><th>Kết quả HK${sem}</th></tr>
+          </thead>
+          <tbody>${pfRows}</tbody>
+        </table>
+      `;
+    }
 
     return `
-      <h3>HỌC KỲ ${sem}</h3>
-      <table>
+      <h3 class="sec-title">PHẦN ${sem}: KẾT QUẢ HỌC KỲ ${sem}</h3>
+      <table class="data-grid">
         <thead>
           <tr>
-            <th>Môn học</th><th>TX1</th><th>TX2</th><th>TX3</th><th>TX4</th>
-            <th>DP1</th><th>DP2</th><th>Điểm +</th><th>GK</th><th>CK</th><th>TB HK${sem}</th>
+            <th style="width:32px">STT</th><th style="text-align:left">Môn học</th><th>TX1</th><th>TX2</th><th>TX3</th><th>TX4</th>
+            <th>DP1</th><th>DP2</th><th>+</th><th>GK</th><th>CK</th><th>TB HK${sem}</th>
+            ${opts.includeRank ? '<th>Xếp loại</th>' : ''}
           </tr>
         </thead>
-        <tbody>${trs}${pfTrs}</tbody>
+        <tbody>
+          ${trs}
+          <tr class="summary-row">
+            <td colspan="11" style="text-align:right;padding-right:10px">Điểm Trung Bình Chung Học kỳ ${sem}:</td>
+            <td style="color:${overallRk.color}">${formatScore(overallSem)}</td>
+            ${opts.includeRank ? `<td style="color:${overallRk.color}">${escapeHtml(overallRk.label)}</td>` : ''}
+          </tr>
+        </tbody>
       </table>
+      ${pfHtml}
     `;
   };
 
-  let sumTrs = '';
-  scoreSubjects.forEach(sub => {
-    const g = currentGradesData[sub.id] || {};
-    sumTrs += `<tr>
-      <td style="text-align:left;font-weight:bold">${sub.name}</td>
-      <td>${formatScore(g.ky1?.trungBinh)}</td>
-      <td>${formatScore(g.ky2?.trungBinh)}</td>
-      <td style="font-weight:bold">${formatScore(g.trungBinhCaNam)}</td>
-    </tr>`;
+  let yearSummaryHtml = '';
+  if (opts.scope === 'all') {
+    const yearAvgs = [];
+    const scoreTrs = scoreSubjects.map((sub, idx) => {
+      const g = currentGradesData[sub.id] || {};
+      const tb1 = g.ky1?.trungBinh;
+      const tb2 = g.ky2?.trungBinh;
+      const tbCn = g.trungBinhCaNam;
+      if (tbCn !== null && tbCn !== undefined) yearAvgs.push(Number(tbCn));
+      const rk = getAcademicRankInfo(tbCn);
+      return `<tr>
+        <td>${idx + 1}</td>
+        <td style="text-align:left;font-weight:bold">${escapeHtml(sub.name)}</td>
+        <td>${formatScore(tb1)}</td>
+        <td>${formatScore(tb2)}</td>
+        <td style="font-weight:bold;color:${rk.color};background-color:${rk.bg}">${formatScore(tbCn)}</td>
+        ${opts.includeRank ? `<td style="color:${rk.color};font-weight:bold">${escapeHtml(rk.label)}</td>` : ''}
+      </tr>`;
+    }).join('');
+
+    const pfTrs = opts.includePassFail ? pfSubjects.map((sub, idx) => {
+      const g = currentGradesData[sub.id] || {};
+      const fmt = v => v === 'D' ? 'Đạt' : v === 'CD' ? 'Chưa đạt' : '—';
+      return `<tr>
+        <td>${scoreSubjects.length + idx + 1}</td>
+        <td style="text-align:left;font-weight:bold">${escapeHtml(sub.name)} (Đ/CĐ)</td>
+        <td>${fmt(g.ky1?.cuoiKy)}</td>
+        <td>${fmt(g.ky2?.cuoiKy)}</td>
+        <td style="font-weight:bold">${fmt(g.ky2?.cuoiKy || g.ky1?.cuoiKy)}</td>
+        ${opts.includeRank ? `<td>${fmt(g.ky2?.cuoiKy || g.ky1?.cuoiKy)}</td>` : ''}
+      </tr>`;
+    }).join('') : '';
+
+    const ovCn = yearAvgs.length ? Math.round((yearAvgs.reduce((a, b) => a + b, 0) / yearAvgs.length) * 10) / 10 : null;
+    const ovRk = getAcademicRankInfo(ovCn);
+
+    yearSummaryHtml = `
+      <h3 class="sec-title">TỔNG KẾT CẢ NĂM HỌC</h3>
+      <table class="data-grid">
+        <thead>
+          <tr><th style="width:36px">STT</th><th style="text-align:left">Môn học</th><th>TB HK1</th><th>TB HK2</th><th>TB Cả năm</th>${opts.includeRank ? '<th>Xếp loại</th>' : ''}</tr>
+        </thead>
+        <tbody>
+          ${scoreTrs}
+          ${pfTrs}
+          <tr class="summary-row">
+            <td colspan="4" style="text-align:right;padding-right:10px">Điểm Trung Bình Chung Cả Năm:</td>
+            <td style="color:${ovRk.color}">${formatScore(ovCn)}</td>
+            ${opts.includeRank ? `<td style="color:${ovRk.color}">${escapeHtml(ovRk.label)}</td>` : ''}
+          </tr>
+        </tbody>
+      </table>
+    `;
+  }
+
+  const docHtml = buildWordDocumentHtml({
+    title: 'PHIẾU BẢNG ĐIỂM HỌC TẬP CÁ NHÂN',
+    subtitle: `Lớp ${cls.name || '—'} • Niên khóa ${cls.year || ''}–${(cls.year || 0) + 1}`,
+    landscape: opts.landscape,
+    showSignature: opts.includeSignature,
+    studentName: user.fullName || user.email || '',
+    bodyHtml: infoGrid + sems.map(buildSemHtml).join('') + yearSummaryHtml
   });
 
-  const docHtml = `
-    <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-    <head><meta charset='utf-8'><title>Bảng Điểm</title>
-    <style>
-      body { font-family: 'Times New Roman', serif; font-size: 13pt; }
-      h2 { text-align: center; color: #1565C0; }
-      table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
-      th, td { border: 1px solid #333; padding: 6px; text-align: center; font-size: 11pt; }
-      th { background-color: #E3F2FD; }
-    </style></head>
-    <body>
-      <h2>PHIẾU BẢNG ĐIỂM HỌC TẬP</h2>
-      <p style="border:1px solid #D32F2F;background:#FFEBEE;color:#B71C1C;padding:8px;font-weight:bold;text-align:center">
-        ${SMAS_DISCLAIMER}
-      </p>
-      <p><strong>Học sinh:</strong> ${user.fullName || user.email} &nbsp;|&nbsp; <strong>Mã HS:</strong> ${user.studentCode || 'N/A'} &nbsp;|&nbsp; <strong>Lớp:</strong> ${cls.name || ''}</p>
-      ${buildSemHtml(1)}
-      ${buildSemHtml(2)}
-      <h3>TỔNG KẾT CẢ NĂM</h3>
-      <table>
-        <thead><tr><th>Môn học</th><th>TB HK1</th><th>TB HK2</th><th>TB Cả năm</th></tr></thead>
-        <tbody>${sumTrs}</tbody>
-      </table>
-    </body></html>
+  downloadWordBlob(docHtml, `${opts.fileName}.doc`);
+  showToast('Đã xuất file Word chuẩn A4 thành công! 📄', 'success');
+}
+
+// ===== MỞ MODAL TÙY CHỈNH & XUẤT EXCEL / WORD TỔNG HỢP CẢ LỚP (GIÁO VIÊN / ADMIN) =====
+function openClassExportModal(mode = 'excel', preselectClassId = '') {
+  const classes = Object.values(allClasses);
+  if (classes.length === 0) {
+    showToast('Chưa có lớp học nào để xuất báo cáo!', 'warning');
+    return;
+  }
+  const selectedId = preselectClassId && allClasses[preselectClassId]
+    ? preselectClassId
+    : (typeof adminSelectedClass !== 'undefined' && adminSelectedClass && allClasses[adminSelectedClass] ? adminSelectedClass : classes[0].id);
+
+  const isWord = mode === 'word';
+  const clsName = allClasses[selectedId]?.name || 'Lop';
+  const defaultName = `${isWord ? 'BaoCaoDiem' : 'BangDiem'}_Lop_${sanitizeExportFilename(clsName)}`;
+
+  openModal(`
+    <div class="modal-title" style="color:${isWord ? '#1565C0' : '#2E7D32'}">
+      <i class="fas ${isWord ? 'fa-file-word' : 'fa-file-excel'}"></i> Xuất Báo Cáo ${isWord ? 'Word (.doc)' : 'Excel (.xlsx)'} Tổng Hợp Cả Lớp
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Chọn lớp xuất báo cáo</label>
+        <select id="cexp-class" class="form-select" style="width:100%" onchange="document.getElementById('cexp-filename').value='${isWord ? 'BaoCaoDiem' : 'BangDiem'}_Lop_' + sanitizeExportFilename(allClasses[this.value]?.name || '')">
+          ${classes.map(c => `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>🏫 ${escapeHtml(c.name)} (${Object.keys(c.students || {}).length} HS)</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Phạm vi học kỳ</label>
+        <select id="cexp-scope" class="form-select" style="width:100%">
+          <option value="all">📚 Cả năm (HK1 + HK2 + Tổng kết)</option>
+          <option value="1">📘 Chỉ Học kỳ 1</option>
+          <option value="2">📗 Chỉ Học kỳ 2</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Tên tệp xuất ra</label>
+        <input type="text" id="cexp-filename" class="form-input" value="${escapeHtml(defaultName)}"/>
+      </div>
+      ${isWord ? `
+        <div class="form-group">
+          <label>Khổ giấy Word A4</label>
+          <select id="cexp-orient" class="form-select" style="width:100%">
+            <option value="landscape" selected>📃 A4 Ngang (khuyên dùng cho nhiều cột môn)</option>
+            <option value="portrait">📄 A4 Dọc</option>
+          </select>
+        </div>
+      ` : ''}
+    </div>
+    <div class="export-options-grid">
+      <label class="export-opt-check"><input type="checkbox" id="cexp-stats" checked/> Kèm bảng Thống kê chất lượng lớp</label>
+      <label class="export-opt-check"><input type="checkbox" id="cexp-pf" checked/> Kèm các môn Đạt / Chưa đạt</label>
+      <label class="export-opt-check"><input type="checkbox" id="cexp-rank" checked/> Kèm cột Xếp loại tham khảo</label>
+      ${isWord ? `<label class="export-opt-check"><input type="checkbox" id="cexp-sig" checked/> Kèm khung Chữ ký GVCN</label>` : ''}
+    </div>
+    <div class="form-actions">
+      <button type="button" class="${isWord ? 'btn-primary' : 'btn-success'}" onclick="submitClassExport('${mode}')">
+        <i class="fas fa-download"></i> Tải xuống ${isWord ? '.doc' : '.xlsx'} ngay
+      </button>
+      <button type="button" class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+async function submitClassExport(mode) {
+  const classId = document.getElementById('cexp-class')?.value;
+  if (!classId || !allClasses[classId]) return;
+  const opts = {
+    classId,
+    scope: document.getElementById('cexp-scope')?.value || 'all',
+    includeStats: Boolean(document.getElementById('cexp-stats')?.checked),
+    includePassFail: Boolean(document.getElementById('cexp-pf')?.checked),
+    includeRank: Boolean(document.getElementById('cexp-rank')?.checked),
+    includeSignature: Boolean(document.getElementById('cexp-sig')?.checked),
+    landscape: document.getElementById('cexp-orient')?.value !== 'portrait',
+    fileName: sanitizeExportFilename(document.getElementById('cexp-filename')?.value || 'BangDiem_Lop')
+  };
+  closeModal();
+
+  showToast('Đang tổng hợp bảng điểm cả lớp...', 'info', 2000);
+  try {
+    const res = await apiCall(`/api/grades/${classId}`);
+    const allGrades = res.grades || {};
+    if (mode === 'word') executeClassWordExport(opts, allGrades);
+    else executeClassExcelExport(opts, allGrades);
+  } catch {
+    showToast('Lỗi tải dữ liệu điểm của lớp!', 'error');
+  }
+}
+
+function computeClassSemesterSummary(cls, allGrades, scoreSubjects, semKey) {
+  const studentUids = Object.keys(cls.students || {});
+  const perStudent = [];
+  let sumAll = 0;
+  let countValid = 0;
+  let minAvg = null;
+  let maxAvg = null;
+  const counts = { tot: 0, kha: 0, dat: 0, chuaDat: 0, missing: 0 };
+
+  studentUids.forEach(uid => {
+    const gStu = allGrades[uid] || {};
+    const subjValues = scoreSubjects.map(s => {
+      if (semKey === 'year') return toExcelNumOrEmpty(gStu[s.id]?.trungBinhCaNam);
+      return toExcelNumOrEmpty(gStu[s.id]?.[`ky${semKey}`]?.trungBinh);
+    });
+    const nums = subjValues.filter(v => typeof v === 'number');
+    const overall = nums.length ? Math.round((nums.reduce((a, b) => a + b, 0) / nums.length) * 10) / 10 : '';
+
+    if (typeof overall === 'number') {
+      countValid++;
+      sumAll += overall;
+      if (minAvg === null || overall < minAvg) minAvg = overall;
+      if (maxAvg === null || overall > maxAvg) maxAvg = overall;
+      if (overall >= 8.0) counts.tot++;
+      else if (overall >= 6.5) counts.kha++;
+      else if (overall >= 5.0) counts.dat++;
+      else counts.chuaDat++;
+    } else {
+      counts.missing++;
+    }
+    perStudent.push({ uid, subjValues, overall });
+  });
+
+  const classMean = countValid ? Math.round((sumAll / countValid) * 100) / 100 : '';
+  return { perStudent, countValid, classMean, minAvg: minAvg ?? '', maxAvg: maxAvg ?? '', counts };
+}
+
+function executeClassExcelExport(opts, allGrades) {
+  if (typeof XLSX === 'undefined') {
+    showToast('Thư viện Excel đang tải, vui lòng thử lại!', 'warning');
+    return;
+  }
+  const cls = allClasses[opts.classId] || {};
+  const subjects = Object.values(allSubjects);
+  const scoreSubjects = subjects.filter(s => s.type === 'score');
+  const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
+  const sems = opts.scope === 'all' ? [1, 2] : [Number(opts.scope)];
+  const wb = XLSX.utils.book_new();
+
+  // Sheet Thống Kê Chất Lượng Lớp
+  if (opts.includeStats) {
+    const statRows = [
+      [`BÁO CÁO THỐNG KÊ CHẤT LƯỢNG HỌC TẬP — LỚP ${cls.name || ''}`],
+      [`Lưu ý: ${SMAS_DISCLAIMER}`],
+      [`Niên khóa: ${cls.year || ''}–${(cls.year || 0) + 1}  |  Sĩ số: ${Object.keys(cls.students || {}).length} HS  |  Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}`],
+      [],
+      ['Học kỳ / Giai đoạn', 'HS có điểm', 'TB Chung Lớp', 'Cao nhất', 'Thấp nhất', 'Tốt (≥8.0)', 'Khá (6.5-7.9)', 'Đạt (5.0-6.4)', 'Chưa đạt (<5.0)', 'Chưa nhập']
+    ];
+    const statKeys = opts.scope === 'all' ? [1, 2, 'year'] : [Number(opts.scope)];
+    statKeys.forEach(k => {
+      const s = computeClassSemesterSummary(cls, allGrades, scoreSubjects, k);
+      const label = k === 'year' ? 'Cả năm' : `Học kỳ ${k}`;
+      statRows.push([label, s.countValid, s.classMean, s.maxAvg, s.minAvg, s.counts.tot, s.counts.kha, s.counts.dat, s.counts.chuaDat, s.counts.missing]);
+    });
+    const wsStat = XLSX.utils.aoa_to_sheet(statRows);
+    applyExcelSheetLayout(wsStat, statRows, 10, [0, 1, 2], { floatCols: [2, 3, 4], dataStartRow: 5 });
+    XLSX.utils.book_append_sheet(wb, wsStat, 'Thong Ke Lop');
+  }
+
+  for (const sem of sems) {
+    const header = ['STT', 'Họ và tên', 'Biệt danh', 'Mã HS', 'Chức vụ', ...scoreSubjects.map(s => s.name)];
+    const pfColsStart = header.length;
+    if (opts.includePassFail) {
+      pfSubjects.forEach(s => header.push(`${s.name} (Đ/CĐ)`));
+    }
+    const tbColIdx = header.length;
+    header.push('TB Chung');
+    if (opts.includeRank) header.push('Xếp loại tham khảo');
+
+    const rows = [
+      [`BẢNG TỔNG HỢP ĐIỂM HỌC KỲ ${sem} — LỚP ${cls.name || ''}`],
+      [`Lưu ý: ${SMAS_DISCLAIMER}`],
+      [`Sĩ số: ${Object.keys(cls.students || {}).length} học sinh  |  Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}`],
+      [],
+      header
+    ];
+
+    const summary = computeClassSemesterSummary(cls, allGrades, scoreSubjects, sem);
+    summary.perStudent.forEach((st, idx) => {
+      const u = allUsers[st.uid] || {};
+      const gStu = allGrades[st.uid] || {};
+      const row = [
+        idx + 1,
+        u.fullName || u.email || st.uid,
+        u.nickname || '',
+        u.studentCode || '',
+        u.classRole ? getClassRoleLabel(u.classRole) : 'Thành viên',
+        ...st.subjValues
+      ];
+      if (opts.includePassFail) {
+        pfSubjects.forEach(s => {
+          const ck = gStu[s.id]?.[`ky${sem}`]?.cuoiKy;
+          row.push(ck === 'D' ? 'Đạt' : ck === 'CD' ? 'Chưa đạt' : '');
+        });
+      }
+      row.push(st.overall);
+      if (opts.includeRank) row.push(getAcademicRankInfo(st.overall).label);
+      rows.push(row);
+    });
+
+    const floatCols = Array.from({ length: scoreSubjects.length }, (_, i) => 5 + i);
+    floatCols.push(tbColIdx);
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    applyExcelSheetLayout(ws, rows, header.length, [0, 1, 2], {
+      floatCols,
+      dataStartRow: 5,
+      autoFilterRow: 4,
+      colCount: header.length
+    });
+    XLSX.utils.book_append_sheet(wb, ws, `HK${sem} - Chi Tiet`);
+  }
+
+  // Sheet Tổng Kết Cả Năm cho cả lớp
+  if (opts.scope === 'all') {
+    const header = ['STT', 'Họ và tên', 'Mã HS', ...scoreSubjects.map(s => s.name), 'TB HK1', 'TB HK2', 'TB Cả năm'];
+    if (opts.includeRank) header.push('Xếp loại tham khảo');
+    const rows = [
+      [`TỔNG KẾT ĐIỂM CẢ NĂM — LỚP ${cls.name || ''}`],
+      [`Lưu ý: ${SMAS_DISCLAIMER}`],
+      [`Niên khóa: ${cls.year || ''}–${(cls.year || 0) + 1}  |  Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}`],
+      [],
+      header
+    ];
+    const s1 = computeClassSemesterSummary(cls, allGrades, scoreSubjects, 1);
+    const s2 = computeClassSemesterSummary(cls, allGrades, scoreSubjects, 2);
+    const sY = computeClassSemesterSummary(cls, allGrades, scoreSubjects, 'year');
+
+    sY.perStudent.forEach((st, idx) => {
+      const u = allUsers[st.uid] || {};
+      const row = [
+        idx + 1,
+        u.fullName || u.email || st.uid,
+        u.studentCode || '',
+        ...st.subjValues,
+        s1.perStudent[idx]?.overall ?? '',
+        s2.perStudent[idx]?.overall ?? '',
+        st.overall
+      ];
+      if (opts.includeRank) row.push(getAcademicRankInfo(st.overall).label);
+      rows.push(row);
+    });
+
+    const floatCols = Array.from({ length: scoreSubjects.length + 3 }, (_, i) => 3 + i);
+    const wsY = XLSX.utils.aoa_to_sheet(rows);
+    applyExcelSheetLayout(wsY, rows, header.length, [0, 1, 2], {
+      floatCols,
+      dataStartRow: 5,
+      autoFilterRow: 4,
+      colCount: header.length
+    });
+    XLSX.utils.book_append_sheet(wb, wsY, 'Tong Ket Ca Nam');
+  }
+
+  XLSX.writeFile(wb, `${opts.fileName}.xlsx`);
+  showToast(`Đã xuất Excel tổng hợp Lớp ${cls.name || ''}! 📊`, 'success');
+}
+
+function executeClassWordExport(opts, allGrades) {
+  const cls = allClasses[opts.classId] || {};
+  const subjects = Object.values(allSubjects);
+  const scoreSubjects = subjects.filter(s => s.type === 'score');
+  const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
+  const sems = opts.scope === 'all' ? [1, 2] : [Number(opts.scope)];
+
+  let bodyHtml = `
+    <table class="info-grid-table">
+      <tr>
+        <td><strong>Lớp học:</strong> ${escapeHtml(cls.name || '—')}</td>
+        <td><strong>Niên khóa:</strong> ${cls.year || ''}–${(cls.year || 0) + 1}</td>
+        <td><strong>Sĩ số:</strong> ${Object.keys(cls.students || {}).length} học sinh</td>
+      </tr>
+    </table>
   `;
 
-  const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `BangDiem_${(user.fullName || 'HocSinh').replace(/\s+/g, '_')}.doc`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  showToast('Đã xuất file Word thành công! 📄', 'success');
+  if (opts.includeStats) {
+    const keys = opts.scope === 'all' ? [1, 2, 'year'] : [Number(opts.scope)];
+    const statTrs = keys.map(k => {
+      const s = computeClassSemesterSummary(cls, allGrades, scoreSubjects, k);
+      const label = k === 'year' ? 'Cả năm' : `Học kỳ ${k}`;
+      return `<tr>
+        <td style="text-align:left;font-weight:bold">${label}</td>
+        <td>${s.countValid}</td>
+        <td style="font-weight:bold;color:#0D47A1">${s.classMean !== '' ? s.classMean : '—'}</td>
+        <td>${s.maxAvg !== '' ? s.maxAvg : '—'}</td>
+        <td>${s.minAvg !== '' ? s.minAvg : '—'}</td>
+        <td style="color:#1B5E20;font-weight:bold">${s.counts.tot}</td>
+        <td style="color:#0D47A1;font-weight:bold">${s.counts.kha}</td>
+        <td style="color:#E65100;font-weight:bold">${s.counts.dat}</td>
+        <td style="color:#B71C1C;font-weight:bold">${s.counts.chuaDat}</td>
+      </tr>`;
+    }).join('');
+    bodyHtml += `
+      <h3 class="sec-title">I. THỐNG KÊ CHẤT LƯỢNG HỌC TẬP</h3>
+      <table class="data-grid">
+        <thead>
+          <tr><th style="text-align:left">Giai đoạn</th><th>Có điểm</th><th>TB Lớp</th><th>Cao nhất</th><th>Thấp nhất</th><th>Tốt</th><th>Khá</th><th>Đạt</th><th>Chưa đạt</th></tr>
+        </thead>
+        <tbody>${statTrs}</tbody>
+      </table>
+    `;
+  }
+
+  sems.forEach((sem, idxSem) => {
+    const sum = computeClassSemesterSummary(cls, allGrades, scoreSubjects, sem);
+    const trs = sum.perStudent.map((st, idx) => {
+      const u = allUsers[st.uid] || {};
+      const gStu = allGrades[st.uid] || {};
+      const rk = getAcademicRankInfo(st.overall);
+      return `<tr>
+        <td>${idx + 1}</td>
+        <td style="text-align:left;font-weight:bold;white-space:nowrap">${escapeHtml(u.fullName || u.email || st.uid)}</td>
+        <td>${escapeHtml(u.studentCode || '—')}</td>
+        ${st.subjValues.map(v => `<td>${typeof v === 'number' ? v.toFixed(1) : '—'}</td>`).join('')}
+        ${opts.includePassFail ? pfSubjects.map(s => {
+          const ck = gStu[s.id]?.[`ky${sem}`]?.cuoiKy;
+          return `<td>${ck === 'D' ? 'Đ' : ck === 'CD' ? 'CĐ' : '—'}</td>`;
+        }).join('') : ''}
+        <td style="font-weight:bold;color:${rk.color};background-color:${rk.bg}">${typeof st.overall === 'number' ? st.overall.toFixed(1) : '—'}</td>
+        ${opts.includeRank ? `<td style="color:${rk.color};font-weight:bold">${escapeHtml(rk.label)}</td>` : ''}
+      </tr>`;
+    }).join('');
+
+    bodyHtml += `
+      <h3 class="sec-title">${opts.includeStats ? (idxSem === 0 ? 'II' : 'III') : (idxSem === 0 ? 'I' : 'II')}. BẢNG ĐIỂM HỌC KỲ ${sem}</h3>
+      <table class="data-grid">
+        <thead>
+          <tr>
+            <th style="width:30px">STT</th><th style="text-align:left">Họ và tên</th><th>Mã HS</th>
+            ${scoreSubjects.map(s => `<th>${escapeHtml(s.name)}</th>`).join('')}
+            ${opts.includePassFail ? pfSubjects.map(s => `<th>${escapeHtml(s.name)}</th>`).join('') : ''}
+            <th>TB HK${sem}</th>
+            ${opts.includeRank ? '<th>Xếp loại</th>' : ''}
+          </tr>
+        </thead>
+        <tbody>${trs}</tbody>
+      </table>
+    `;
+  });
+
+  const docHtml = buildWordDocumentHtml({
+    title: `BẢNG TỔNG HỢP KẾT QUẢ HỌC TẬP LỚP ${cls.name || ''}`,
+    subtitle: `Niên khóa ${cls.year || ''}–${(cls.year || 0) + 1}`,
+    landscape: opts.landscape,
+    showSignature: opts.includeSignature,
+    teacherName: currentUser?.fullName || '',
+    bodyHtml
+  });
+
+  downloadWordBlob(docHtml, `${opts.fileName}.doc`);
+  showToast(`Đã xuất Word tổng hợp Lớp ${cls.name || ''}! 📄`, 'success');
 }
 
 async function initDefaultSubjects() {

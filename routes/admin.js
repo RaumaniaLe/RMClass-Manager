@@ -610,6 +610,66 @@ router.delete('/security-logs', requireAdmin, async (req, res) => {
   }
 });
 
+// Xử lý hàng loạt tài khoản (Khóa / Mở khóa / Thu hồi phiên - 1.3.1)
+router.post('/users/bulk-action', requireModOrAdmin, async (req, res) => {
+  const { uids, action, lockReason } = req.body || {};
+  if (!Array.isArray(uids) || uids.length === 0 || !['lock', 'unlock', 'revoke'].includes(action)) {
+    return res.status(400).json({ success: false, message: 'Danh sách tài khoản hoặc thao tác hàng loạt không hợp lệ!' });
+  }
+
+  const targetUids = [...new Set(uids.map(String))].slice(0, 100);
+  const myUid = req.session.user.uid;
+  const isCurrentAdmin = req.session.user.role === 'admin';
+  const reason = typeof lockReason === 'string' ? lockReason.trim().slice(0, 160) : '';
+
+  try {
+    const db = getDB();
+    const auth = getAuth();
+    const snap = await db.ref('users').once('value');
+    const allUsers = snap.val() || {};
+
+    let affected = 0;
+    let skipped = 0;
+    const nowTs = Date.now();
+
+    for (const uid of targetUids) {
+      const target = allUsers[uid];
+      if (!target || uid === myUid) {
+        skipped++;
+        continue;
+      }
+      if (!isCurrentAdmin && ['admin', 'modder'].includes(target.role)) {
+        skipped++;
+        continue;
+      }
+
+      try {
+        if (action === 'lock' || action === 'unlock') {
+          const disabled = action === 'lock';
+          await auth.updateUser(uid, { disabled });
+          await db.ref(`users/${uid}`).update({ disabled, lockReason: disabled ? reason : '' });
+        } else if (action === 'revoke') {
+          await auth.revokeRefreshTokens(uid);
+          await db.ref(`users/${uid}/tokensValidAfter`).set(nowTs);
+          await db.ref(`users/${uid}/securityHistory`).push({
+            action: `Quản trị viên (${req.session.user.fullName || 'Admin'}) thu hồi phiên hàng loạt`,
+            timestamp: nowTs
+          });
+        }
+        affected++;
+      } catch {
+        skipped++;
+      }
+    }
+
+    const actionMap = { lock: 'BULK_LOCK', unlock: 'BULK_UNLOCK', revoke: 'BULK_REVOKE' };
+    await logAdminAudit(db, req.session.user, actionMap[action], '', `Thao tác hàng loạt trên ${affected} tài khoản (bỏ qua ${skipped})${reason ? ` — ${reason}` : ''}`);
+    res.json({ success: true, affected, skipped });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // Xem nhật ký thao tác quản trị (chỉ Admin - 1.3.0)
 router.get('/audit-logs', requireAdmin, async (req, res) => {
   try {

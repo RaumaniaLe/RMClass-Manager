@@ -248,7 +248,7 @@ function openMobileMoreSheet() {
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openAccountSettings()"><span class="tile-emoji">🔐</span><span>TK &amp; Bảo mật</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">ℹ️</span><span>Dev Team</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">🔧</span><span>Sửa lỗi nhanh</span></button>
-      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal()"><span class="tile-emoji">📜</span><span>Chính sách</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal('all')"><span class="tile-emoji">📜</span><span>Chính sách &amp; ĐK</span></button>
       <button type="button" class="mobile-sheet-tile" style="background:#FFF1F2;border-color:#FFCDD2;color:#C62828" onclick="closeMobileMoreSheet(); handleLogout()"><span class="tile-emoji">🚪</span><span>Đăng xuất</span></button>
     </div>
   `;
@@ -400,29 +400,29 @@ function renderHome() {
 function renderReleaseBanner() {
   const el = document.getElementById('release-announcement-banner');
   if (!el || !currentUser) return;
-  if (localStorage.getItem('release_1_3_0_banner_hidden') === '1') {
+  if (localStorage.getItem('release_1_3_2_banner_hidden') === '1') {
     el.innerHTML = '';
     return;
   }
   el.innerHTML = `
     <div class="release-banner-card">
       <div class="release-banner-top">
-        <span class="release-banner-badge">🎨 WEB NEW DESIGN 1.3.0</span>
+        <span class="release-banner-badge">📜 TERM PATCH &amp; RELEASE 1.3.2</span>
         <button type="button" class="release-banner-dismiss" onclick="dismissReleaseBanner()"><i class="fas fa-times"></i> Ẩn thông báo</button>
       </div>
-      <h3>🏫 Chào Mừng Đến Với Giao Diện Học Đường Mới 1.3.0!</h3>
+      <h3>⚖️ Cập Nhật 1.3.2 — Chính Sách Riêng Tư, Điều Khoản Dịch Vụ &amp; Cảnh Báo SMAS Mới!</h3>
       <p>
-        Trang web đã được trang trí rực rỡ nhiều sắc màu học đường hơn, bổ sung giao diện <strong>Mobile App tiện tay</strong> (thanh điều hướng dưới màn hình), <strong>Trung tâm Bảo mật Tài khoản &amp; Quản trị Admin toàn diện</strong>, tóm gọn Update Log/Dev Team và góc giải trí <strong>😂 Truyện Cười Long MX</strong>!
+        Hệ thống đã thay thế mục Điều khoản &amp; Cam kết cũ bằng bộ <strong>Chính sách Riêng tư</strong> và <strong>Điều khoản Dịch vụ</strong> đầy đủ, đồng thời cập nhật thông báo minh bạch SMAS mới trên toàn bộ bảng điểm và tệp Excel/Word xuất ra.
       </p>
       <div class="release-banner-actions">
-        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#BF360C;font-weight:700;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="navigateTo('entertainment')">
-          <i class="fas fa-laugh-squint"></i> Truyện Cười Long MX
+        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openTermsModal('privacy')">
+          <i class="fas fa-user-shield"></i> Chính sách Riêng tư
         </button>
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openAccountSettings()">
-          <i class="fas fa-shield-alt"></i> Bảo mật tài khoản
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openTermsModal('terms')">
+          <i class="fas fa-file-contract"></i> Điều khoản Dịch vụ
         </button>
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.18);color:white;font-weight:600;border:1px solid rgba(255,255,255,0.35);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="navigateTo('about')">
-          <i class="fas fa-users-cog"></i> Dev Team &amp; Update Log
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.18);color:white;font-weight:600;border:1px solid rgba(255,255,255,0.35);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="navigateTo('entertainment')">
+          <i class="fas fa-gamepad"></i> Giải trí &amp; Minigame
         </button>
       </div>
     </div>
@@ -430,7 +430,7 @@ function renderReleaseBanner() {
 }
 
 function dismissReleaseBanner() {
-  localStorage.setItem('release_1_3_0_banner_hidden', '1');
+  localStorage.setItem('release_1_3_2_banner_hidden', '1');
   const el = document.getElementById('release-announcement-banner');
   if (el) el.innerHTML = '';
 }
@@ -1443,39 +1443,75 @@ async function saveAccountSettings() {
   }
 }
 
-// ===== ĐIỀU KHOẢN, CHÍNH SÁCH SỬ DỤNG & GIỚI THIỆU (PAPER PATCH 1.2.1) =====
-function openTermsModal() {
-  openModal(`
-    <div class="modal-title"><i class="fas fa-file-contract"></i> Chính Sách, Điều Khoản &amp; Thỏa Thuận Sử Dụng</div>
-    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-      <span class="version-pill-dark">Release 1.2.1 (Paper Patch)</span>
-      <span class="badge badge-primary">📜 18 điều khoản cập nhật</span>
-    </div>
-    <div style="font-size:13px;line-height:1.65;color:var(--text);max-height:60vh;overflow-y:auto;padding-right:8px">
-      <p style="margin-bottom:10px">Chào mừng bạn đến với <strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>). Bằng việc tạo tài khoản và sử dụng hệ thống, bạn xác nhận đã đọc, hiểu và đồng ý tuân thủ toàn bộ chính sách cùng <strong>18 điều khoản</strong> dưới đây:</p>
-      <ol style="padding-left:20px;display:flex;flex-direction:column;gap:8px">
-        <li><strong>Thỏa thuận về giá trị điểm số (SMAS):</strong> Mọi điểm số hiển thị trên web và trong các tệp Excel/Word xuất ra <em>"Chỉ là điểm của bạn đã biết, ko phải điểm nhập vô smas nên ko đc sử dụng để đối chiếu điểm số"</em>.</li>
-        <li><strong>Trách nhiệm trung thực dữ liệu điểm:</strong> Học sinh chỉ được nhập điểm đúng với kết quả thật của bản thân vào các ô còn trống; sau khi lưu, quyền chỉnh sửa thuộc về Admin, Modder và Giáo viên. Tổ trưởng chỉ báo cáo đúng thực tế sai lệch lên Lớp trưởng trở lên.</li>
-        <li><strong>Quyền riêng tư &amp; Phân quyền truy cập điểm:</strong> Hệ thống chỉ cho phép chính chủ học sinh, Tổ trưởng (thành viên trong tổ), Lớp trưởng (thành viên trong lớp), Giáo viên, Modder và Admin xem dữ liệu điểm theo đúng phạm vi phân quyền.</li>
-        <li><strong>Quy tắc ứng xử học đường:</strong> Giữ gìn ngôn từ lịch sự, tôn trọng thầy cô và bạn bè trên Chat lớp, Forum, biệt danh và hồ sơ cá nhân. Nghiêm cấm spam, quấy rối, xúc phạm danh dự hoặc phát ngôn thiếu văn minh.</li>
-        <li><strong>Quyền điều hành của Ban quản trị:</strong> Giáo viên, Modder, Admin và Ban cán sự (trong phạm vi được giao) có quyền nhắc nhở, chấm điểm trật tự, xử lý báo cáo sai điểm, xóa nội dung vi phạm hoặc khóa tài khoản vi phạm chính sách.</li>
-        <li><strong>Cam kết của tác giả:</strong> Tác giả <strong>Raumania Le^</strong> cam kết vận hành phi lợi nhuận vì tập thể lớp, không mua bán dữ liệu người dùng, minh bạch thông tin và liên tục vá lỗi.</li>
-        <li><strong>Chính sách định danh &amp; Bảo mật tài khoản:</strong> Mỗi người dùng đăng ký bằng thông tin thật và họ tên đúng với danh sách lớp; có trách nhiệm tự giữ bí mật mật khẩu và không cho người khác đăng nhập hộ dưới mọi hình thức.</li>
-        <li><strong>Quy định về Đổi tên tài khoản &amp; Biệt danh cá nhân:</strong> Mọi tài khoản đều được quyền tự đặt biệt danh cá nhân lành mạnh trong Cài đặt. Riêng Admin có quyền đổi lại tên tài khoản chính thức nếu phát hiện sai chính tả, mạo danh hoặc tên không phù hợp học đường.</li>
-        <li><strong>Bảo mật Mã lớp học &amp; Mã đặc quyền 3 lớp:</strong> Mã lớp do Giáo viên/Quản trị viên cung cấp chỉ sử dụng nội bộ cho học sinh trong lớp; nghiêm cấm phát tán mã lớp ra ngoài hoặc thử dò mã đặc quyền Giáo viên/Admin (hệ thống chống brute-force sẽ ghi log và khóa IP 15 phút).</li>
-        <li><strong>Trách nhiệm khi nắm giữ quyền Ban cán sự:</strong> Các chức vụ Lớp trưởng, Tổ trưởng, Lớp phó, Bí thư cần công tâm khi kiểm tra điểm hoặc chấm điểm trật tự; nghiêm cấm lạm dụng quyền hạn vì mâu thuẫn cá nhân hay gửi báo cáo giả mạo.</li>
-        <li><strong>Chính sách nội dung &amp; Hình ảnh trên Forum:</strong> Người đăng bài hoàn toàn chịu trách nhiệm về văn bản và hình ảnh chia sẻ lên Diễn đàn; nghiêm cấm đăng ảnh nhạy cảm, bạo lực, tiết lộ đời tư người khác hoặc link chứa mã độc.</li>
-        <li><strong>Chính sách ảnh đại diện (Avatar) &amp; Hồ sơ:</strong> Ảnh đại diện tải lên hoặc liên kết HTTPS cần giữ gìn thuần phong mỹ tục học đường; Ban quản trị có quyền gỡ bỏ ảnh/bio không phù hợp mà không cần báo trước.</li>
-        <li><strong>Quy định về Điểm Trật tự &amp; Đối soát hàng tuần:</strong> Điểm trật tự tuần được tính theo chu kỳ <strong>Thứ 6 → Thứ 5</strong> trên thang gốc <code>100đ/tuần</code> và tổng hợp tháng 4 tuần; mọi khiếu nại cần được trao đổi kịp thời với Ban cán sự hoặc GVCN trong tuần phát sinh.</li>
-        <li><strong>Chính sách Xuất tệp &amp; Bảo vệ dữ liệu tập thể:</strong> Các bản xuất bảng điểm Excel (<code>.xlsx</code>), Word (<code>.doc</code>) hoặc bản sao lưu JSON chỉ dùng phục vụ học tập và quản lý nội bộ lớp, không tự ý phát tán bảng điểm của tập thể lên mạng xã hội.</li>
-        <li><strong>Quy định Xóa dữ liệu &amp; Xác nhận 2 lớp:</strong> Các hành động xóa lớp học, xóa môn học, xóa tài khoản hay xóa toàn bộ điểm lớp có hiệu lực vĩnh viễn; người quản trị cần kiểm tra kỹ cửa sổ cảnh báo xác nhận và sao lưu JSON trước khi thao tác.</li>
-        <li><strong>Khuyến khích Báo cáo Bugs &amp; Cấm khai thác lỗ hổng:</strong> Người dùng được khuyến khích phản ánh lỗi kỹ thuật tại chuyên mục <strong>🐛 Báo lỗi</strong> trên Forum; nghiêm cấm lợi dụng lỗi hệ thống (nếu phát hiện) để sửa trái phép điểm số hay can thiệp dữ liệu người khác.</li>
-        <li><strong>Giới hạn trách nhiệm về hạ tầng &amp; Kết nối:</strong> Hệ thống hoạt động trên hạ tầng đám mây miễn phí/phi lợi nhuận (Railway &amp; Firebase); đội ngũ luôn tối ưu và trang bị công cụ <strong>🔧 Sửa lỗi nhanh</strong>, nhưng không chịu trách nhiệm pháp lý nếu gián đoạn do mạng Internet hoặc nhà cung cấp hạ tầng.</li>
-        <li><strong>Hiệu lực &amp; Cập nhật Chính sách:</strong> Bộ chính sách &amp; 18 điều khoản này có hiệu lực từ phiên bản <strong>Release 1.2.1</strong> và có thể tiếp tục được bổ sung qua các bản cập nhật sau; việc tiếp tục sử dụng hệ thống đồng nghĩa bạn chấp thuận toàn bộ nội dung cập nhật.</li>
+// ===== CHÍNH SÁCH RIÊNG TƯ & ĐIỀU KHOẢN DỊCH VỤ ĐẦY ĐỦ (TERM PATCH 1.3.2) =====
+let activeLegalTab = 'all';
+
+function setTermsModalTab(tab) {
+  activeLegalTab = tab || 'all';
+  openTermsModal(activeLegalTab);
+}
+
+function openTermsModal(section = 'all') {
+  activeLegalTab = ['all', 'privacy', 'terms'].includes(section) ? section : 'all';
+
+  const privacySectionHtml = `
+    <div style="background:linear-gradient(155deg,#F2FBF3,#E8F5E9);border:1.5px solid #A5D6A7;border-radius:10px;padding:12px 14px;margin-bottom:14px">
+      <h4 style="color:#1B5E20;margin:0 0 8px;font-size:14.5px"><i class="fas fa-user-shield"></i> PHẦN I — CHÍNH SÁCH RIÊNG TƯ (PRIVACY POLICY)</h4>
+      <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Chính sách này giải thích cách <strong>RMClass Manager</strong> thu thập, sử dụng, bảo vệ và cho phép bạn kiểm soát dữ liệu cá nhân trong phạm vi lớp học.</p>
+      <ol style="padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.6">
+        <li><strong>Phạm vi thu thập thông tin:</strong> Hệ thống chỉ lưu trữ các thông tin phục vụ quản lý lớp học nội bộ, bao gồm: họ và tên, email đăng nhập, mã học sinh, biệt danh, ảnh đại diện/khẩu hiệu, lớp học, tổ nhóm, chức vụ ban cán sự, điểm học tập, điểm trật tự, vị trí sơ đồ lớp, tin nhắn chat lớp, bài viết diễn đàn và lịch sử minigame giải trí.</li>
+        <li><strong>Dữ liệu kỹ thuật &amp; Nhật ký bảo mật:</strong> Để bảo vệ tài khoản và chống truy cập trái phép, hệ thống ghi nhận tối đa 15 lần hoạt động đăng nhập/thu hồi phiên gần nhất (<code>securityHistory</code> gồm thời gian, địa chỉ IP, thông tin trình duyệt), địa chỉ IP kiểm tra bảo mật 3 lớp (<code>securityLogs</code>) và nhật ký thao tác quản trị (<code>adminAuditLogs</code>). Hệ thống không thu thập vị trí GPS, danh bạ hay microphone/camera.</li>
+        <li><strong>Mục đích sử dụng &amp; Cam kết phi thương mại:</strong> Mọi dữ liệu chỉ dùng để hiển thị bảng điểm cá nhân, thống kê giảng dạy nội bộ và kết nối lớp học; tuyệt đối không bán, cho thuê, quảng cáo hay trao đổi cho bên thứ ba dưới bất kỳ hình thức nào.</li>
+        <li><strong>Bảo mật mật khẩu &amp; Đặc quyền 3 lớp:</strong> Mật khẩu đăng nhập được mã hóa và quản lý trực tiếp bởi Firebase Authentication (Admin và lập trình viên không đọc được mật khẩu gốc). Mã xác thực Giáo viên, Admin và Master được bảo vệ qua HMAC-SHA256, PBKDF2-SHA512 (120.000 vòng), khóa IP tạm 15 phút khi nhập sai quá 5 lần và cổng đóng mở tức thì.</li>
+        <li><strong>Phân quyền truy cập dữ liệu theo vai trò:</strong> Học sinh chỉ được xem điểm của chính mình; Tổ trưởng chỉ xem điểm thành viên cùng tổ và gửi báo cáo sai lệch; Lớp trưởng xem điểm thành viên trong lớp mình quản lý; Giáo viên quản lý lớp, nhập điểm và xuất báo cáo; Modder điều hành lớp/môn/tài khoản HS &amp; GV; chỉ Admin mới được xem nhật ký kiểm toán và điều chỉnh quyền hệ thống.</li>
+        <li><strong>Cookie phiên &amp; Kiểm soát đăng nhập từ xa:</strong> Ứng dụng dùng Session Cookie bảo mật (<code>httpOnly</code>, <code>sameSite: 'lax'</code>) kết hợp Firebase Token. Người dùng có thể chủ động bấm <em>Đăng xuất tất cả thiết bị</em> (<code>revoke-sessions</code>) trong Cài đặt tài khoản bất cứ lúc nào nếu nghi ngờ lộ phiên.</li>
+        <li><strong>Thời hạn lưu trữ &amp; Tự động dọn dữ liệu:</strong> Các số <strong>Truyện Cười Long MX</strong> (bao gồm số phát hành tự động hàng tuần và truyện đóng góp) được tự động xóa vĩnh viễn sau <strong>30 ngày</strong> kèm toàn bộ cảm xúc liên quan; điểm Minigame lưu theo Bảng Vàng từng cuối tuần. Các tệp Excel (<code>.xlsx</code>), Word (<code>.doc</code>) và JSON sau khi tải về thuộc trách nhiệm tự bảo quản của người tải.</li>
+        <li><strong>Quyền chỉnh sửa &amp; Xóa dữ liệu cá nhân:</strong> Người dùng có toàn quyền cập nhật biệt danh, khẩu hiệu, avatar và đổi mật khẩu; đồng thời có thể liên hệ Giáo viên/Admin để chỉnh sửa thông tin sai lệch hoặc xóa vĩnh viễn tài khoản khỏi hệ thống khi không còn sử dụng.</li>
       </ol>
     </div>
+  `;
+
+  const termsSectionHtml = `
+    <div style="background:linear-gradient(155deg,#F0F7FF,#E6F0FD);border:1.5px solid #90CAF9;border-radius:10px;padding:12px 14px">
+      <h4 style="color:#0D47A1;margin:0 0 8px;font-size:14.5px"><i class="fas fa-file-contract"></i> PHẦN II — ĐIỀU KHOẢN DỊCH VỤ (TERMS OF SERVICE)</h4>
+      <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Bằng việc tạo tài khoản, đăng nhập hoặc sử dụng bất kỳ tính năng nào của <strong>RMClass Manager</strong>, bạn đồng ý tuân thủ 10 điều khoản dịch vụ sau:</p>
+      <ol style="padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.6">
+        <li><strong>Chấp thuận điều khoản:</strong> Khi đánh dấu đồng ý khi đăng ký hoặc tiếp tục sử dụng dịch vụ từ phiên bản <strong>Release 1.3.2</strong>, bạn xác nhận đã đọc kỹ và chấp thuận cả Chính sách Riêng tư lẫn Điều khoản Dịch vụ này.</li>
+        <li><strong>Tuyên bố miễn trừ về SMAS &amp; Phúc khảo (Bắt buộc):</strong> Toàn bộ bảng điểm, điểm trung bình, xếp loại hiển thị trên trang web cũng như trong tệp Excel (<code>.xlsx</code>), Word (<code>.doc</code>) và bản in đều tuân theo quy định: <em>"Điểm số hiện thị ở đây ko liên quan đến SMAS, vui lòng không sử dụng để phúc khảo trong bất kì trường hợp nào!"</em>. Hệ thống chỉ là sổ tay ghi chú học tập tham khảo cá nhân, không phải sổ điểm chính thức của nhà trường hay hệ thống SMAS.</li>
+        <li><strong>Định danh trung thực &amp; Giữ bí mật truy cập:</strong> Người dùng đăng ký đúng họ tên thật theo lớp, tự bảo vệ mật khẩu và giữ bí mật <strong>Mã lớp</strong> nội bộ; nghiêm cấm mạo danh người khác, chia sẻ mã lớp ra bên ngoài hoặc cố tình thử dò mã đặc quyền Giáo viên/Admin.</li>
+        <li><strong>Quy định nhập điểm &amp; Nghĩa vụ Ban cán sự:</strong> Học sinh chỉ nhập điểm trung thực vào các ô trống của chính mình (sau khi lưu bằng Enter, ô điểm sẽ khóa quyền tự sửa). Tổ trưởng, Lớp trưởng, Lớp phó, Bí thư chịu trách nhiệm công tâm khi kiểm tra điểm, báo cáo sai lệch và chấm điểm trật tự theo chu kỳ Thứ 6 → Thứ 5 (thang gốc 100đ/tuần).</li>
+        <li><strong>Chuẩn mực cộng đồng (Chat lớp, Forum, Avatar &amp; Long MX):</strong> Nghiêm cấm spam, quấy rối, ngôn từ thù ghét, xúc phạm thầy cô/bạn bè, phát tán hình ảnh nhạy cảm/bạo lực hoặc đường dẫn độc hại. Ban quản trị có quyền gỡ bỏ nội dung vi phạm và khóa tài khoản kèm lý do mà không cần báo trước.</li>
+        <li><strong>Quy định Sân chơi Giải trí &amp; Minigame cuối tuần:</strong> 3 Minigame (Giải Toán, Giải KHTN, Tiếng Anh) chỉ mở vào <strong>Thứ 7 &amp; Chủ Nhật hàng tuần</strong> theo giờ Việt Nam; nghiêm cấm dùng bot, công cụ tự động hoặc can thiệp giao thức mạng/token để gian lận điểm Bảng Vàng.</li>
+        <li><strong>Bảo mật tệp xuất &amp; Dữ liệu lớp học:</strong> Không tự ý phát tán danh sách điểm, email hoặc thông tin cá nhân của bạn học từ tệp Excel/Word xuất ra lên mạng xã hội hay nhóm công cộng ngoài phạm vi lớp.</li>
+        <li><strong>Quyền điều hành, Bảo trì &amp; Xóa vĩnh viễn:</strong> Admin có quyền kích hoạt <em>Chế độ Bảo trì</em>, tạm khóa Chat/Forum hoặc cổng đăng ký khi cần nâng cấp hoặc xử lý sự cố. Mọi thao tác xóa lớp học, xóa môn học, xóa tài khoản và reset điểm lớp là không thể khôi phục sau khi qua cửa sổ xác nhận 2 lớp.</li>
+        <li><strong>Khuyến khích báo lỗi &amp; Cấm khai thác lỗ hổng:</strong> Người dùng được hoan nghênh phản ánh lỗi tại mục <strong>🐛 Báo lỗi</strong> trên Forum; nghiêm cấm khai thác lỗi kỹ thuật để sửa điểm hoặc truy cập dữ liệu trái phép.</li>
+        <li><strong>Giới hạn trách nhiệm hạ tầng &amp; Sửa đổi điều khoản:</strong> Hệ thống được xây dựng phi lợi nhuận phục vụ học đường trên hạ tầng Railway và Firebase; đội ngũ luôn cố gắng duy trì ổn định và tích hợp sẵn công cụ <strong>🔧 Sửa lỗi nhanh</strong> nhưng không chịu trách nhiệm pháp lý nếu phát sinh gián đoạn từ đường truyền Internet hoặc nhà cung cấp dịch vụ bên thứ ba. Điều khoản này có thể được cập nhật qua các bản phát hành tiếp theo và có hiệu lực ngay khi công bố.</li>
+      </ol>
+    </div>
+  `;
+
+  const shownHtml =
+    activeLegalTab === 'privacy'
+      ? privacySectionHtml
+      : activeLegalTab === 'terms'
+        ? termsSectionHtml
+        : privacySectionHtml + termsSectionHtml;
+
+  openModal(`
+    <div class="modal-title"><i class="fas fa-balance-scale"></i> Chính Sách Riêng Tư &amp; Điều Khoản Dịch Vụ</div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="subject-pill ${activeLegalTab === 'all' ? 'active' : ''}" onclick="setTermsModalTab('all')">📖 Toàn bộ (18 điều)</button>
+        <button type="button" class="subject-pill ${activeLegalTab === 'privacy' ? 'active' : ''}" onclick="setTermsModalTab('privacy')">🔒 Chính sách Riêng tư (8 điều)</button>
+        <button type="button" class="subject-pill ${activeLegalTab === 'terms' ? 'active' : ''}" onclick="setTermsModalTab('terms')">📜 Điều khoản Dịch vụ (10 điều)</button>
+      </div>
+      <span class="version-pill-dark">Release 1.3.2 (Term Patch)</span>
+    </div>
+    <div style="max-height:60vh;overflow-y:auto;padding-right:6px">
+      ${shownHtml}
+    </div>
     <div class="form-actions">
-      <button class="btn-primary" onclick="closeModal()"><i class="fas fa-check"></i> Tôi đồng ý &amp; Đã hiểu</button>
+      <button class="btn-primary" onclick="closeModal()"><i class="fas fa-check"></i> Tôi đã đọc &amp; Đồng ý</button>
     </div>
   `);
 }
@@ -1484,7 +1520,7 @@ function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><i class="fas fa-graduation-cap"></i> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Release 1.3.0</span> là hệ thống quản lý lớp học theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Release 1.3.2</span> là hệ thống quản lý lớp học theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
       <div style="background:var(--card-surface);border:1.5px solid #C8DDF4;padding:10px 12px;border-radius:8px;margin-bottom:10px">
         <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">👨‍💻 Dev Team:</div>
         <div>• Leader Dev and Tester: <strong>Raumania Le^</strong></div>
@@ -1492,7 +1528,11 @@ function openAboutPreviewModal() {
         <div>• Script and Fix Bug: <strong>Antigravity models</strong></div>
       </div>
       <div style="background:#E8F5E9;border:1px solid #C8E6C9;padding:10px 12px;border-radius:8px;color:#1B5E20;font-size:12.5px;margin-bottom:10px">
-        <strong>🤝 Cam kết:</strong> Bảo vệ quyền riêng tư, minh bạch điểm tham khảo (không thay thế SMAS) và liên tục sửa lỗi phục vụ lớp học.
+        <strong>🔒 Chính sách Riêng tư &amp; Điều khoản Dịch vụ:</strong> Dữ liệu bảo mật 3 lớp, phục vụ học tập nội bộ; điểm số không liên quan đến SMAS và không sử dụng để phúc khảo.
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+          <button type="button" class="btn-success btn-sm" onclick="openTermsModal('privacy')">Chính sách Riêng tư</button>
+          <button type="button" class="btn-primary btn-sm" onclick="openTermsModal('terms')">Điều khoản Dịch vụ</button>
+        </div>
       </div>
       <button type="button" class="btn-secondary btn-sm w-full" style="justify-content:center;border-color:#E53935;color:#C62828;background:#FFF5F5" onclick="openSpecialThanksModal()">
         <i class="fas fa-heart"></i> Xem Lời Tri Ân (Special Thanks To)
@@ -1657,6 +1697,18 @@ function quickFixHardReset() {
 
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
+  {
+    version: 'Release 1.3.2 (Term Patch)',
+    topic: '⚖️ Chính sách Riêng tư & Điều khoản Dịch vụ đầy đủ, cập nhật cảnh báo SMAS mới',
+    date: '06/12/2026',
+    changes: '• Thay thế toàn bộ mục Điều khoản & Cam kết cũ bằng hệ thống Chính sách Riêng tư (8 điều: dữ liệu thu thập, nhật ký bảo mật, phân quyền vai trò, lưu trữ 30 ngày & quyền kiểm soát tài khoản) và Điều khoản Dịch vụ (10 điều đầy đủ).\n• Thay đổi thông báo cảnh báo ở bảng điểm, nhập điểm nhanh và toàn bộ tệp Excel/Word xuất ra thành: "Điểm số hiện thị ở đây ko liên quan đến SMAS, vui lòng không sử dụng để phúc khảo trong bất kì trường hợp nào!".'
+  },
+  {
+    version: 'Release 1.3.1 (Entertainment Patch)',
+    topic: '🎮 Long MX hàng tuần (xóa sau 30 ngày), 3 Minigame T7–CN, UI Giáo viên/Admin & Xuất Excel/Word mới',
+    date: '06/12/2026',
+    changes: '• Truyện Cười Long MX tự động phát hành ngẫu nhiên 1 số mới vào mỗi tuần (Thứ 2) và tự động xóa các số cũ sau 30 ngày (kèm đồng hồ đếm ngược ngày lưu trữ).\n• Thêm 3 Minigame cuối tuần mở cố định vào Thứ 7 & Chủ Nhật hàng tuần (theo giờ VN): 🧮 Giải Toán Thần Tốc, 🔬 Thử Thách KHTN (Lý–Hóa–Sinh) và 🌍 Đấu Trường Tiếng Anh, kèm Bảng Vàng cuối tuần & giải thích chi tiết từng câu.\n• Tối ưu khu vực Quản lý (bảng điều khiển đầu trang theo vai trò, công tắc bật/tắt Admin real-time, thao tác hàng loạt tài khoản, lọc lớp/sắp xếp nhanh, sửa bộ lọc HS & bổ sung thanh tiến độ nhập điểm trực quan cho Giáo viên).\n• Cải tiến toàn diện tính năng Xuất Excel (.xlsx) & Word (.doc): thêm cửa sổ tùy chọn phạm vi/nội dung trước khi xuất; căn độ rộng cột & gộp tiêu đề trong Excel kèm sheet Thống kê lớp, môn Đạt/Chưa đạt, số thực 0.0 & Autofilter; nâng cấp file Word khổ A4 chuẩn hành chính, an toàn HTML, bảng Đạt/Chưa đạt tách biệt, chữ ký GVCN/PHHS và thêm Xuất Word tổng hợp cả lớp.'
+  },
   {
     version: 'Release 1.3.0 (Web New Design)',
     topic: '🎨 Giao diện học đường mới sắc màu, Mobile App riêng, Bảo mật toàn diện & Truyện Cười Long MX',
@@ -1828,7 +1880,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="Release 1.3.0" placeholder="VD: v1.3.0"/>
+        <input type="text" id="ul-version" class="form-input" value="Release 1.3.2" placeholder="VD: Release 1.3.2"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>

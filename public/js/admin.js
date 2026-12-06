@@ -1,14 +1,106 @@
-// admin.js — Trang quản lý admin: lớp, học sinh, tổ nhóm, môn học, nhập điểm
+// admin.js — Trang quản lý Admin & Giáo viên trực quan (1.3.1)
 
 let currentAdminTab = 'classes';
 let adminSelectedClass = null;
+let adminStudentClassFilter = '';
+let cachedAdminSettingsSnapshot = null;
 
 function initAdminPage() {
   if (!isStaff()) {
+    document.getElementById('staff-command-banner-wrap').innerHTML = '';
     document.getElementById('admin-content').innerHTML = `<div class="empty-state"><span>🔒</span><p>Bạn không có quyền truy cập trang này!</p></div>`;
     return;
   }
-  switchAdminTab('classes');
+  const defaultTab = currentUser?.role === 'teacher' ? 'grades-manage' : 'classes';
+  renderStaffCommandBanner();
+  switchAdminTab(currentAdminTab || defaultTab);
+}
+
+function updateAdminTabBadges() {
+  const clsCount = Object.keys(allClasses).length;
+  const stuCount = Object.values(allUsers).filter(u => u.role === 'student').length;
+  const subCount = Object.keys(allSubjects).length;
+  const accCount = Object.keys(allUsers).length;
+
+  const setLabel = (atab, icon, text, badgeCount) => {
+    const el = document.querySelector(`.admin-tab[data-atab="${atab}"]`);
+    if (el) {
+      el.innerHTML = `<i class="fas ${icon}"></i> ${text}${badgeCount !== null ? ` <span class="badge badge-primary" style="font-size:10px;padding:1px 6px">${badgeCount}</span>` : ''}`;
+    }
+  };
+  setLabel('classes', 'fa-chalkboard', 'Lớp học', clsCount);
+  setLabel('students', 'fa-users', 'Học sinh', stuCount);
+  setLabel('subjects', 'fa-book', 'Môn học', subCount);
+  setLabel('accounts', 'fa-user-shield', 'Tài khoản', accCount);
+}
+
+async function renderStaffCommandBanner() {
+  const wrap = document.getElementById('staff-command-banner-wrap');
+  if (!wrap || !isStaff()) return;
+
+  updateAdminTabBadges();
+
+  if (isAdmin() && !cachedAdminSettingsSnapshot) {
+    try {
+      const r = await apiCall('/api/admin/settings');
+      if (r.success && r.settings) cachedAdminSettingsSnapshot = r.settings;
+    } catch {}
+  }
+
+  const classesCount = Object.keys(allClasses).length;
+  const studentsCount = Object.values(allUsers).filter(u => u.role === 'student').length;
+  const unassignedCount = Object.values(allUsers).filter(u => u.role === 'student' && !u.classId).length;
+  const pendingReports = typeof gradeReportsPendingCount === 'number' ? gradeReportsPendingCount : 0;
+  const isAdm = isAdmin();
+  const isMod = isModOrAdmin() && !isAdm;
+  const roleTitle = isAdm ? '👑 Trung Tâm Điều Hành Admin' : isMod ? '🛡️ Bảng Điều Hành Modder' : '👩‍🏫 Không Gian Làm Việc Giáo Viên';
+  const roleDesc = isAdm
+    ? 'Quản trị toàn hệ thống, bật/tắt nhanh chế độ vận hành, bảo mật 3 lớp & kiểm soát tài khoản tập trung.'
+    : isMod
+      ? 'Hỗ trợ điều hành lớp học, ban cán sự, môn học, tài khoản Học sinh/Giáo viên và nhật ký bảo mật.'
+      : 'Nhập điểm nhanh trực quan, theo dõi tiến độ lớp học, xuất báo cáo Excel/Word & quản lý thông báo.';
+
+  const s = cachedAdminSettingsSnapshot || {};
+
+  wrap.innerHTML = `
+    <div class="staff-command-banner">
+      <div class="staff-command-top">
+        <div>
+          <h2 style="margin:0 0 4px;font-size:21px;font-weight:800;color:white">${roleTitle}</h2>
+          <p style="font-size:13px;opacity:0.92;margin:0">${roleDesc}</p>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 13px;border-radius:10px;cursor:pointer" onclick="switchAdminTab('grades-manage')">
+            <i class="fas fa-edit"></i> Nhập điểm nhanh
+          </button>
+          <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.2);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.38);padding:8px 13px;border-radius:10px;cursor:pointer" onclick="openClassExportModal('excel')">
+            <i class="fas fa-file-excel"></i> Xuất Excel lớp
+          </button>
+          <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.2);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.38);padding:8px 13px;border-radius:10px;cursor:pointer" onclick="openClassExportModal('word')">
+            <i class="fas fa-file-word"></i> Xuất Word lớp
+          </button>
+        </div>
+      </div>
+
+      <div class="staff-command-pills">
+        <span class="staff-status-chip" onclick="switchAdminTab('classes')">🏫 ${classesCount} Lớp học</span>
+        <span class="staff-status-chip" onclick="switchAdminTab('students')">🎓 ${studentsCount} Học sinh ${unassignedCount ? `(${unassignedCount} chưa xếp lớp)` : ''}</span>
+        <span class="staff-status-chip ${pendingReports > 0 ? 'warn' : ''}" onclick="openGradeReportsModal()">
+          🚨 ${pendingReports} Báo cáo sai điểm chờ xử lý
+        </span>
+        <span class="staff-status-chip" onclick="navigateTo('seating')">🗺️ Mở Sơ đồ lớp</span>
+        ${isAdm ? `
+          <span class="staff-status-chip ${s.maintenanceMode ? 'warn' : ''}" onclick="switchAdminTab('admin-tools')">
+            🚧 Bảo trì: ${s.maintenanceMode ? 'ĐANG BẬT' : 'Tắt'}
+          </span>
+          <span class="staff-status-chip ${s.lockPrivilegedRegister ? 'warn' : ''}" onclick="switchAdminTab('admin-tools')">
+            🔐 Cổng TK: ${s.lockPrivilegedRegister ? 'Đang KHÓA' : 'Đang Mở'}
+          </span>
+          <span class="staff-status-chip" onclick="openAdminAuditLogsModal()">📋 Nhật ký Admin</span>
+        ` : ''}
+      </div>
+    </div>
+  `;
 }
 
 function switchAdminTab(tab) {
@@ -16,8 +108,8 @@ function switchAdminTab(tab) {
   document.querySelectorAll('.admin-tab[data-atab]').forEach(el => {
     el.classList.toggle('active', el.dataset.atab === tab);
   });
-  
-  const content = document.getElementById('admin-content');
+  renderStaffCommandBanner();
+
   switch (tab) {
     case 'classes': renderAdminClasses(); break;
     case 'students': renderAdminStudents(); break;
@@ -220,50 +312,75 @@ async function deleteClass(classId) {
 
 // ===== QUẢN LÝ HỌC SINH =====
 function renderAdminStudents() {
-  const students = Object.values(allUsers).filter(u => u.role === 'student');
-  
+  const allStudents = Object.values(allUsers).filter(u => u.role === 'student');
+  const q = (document.getElementById('stu-search')?.value || '').trim().toLowerCase();
+  const classFilter = adminStudentClassFilter;
+
+  const filtered = allStudents.filter(u => {
+    if (classFilter === '__none__' && u.classId) return false;
+    if (classFilter && classFilter !== '__none__' && u.classId !== classFilter) return false;
+    if (q) {
+      const clsName = u.classId && allClasses[u.classId]?.name ? allClasses[u.classId].name : '';
+      const hay = `${u.fullName || ''} ${u.nickname || ''} ${u.studentCode || ''} ${u.email || ''} ${clsName}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const assignedCount = allStudents.filter(u => u.classId && allClasses[u.classId]).length;
+  const unassignedCount = allStudents.length - assignedCount;
+
   document.getElementById('admin-content').innerHTML = `
     <div class="admin-panel">
+      <div class="admin-kpi-bar" style="margin-bottom:14px">
+        <div class="admin-kpi-pill"><strong>${allStudents.length}</strong><span>Tổng học sinh</span></div>
+        <div class="admin-kpi-pill"><strong style="color:var(--success)">${assignedCount}</strong><span>🏫 Đã xếp lớp</span></div>
+        <div class="admin-kpi-pill"><strong style="color:${unassignedCount ? '#E65100' : 'var(--success)'}">${unassignedCount}</strong><span>⏳ Chưa vào lớp</span></div>
+      </div>
+
       <div class="admin-section">
         <div class="admin-section-header">
-          <div class="admin-section-title"><i class="fas fa-users"></i> Quản lý học sinh (${students.length})</div>
-          <div style="display:flex;gap:8px">
-            <select id="filter-class-students" class="form-select" onchange="renderAdminStudents()">
+          <div class="admin-section-title"><i class="fas fa-users"></i> Danh sách học sinh (${filtered.length}/${allStudents.length})</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <input type="text" id="stu-search" class="form-input" style="width:185px;padding:7px 11px" placeholder="Tìm tên, mã HS, biệt danh..." value="${escapeHtml(q)}" oninput="renderAdminStudents()"/>
+            <select id="filter-class-students" class="form-select" onchange="adminStudentClassFilter=this.value; renderAdminStudents()">
               <option value="">Tất cả lớp</option>
-              ${Object.values(allClasses).map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
+              <option value="__none__" ${classFilter === '__none__' ? 'selected' : ''}>⏳ Chưa xếp lớp (${unassignedCount})</option>
+              ${Object.values(allClasses).map(c => `<option value="${c.id}" ${classFilter === c.id ? 'selected' : ''}>🏫 ${escapeHtml(c.name)}</option>`).join('')}
             </select>
           </div>
         </div>
         
-        <div class="admin-section-header" style="background:#F8FBFF;padding:16px;border-radius:var(--radius-sm);margin-bottom:16px">
-          <div class="admin-section-title" style="font-size:14px"><i class="fas fa-user-plus"></i> Thêm học sinh vào lớp</div>
+        <div class="admin-section-header" style="background:#EEF6FF;padding:14px 16px;border-radius:var(--radius-sm);margin-bottom:16px;border:1px solid #CFE2F7">
+          <div class="admin-section-title" style="font-size:14px"><i class="fas fa-user-plus"></i> Thêm nhanh học sinh vào lớp</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <select id="add-student-uid" class="form-select">
-              <option value="">Chọn tài khoản</option>
-              ${students.map(u => `<option value="${u.uid}">${u.fullName || u.email} ${u.classId ? `(đã ở lớp ${allClasses[u.classId]?.name||''})` : ''}</option>`).join('')}
+              <option value="">-- Chọn học sinh --</option>
+              ${allStudents.map(u => `<option value="${u.uid}">${escapeHtml(u.fullName || u.email)} ${u.classId ? `(đang ở ${escapeHtml(allClasses[u.classId]?.name || '')})` : '(chưa có lớp)'}</option>`).join('')}
             </select>
             <select id="add-student-class" class="form-select">
-              <option value="">Chọn lớp</option>
-              ${Object.values(allClasses).map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
+              <option value="">-- Chọn lớp --</option>
+              ${Object.values(allClasses).map(c => `<option value="${c.id}" ${classFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
             </select>
-            <button class="btn-primary btn-sm" onclick="addStudentToClass()"><i class="fas fa-plus"></i> Thêm</button>
+            <button class="btn-primary btn-sm" onclick="addStudentToClass()"><i class="fas fa-plus"></i> Thêm vào lớp</button>
           </div>
         </div>
         
-        ${students.length === 0 ? `<div class="empty-state"><span>🎓</span><p>Chưa có học sinh</p></div>` : `
+        ${filtered.length === 0 ? `<div class="empty-state"><span>🎓</span><p>Không tìm thấy học sinh phù hợp bộ lọc</p></div>` : `
         <div class="table-responsive">
           <table class="data-table">
             <thead><tr><th>Học sinh</th><th>Mã HS</th><th>Email</th><th>Lớp</th><th>Chức vụ</th><th>Biệt danh</th><th style="text-align:right">Thao tác</th></tr></thead>
             <tbody>
-              ${students.map(u => `
+              ${filtered.map(u => `
                 <tr>
                   <td><strong>🎓 ${escapeHtml(u.fullName || '—')}</strong></td>
                   <td>${escapeHtml(u.studentCode || '—')}</td>
                   <td><small>${escapeHtml(u.email)}</small></td>
-                  <td>${u.classId ? `<span class="badge badge-primary">🏫 ${escapeHtml(allClasses[u.classId]?.name||'?')}</span>` : '<span class="badge">Chưa có lớp</span>'}</td>
+                  <td>${u.classId && allClasses[u.classId] ? `<span class="badge badge-primary">🏫 ${escapeHtml(allClasses[u.classId].name)}</span>` : '<span class="badge badge-warning">Chưa có lớp</span>'}</td>
                   <td>${u.classRole ? getClassRoleBadge(u.classRole) : '<span class="text-muted">Thành viên</span>'}</td>
                   <td>${u.nickname ? `<span class="nickname-badge">🏷️ ${escapeHtml(u.nickname)}</span>` : '—'}</td>
                   <td class="actions">
+                    <button class="btn-secondary btn-sm" title="Xem nhanh bảng điểm" onclick="jumpToStudentGrades('${u.classId || ''}','${u.uid}')" ${!u.classId ? 'disabled style="opacity:0.4"' : ''}><i class="fas fa-table"></i></button>
                     ${isModOrAdmin() ? `<button class="btn-secondary btn-sm" title="Phân quyền ban cán sự" onclick="openSetClassRole('${u.uid}')"><i class="fas fa-user-tie"></i></button>` : ''}
                     <button class="btn-secondary btn-sm" title="Đặt biệt danh" onclick="openSetNickname('${u.uid}')"><i class="fas fa-tag"></i></button>
                     <button class="btn-secondary btn-sm" title="Sửa thông tin" onclick="openEditStudent('${u.uid}')"><i class="fas fa-edit"></i></button>
@@ -276,6 +393,21 @@ function renderAdminStudents() {
       </div>
     </div>
   `;
+}
+
+function jumpToStudentGrades(classId, uid) {
+  if (!classId || !uid) return;
+  navigateTo('grades');
+  setTimeout(() => {
+    const cSel = document.getElementById('grades-class-select');
+    if (cSel) {
+      cSel.value = classId;
+      loadGradesForClass().then(() => {
+        const sSel = document.getElementById('grades-student-select');
+        if (sSel) { sSel.value = uid; loadStudentGrades(); }
+      });
+    }
+  }, 150);
 }
 
 async function addStudentToClass() {
@@ -627,8 +759,9 @@ async function deleteSubject(id) {
   } catch { showToast('Lỗi!', 'error'); }
 }
 
-// ===== NHẬP ĐIỂM NHANH THEO TỪNG MÔN HỌC (DANH SÁCH HỌC SINH TỪ TRÊN XUỐNG DƯỚI) =====
+// ===== NHẬP ĐIỂM NHANH TRỰC QUAN THEO TỪNG MÔN HỌC (1.3.1) =====
 let quickSubjectId = '';
+let cachedQuickTableMeta = null; // { classId, sem, sub, studentUids }
 
 function renderAdminGrades() {
   const subjects = Object.values(allSubjects);
@@ -640,16 +773,22 @@ function renderAdminGrades() {
     <div class="admin-panel">
       <div class="admin-section">
         <div class="admin-section-header">
-          <div class="admin-section-title"><i class="fas fa-edit"></i> Nhập điểm nhanh theo từng Môn học</div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap">
+          <div class="admin-section-title"><i class="fas fa-edit"></i> Nhập điểm nhanh theo Môn học</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <select id="ag-class" class="form-select" onchange="loadQuickSubjectGradeTable()">
               <option value="">-- Chọn lớp --</option>
-              ${classList.map(c => `<option value="${c.id}" ${c.id === defaultClassId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              ${classList.map(c => `<option value="${c.id}" ${c.id === defaultClassId ? 'selected' : ''}>🏫 ${escapeHtml(c.name)}</option>`).join('')}
             </select>
             <select id="ag-sem" class="form-select" onchange="loadQuickSubjectGradeTable()">
               <option value="1">📘 Học kỳ 1</option>
               <option value="2">📗 Học kỳ 2</option>
             </select>
+            <button type="button" class="btn-success btn-sm" onclick="openClassExportModal('excel', document.getElementById('ag-class')?.value)">
+              <i class="fas fa-file-excel"></i> Xuất Excel lớp
+            </button>
+            <button type="button" class="btn-secondary btn-sm" onclick="openClassExportModal('word', document.getElementById('ag-class')?.value)">
+              <i class="fas fa-file-word"></i> Xuất Word lớp
+            </button>
           </div>
         </div>
 
@@ -663,6 +802,7 @@ function renderAdminGrades() {
           </div>
         `}
 
+        <div id="ag-progress-wrap"></div>
         <div id="ag-grades-area">
           <div class="empty-state"><span>✏️</span><p>Chọn lớp và môn học để nhập điểm từ trên xuống dưới</p></div>
         </div>
@@ -683,14 +823,102 @@ function selectQuickSubject(subId) {
   loadQuickSubjectGradeTable();
 }
 
+function refreshQuickGradeStats() {
+  const wrap = document.getElementById('ag-progress-wrap');
+  const meta = cachedQuickTableMeta;
+  if (!wrap || !meta) return;
+
+  const { sub, studentUids, cls, sem } = meta;
+  const rows = Array.from(document.querySelectorAll('#quick-grade-table tbody tr'));
+  const total = studentUids.length;
+  let gradedCount = 0;
+  let sumAvg = 0;
+  let gioi = 0;
+  let kha = 0;
+  let dat = 0;
+  let chuaDat = 0;
+
+  if (sub.type === 'pass_fail') {
+    rows.forEach(tr => {
+      const ckSel = tr.querySelector('select[data-col="cuoiKy"]');
+      const val = ckSel?.value || '';
+      if (val === 'D') { gradedCount++; dat++; }
+      else if (val === 'CD') { gradedCount++; chuaDat++; }
+    });
+    const pct = total ? Math.round((gradedCount / total) * 100) : 0;
+    wrap.innerHTML = `
+      <div class="grade-progress-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px">
+          <strong>📊 Tiến độ ${escapeHtml(sub.name)} — Lớp ${escapeHtml(cls.name)} (HK${sem}): ${gradedCount}/${total} HS (${pct}%)</strong>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <span class="badge badge-success">✅ Đạt: ${dat}</span>
+            <span class="badge badge-danger">❌ Chưa đạt: ${chuaDat}</span>
+            <span class="badge">⏳ Chưa đánh giá: ${Math.max(0, total - gradedCount)}</span>
+          </div>
+        </div>
+        <div class="grade-progress-track"><div class="grade-progress-fill" style="width:${pct}%"></div></div>
+      </div>
+    `;
+    return;
+  }
+
+  rows.forEach(tr => {
+    const avgEl = tr.querySelector('.grade-avg');
+    const txt = (avgEl?.textContent || '').trim();
+    const n = Number(txt);
+    if (txt && txt !== '—' && !isNaN(n)) {
+      gradedCount++;
+      sumAvg += n;
+      if (n >= 8.0) gioi++;
+      else if (n >= 6.5) kha++;
+      else if (n >= 5.0) dat++;
+      else chuaDat++;
+    }
+  });
+
+  const pct = total ? Math.round((gradedCount / total) * 100) : 0;
+  const classAvg = gradedCount ? (sumAvg / gradedCount).toFixed(2) : '—';
+  wrap.innerHTML = `
+    <div class="grade-progress-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px">
+        <strong>📈 Tiến độ ${escapeHtml(sub.name)} — Lớp ${escapeHtml(cls.name)} (HK${sem}): ${gradedCount}/${total} HS (${pct}%) • TB Lớp: <span style="color:var(--primary)">${classAvg}</span></strong>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <span class="badge badge-success">🌟 ≥8.0: ${gioi}</span>
+          <span class="badge badge-primary">📘 6.5–7.9: ${kha}</span>
+          <span class="badge badge-warning">📙 5.0–6.4: ${dat}</span>
+          <span class="badge badge-danger">🔻 &lt;5.0: ${chuaDat}</span>
+        </div>
+      </div>
+      <div class="grade-progress-track"><div class="grade-progress-fill" style="width:${pct}%"></div></div>
+    </div>
+  `;
+}
+
+function filterQuickGradeRows() {
+  const q = (document.getElementById('ag-student-search')?.value || '').trim().toLowerCase();
+  const missingOnly = Boolean(document.getElementById('ag-missing-only')?.checked);
+  const rows = document.querySelectorAll('#quick-grade-table tbody tr');
+  rows.forEach(tr => {
+    const hay = (tr.dataset.hay || '').toLowerCase();
+    const avgTxt = (tr.querySelector('.grade-avg')?.textContent || '').trim();
+    const ckSel = tr.querySelector('select[data-col="cuoiKy"]');
+    const isMissing = ckSel ? !ckSel.value : (!avgTxt || avgTxt === '—');
+    const matchText = !q || hay.includes(q);
+    const matchMissing = !missingOnly || isMissing;
+    tr.style.display = (matchText && matchMissing) ? '' : 'none';
+  });
+}
+
 async function loadQuickSubjectGradeTable() {
   const classId = document.getElementById('ag-class')?.value;
   const sem = Number(document.getElementById('ag-sem')?.value || 1);
   const sub = allSubjects[quickSubjectId];
   const area = document.getElementById('ag-grades-area');
+  const progWrap = document.getElementById('ag-progress-wrap');
   if (!area) return;
 
   if (!classId || !sub) {
+    if (progWrap) progWrap.innerHTML = '';
     area.innerHTML = `<div class="empty-state"><span>✏️</span><p>Vui lòng chọn lớp và môn học</p></div>`;
     return;
   }
@@ -701,6 +929,7 @@ async function loadQuickSubjectGradeTable() {
   const studentUids = Object.keys(cls?.students || {});
 
   if (studentUids.length === 0) {
+    if (progWrap) progWrap.innerHTML = '';
     area.innerHTML = `<div class="empty-state"><span>🎓</span><p>Lớp ${escapeHtml(cls?.name || '')} chưa có học sinh nào!</p></div>`;
     return;
   }
@@ -711,14 +940,16 @@ async function loadQuickSubjectGradeTable() {
   const allGrades = res.grades || {};
   const sc = sub[`semester${sem}`] || {};
   const txMax = sc.thuongXuyen || 0;
+  cachedQuickTableMeta = { classId, sem, sub, cls, studentUids };
 
   let rowsHtml = '';
   studentUids.forEach((uid, rowIndex) => {
     const u = allUsers[uid] || {};
     const g = ((allGrades[uid] || {})[sub.id] || {})[`ky${sem}`] || {};
+    const hay = escapeHtml(`${u.fullName || ''} ${u.nickname || ''} ${u.studentCode || ''}`);
 
     if (sub.type === 'pass_fail') {
-      rowsHtml += `<tr>
+      rowsHtml += `<tr data-hay="${hay}">
         <td>${rowIndex + 1}</td>
         <td style="text-align:left;font-weight:700;white-space:nowrap">${escapeHtml(u.fullName || u.email || uid)}</td>
         <td><small>${escapeHtml(u.studentCode || '—')}</small></td>
@@ -727,7 +958,7 @@ async function loadQuickSubjectGradeTable() {
         <td>${renderPassFailCell(sub.id, sem, 'cuoiKy', null, g.cuoiKy ?? '', uid, true, false)}</td>
       </tr>`;
     } else {
-      rowsHtml += `<tr>
+      rowsHtml += `<tr data-hay="${hay}">
         <td>${rowIndex + 1}</td>
         <td style="text-align:left;font-weight:700;white-space:nowrap">${escapeHtml(u.fullName || u.email || uid)}</td>
         <td><small>${escapeHtml(u.studentCode || '—')}</small></td>
@@ -746,8 +977,13 @@ async function loadQuickSubjectGradeTable() {
   area.innerHTML = `
     <div class="smas-notice"><i class="fas fa-exclamation-triangle"></i><span>${SMAS_DISCLAIMER}</span></div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-      <strong>📋 Môn: ${escapeHtml(sub.name)} — Lớp ${escapeHtml(cls.name)} (Học kỳ ${sem}) • ${studentUids.length} học sinh</strong>
-      <span class="badge badge-success">💡 Nhập điểm và nhấn Enter / Tab để lưu tự động</span>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input type="text" id="ag-student-search" class="form-input" style="width:190px;padding:6px 10px" placeholder="Tìm tên hoặc Mã HS..." oninput="filterQuickGradeRows()"/>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer">
+          <input type="checkbox" id="ag-missing-only" onchange="filterQuickGradeRows()"/> Chỉ hiện HS chưa có kết quả
+        </label>
+      </div>
+      <span class="badge badge-success">💡 Enter: xuống dòng cùng cột • Tab: sang ô kế</span>
     </div>
     <div class="grades-wrapper">
       <table class="grades-table" id="quick-grade-table">
@@ -761,6 +997,8 @@ async function loadQuickSubjectGradeTable() {
     </div>
   `;
 
+  refreshQuickGradeStats();
+
   // Hỗ trợ nhấn Enter trên bảng nhập nhanh sẽ chuyển focus xuống học sinh tiếp theo ở cùng cột!
   const table = document.getElementById('quick-grade-table');
   if (table) {
@@ -771,7 +1009,10 @@ async function loadQuickSubjectGradeTable() {
         const tr = td?.closest('tr');
         const colIdx = td ? Array.from(tr.children).indexOf(td) : -1;
         e.target.blur();
-        const nextTr = tr?.nextElementSibling;
+        let nextTr = tr?.nextElementSibling;
+        while (nextTr && nextTr.style.display === 'none') {
+          nextTr = nextTr.nextElementSibling;
+        }
         if (nextTr && colIdx >= 0) {
           const nextInp = nextTr.children[colIdx]?.querySelector('input.grade-input');
           if (nextInp) {
@@ -784,13 +1025,17 @@ async function loadQuickSubjectGradeTable() {
   }
 }
 
-// ===== QUẢN LÝ TÀI KHOẢN TOÀN DIỆN (MODDER & ADMIN — 1.3.0) =====
+// ===== QUẢN LÝ TÀI KHOẢN TOÀN DIỆN (MODDER & ADMIN — 1.3.1) =====
+let selectedAccountUids = new Set();
+let lastFilteredAccounts = [];
+
 function renderAdminAccounts() {
   if (!isModOrAdmin()) {
     document.getElementById('admin-content').innerHTML = `<div class="empty-state"><span>🔒</span><p>Chỉ Modder hoặc Admin mới có quyền quản lý tài khoản!</p></div>`;
     return;
   }
 
+  selectedAccountUids.clear();
   const users = Object.values(allUsers);
   const stuCount = users.filter(u => u.role === 'student').length;
   const teacherCount = users.filter(u => u.role === 'teacher').length;
@@ -813,7 +1058,7 @@ function renderAdminAccounts() {
         <div class="admin-section-header">
           <div class="admin-section-title"><i class="fas fa-user-shield"></i> Quản lý &amp; Bảo mật tài khoản</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <input type="text" id="acc-search" class="form-input" style="width:190px;padding:7px 12px" placeholder="Tìm tên, biệt danh, email..." oninput="filterAccountsTable()"/>
+            <input type="text" id="acc-search" class="form-input" style="width:175px;padding:7px 11px" placeholder="Tìm tên, mã, email..." oninput="filterAccountsTable()"/>
             <select id="acc-role-filter" class="form-select" onchange="filterAccountsTable()">
               <option value="">Tất cả vai trò</option>
               <option value="student">Học sinh</option>
@@ -821,19 +1066,46 @@ function renderAdminAccounts() {
               <option value="modder">Modder</option>
               <option value="admin">Admin</option>
             </select>
+            <select id="acc-class-filter" class="form-select" onchange="filterAccountsTable()">
+              <option value="">Tất cả lớp</option>
+              <option value="__none__">Chưa vào lớp</option>
+              ${Object.values(allClasses).map(c => `<option value="${c.id}">🏫 ${escapeHtml(c.name)}</option>`).join('')}
+            </select>
             <select id="acc-status-filter" class="form-select" onchange="filterAccountsTable()">
               <option value="">Tất cả trạng thái</option>
-              <option value="active">✅ Đang hoạt động</option>
+              <option value="active">✅ Hoạt động</option>
               <option value="locked">🔒 Đã khóa</option>
             </select>
+            <select id="acc-sort" class="form-select" onchange="filterAccountsTable()">
+              <option value="login">Sắp xếp: Mới hoạt động</option>
+              <option value="name">Sắp xếp: Tên A → Z</option>
+              <option value="role">Sắp xếp: Theo vai trò</option>
+            </select>
+            <select id="acc-limit" class="form-select" onchange="filterAccountsTable()">
+              <option value="30">Hiện 30</option>
+              <option value="60">Hiện 60</option>
+              <option value="9999">Tất cả</option>
+            </select>
+            <button class="btn-secondary btn-sm" onclick="exportFilteredAccountsExcel()" title="Xuất danh sách ra Excel"><i class="fas fa-file-excel" style="color:var(--success)"></i> Xuất DS</button>
             ${isAdmin() ? `<button class="btn-success btn-sm" onclick="openAdminCreateUserModal()"><i class="fas fa-user-plus"></i> Tạo TK mới</button>` : ''}
           </div>
         </div>
-        ${isAdmin() ? `<p class="text-muted" style="margin-bottom:12px">💡 Quyền Admin toàn diện: tạo tài khoản, xem hồ sơ &amp; lịch sử đăng nhập, đổi tên, thu hồi phiên trên mọi thiết bị, khóa có lý do hoặc gán quyền (Học sinh / GV / Modder) trong <strong>Tools Admin</strong>.</p>` : `<p class="text-muted" style="margin-bottom:12px">🛡️ Quyền Modder: quản lý bảo mật, thu hồi phiên, đặt lại mật khẩu, khóa và xóa tài khoản Học sinh / Giáo viên (không can thiệp Admin hoặc Modder).</p>`}
+
+        <div id="acc-bulk-bar" class="bulk-action-bar" style="display:none">
+          <strong style="font-size:13px;color:var(--primary-dark)">☑️ Đã chọn <span id="acc-selected-count">0</span> tài khoản</strong>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn-secondary btn-sm" onclick="runBulkAccountAction('revoke')"><i class="fas fa-sign-out-alt"></i> Thu hồi phiên</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="runBulkAccountAction('unlock')"><i class="fas fa-unlock"></i> Mở khóa hàng loạt</button>
+            <button type="button" class="btn-danger btn-sm" onclick="runBulkAccountAction('lock')"><i class="fas fa-lock"></i> Khóa hàng loạt</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="selectedAccountUids.clear(); filterAccountsTable()">Bỏ chọn</button>
+          </div>
+        </div>
+
         <div class="table-responsive">
           <table class="data-table">
             <thead>
               <tr>
+                <th style="width:36px;text-align:center"><input type="checkbox" id="acc-select-all" onchange="toggleSelectAllAccounts(this.checked)"/></th>
                 <th>Tài khoản &amp; Lớp</th>
                 <th>Email &amp; Hoạt động</th>
                 <th>Vai trò</th>
@@ -844,6 +1116,7 @@ function renderAdminAccounts() {
             <tbody id="acc-table-body"></tbody>
           </table>
         </div>
+        <div id="acc-table-footer" class="text-muted" style="margin-top:10px;font-size:12px"></div>
       </div>
     </div>
   `;
@@ -853,12 +1126,17 @@ function renderAdminAccounts() {
 function filterAccountsTable() {
   const q = (document.getElementById('acc-search')?.value || '').trim().toLowerCase();
   const roleFilter = document.getElementById('acc-role-filter')?.value || '';
+  const classFilter = document.getElementById('acc-class-filter')?.value || '';
   const statusFilter = document.getElementById('acc-status-filter')?.value || '';
+  const sortMode = document.getElementById('acc-sort')?.value || 'login';
+  const limitVal = Number(document.getElementById('acc-limit')?.value || 30);
   const tbody = document.getElementById('acc-table-body');
   if (!tbody) return;
 
   const filtered = Object.values(allUsers).filter(u => {
     if (roleFilter && u.role !== roleFilter) return false;
+    if (classFilter === '__none__' && u.classId) return false;
+    if (classFilter && classFilter !== '__none__' && u.classId !== classFilter) return false;
     if (statusFilter === 'active' && u.disabled) return false;
     if (statusFilter === 'locked' && !u.disabled) return false;
     if (q) {
@@ -869,18 +1147,36 @@ function filterAccountsTable() {
     return true;
   });
 
-  if (filtered.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="5" class="text-center text-muted" style="padding:24px">Không tìm thấy tài khoản phù hợp</td></tr>`;
+  const roleWeight = { admin: 0, modder: 1, teacher: 2, student: 3 };
+  filtered.sort((a, b) => {
+    if (sortMode === 'name') return (a.fullName || a.email || '').localeCompare(b.fullName || b.email || '', 'vi');
+    if (sortMode === 'role') return (roleWeight[a.role] ?? 9) - (roleWeight[b.role] ?? 9);
+    return (b.lastLoginAt || b.createdAt || 0) - (a.lastLoginAt || a.createdAt || 0);
+  });
+
+  lastFilteredAccounts = filtered;
+  const visible = filtered.slice(0, limitVal);
+
+  const footerEl = document.getElementById('acc-table-footer');
+  if (footerEl) {
+    footerEl.textContent = `Đang hiển thị ${visible.length} / ${filtered.length} tài khoản khớp bộ lọc.`;
+  }
+
+  if (visible.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted" style="padding:24px">Không tìm thấy tài khoản phù hợp</td></tr>`;
+    updateBulkAccountBar();
     return;
   }
 
   const currentIsAdmin = isAdmin();
 
-  tbody.innerHTML = filtered.map(u => {
+  tbody.innerHTML = visible.map(u => {
     const isSelf = u.uid === currentUser?.uid;
     const targetProtected = !currentIsAdmin && (u.role === 'admin' || u.role === 'modder');
     const clsName = u.classId && allClasses[u.classId]?.name ? allClasses[u.classId].name : '';
     const lastLoginStr = u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('vi-VN') : 'Chưa ghi nhận';
+    const selectable = !isSelf && !targetProtected;
+    const checked = selectable && selectedAccountUids.has(u.uid);
 
     const roleBadge = u.role === 'admin'
       ? '<span class="role-badge role-admin">👑 Admin</span>'
@@ -892,6 +1188,9 @@ function filterAccountsTable() {
 
     return `
       <tr>
+        <td style="text-align:center">
+          ${selectable ? `<input type="checkbox" class="acc-row-cb" data-uid="${u.uid}" ${checked ? 'checked' : ''} onchange="onAccountRowSelect('${u.uid}', this.checked)"/>` : '—'}
+        </td>
         <td>
           <div style="display:flex;align-items:center;gap:8px">
             <span style="width:32px;height:32px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${renderAvatarHtml(u, '🎓')}</span>
@@ -930,6 +1229,115 @@ function filterAccountsTable() {
       </tr>
     `;
   }).join('');
+
+  updateBulkAccountBar();
+}
+
+function onAccountRowSelect(uid, checked) {
+  if (checked) selectedAccountUids.add(uid);
+  else selectedAccountUids.delete(uid);
+  updateBulkAccountBar();
+}
+
+function toggleSelectAllAccounts(checked) {
+  document.querySelectorAll('.acc-row-cb').forEach(cb => {
+    cb.checked = checked;
+    const uid = cb.dataset.uid;
+    if (uid) {
+      if (checked) selectedAccountUids.add(uid);
+      else selectedAccountUids.delete(uid);
+    }
+  });
+  updateBulkAccountBar();
+}
+
+function updateBulkAccountBar() {
+  const bar = document.getElementById('acc-bulk-bar');
+  const countEl = document.getElementById('acc-selected-count');
+  if (!bar || !countEl) return;
+  countEl.textContent = String(selectedAccountUids.size);
+  bar.style.display = selectedAccountUids.size > 0 ? 'flex' : 'none';
+}
+
+async function runBulkAccountAction(action) {
+  const uids = Array.from(selectedAccountUids);
+  if (uids.length === 0) return;
+
+  const actionMeta = {
+    lock: { title: `Khóa ${uids.length} tài khoản hàng loạt`, tone: 'danger', icon: 'fa-lock', msg: 'Các tài khoản được chọn sẽ bị khóa và đăng xuất ngay lập tức.' },
+    unlock: { title: `Mở khóa ${uids.length} tài khoản`, tone: 'primary', icon: 'fa-unlock', msg: 'Khôi phục quyền đăng nhập cho các tài khoản đã chọn.' },
+    revoke: { title: `Thu hồi phiên ${uids.length} tài khoản`, tone: 'warning', icon: 'fa-sign-out-alt', msg: 'Buộc đăng xuất trên mọi thiết bị của các tài khoản đã chọn.' }
+  }[action];
+
+  const ok = await confirmDialog({
+    title: actionMeta.title,
+    icon: actionMeta.icon,
+    tone: actionMeta.tone,
+    message: actionMeta.msg,
+    confirmText: 'Thực hiện ngay'
+  });
+  if (!ok) return;
+
+  try {
+    const res = await apiCall('/api/admin/users/bulk-action', 'POST', {
+      uids,
+      action,
+      lockReason: action === 'lock' ? 'Khóa hàng loạt bởi Quản trị viên' : ''
+    });
+    if (res.success) {
+      uids.forEach(uid => {
+        if (!allUsers[uid]) return;
+        if (action === 'lock') {
+          allUsers[uid].disabled = true;
+          allUsers[uid].lockReason = 'Khóa hàng loạt bởi Quản trị viên';
+        } else if (action === 'unlock') {
+          allUsers[uid].disabled = false;
+          allUsers[uid].lockReason = '';
+        }
+      });
+      selectedAccountUids.clear();
+      showToast(`Hoàn tất thao tác trên ${res.affected} tài khoản! ✅`, 'success');
+      renderAdminAccounts();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+function exportFilteredAccountsExcel() {
+  if (typeof XLSX === 'undefined') {
+    showToast('Thư viện Excel đang tải, vui lòng đợi chút!', 'warning');
+    return;
+  }
+  const rows = [
+    ['DANH SÁCH TÀI KHOẢN HỆ THỐNG RMCLASS MANAGER'],
+    [`Ngày xuất: ${new Date().toLocaleString('vi-VN')} • Tổng cộng: ${lastFilteredAccounts.length} tài khoản`],
+    [],
+    ['STT', 'Họ và tên', 'Biệt danh', 'Email', 'Vai trò', 'Lớp', 'Chức vụ', 'Mã HS', 'Trạng thái', 'Đăng nhập gần nhất']
+  ];
+  lastFilteredAccounts.forEach((u, i) => {
+    const clsName = u.classId && allClasses[u.classId]?.name ? allClasses[u.classId].name : '—';
+    rows.push([
+      i + 1,
+      u.fullName || '',
+      u.nickname || '',
+      u.email || '',
+      u.role || '',
+      clsName,
+      u.classRole ? getClassRoleLabel(u.classRole) : '',
+      u.studentCode || '',
+      u.disabled ? `Đã khóa (${u.lockReason || ''})` : 'Hoạt động',
+      u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('vi-VN') : 'Chưa ghi nhận'
+    ]);
+  });
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  if (typeof applyExcelSheetLayout === 'function') applyExcelSheetLayout(ws, rows, 10, [0, 1]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Tai Khoan');
+  XLSX.writeFile(wb, `DanhSach_TaiKhoan_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  showToast('Đã xuất danh sách tài khoản ra Excel! 📊', 'success');
 }
 
 async function openAdminAccountDetailModal(uid) {
@@ -1365,45 +1773,75 @@ async function submitAutoDivideGroups(classId) {
   }
 }
 
-// ===== TOOLS QUẢN LÝ CHO GIÁO VIÊN =====
+// ===== TOOLS QUẢN LÝ TRỰC QUAN CHO GIÁO VIÊN (1.3.1) =====
 function renderTeacherTools() {
-  const classesOpts = Object.values(allClasses).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
-  const subjectsOpts = Object.values(allSubjects).map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+  const classes = Object.values(allClasses);
+  if (!adminSelectedClass && classes.length > 0) adminSelectedClass = classes[0].id;
+  const classesOpts = classes.map(c => `<option value="${c.id}" ${c.id === adminSelectedClass ? 'selected' : ''}>🏫 ${escapeHtml(c.name)}</option>`).join('');
+  const subjectsOpts = Object.values(allSubjects).map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+
+  const focusCls = adminSelectedClass ? allClasses[adminSelectedClass] : classes[0];
+  const stuCount = focusCls ? Object.keys(focusCls.students || {}).length : 0;
+  const grpCount = focusCls ? Object.keys(focusCls.groups || {}).length : 0;
 
   document.getElementById('admin-content').innerHTML = `
     <div class="admin-panel">
+      ${classes.length > 0 ? `
+        <div class="teacher-snapshot-card">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:4px">🎯 LỚP TRỌNG TÂM ĐANG CHỌN</div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+              <select id="tt-focus-class" class="form-select" style="font-weight:800" onchange="onTeacherFocusClassChange(this.value)">
+                ${classesOpts}
+              </select>
+              <span class="badge badge-primary">🎓 ${stuCount} học sinh</span>
+              <span class="badge badge-success">👥 ${grpCount} tổ</span>
+              ${focusCls?.joinCode ? `<span class="badge badge-warning" style="font-family:monospace;cursor:pointer" title="Bấm để copy mã lớp" onclick="copyClassCode('${escapeHtml(focusCls.joinCode)}')">🔑 Mã lớp: ${escapeHtml(focusCls.joinCode)} 📋</span>` : ''}
+            </div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn-secondary btn-sm" onclick="navigateTo('seating')"><i class="fas fa-th"></i> Sơ đồ lớp</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="navigateTo('conduct')"><i class="fas fa-star"></i> Chấm trật tự</button>
+            <button type="button" class="btn-secondary btn-sm" onclick="navigateTo('grades')"><i class="fas fa-table"></i> Xem bảng điểm</button>
+          </div>
+        </div>
+      ` : ''}
+
       <div class="tools-grid">
         <div class="tool-card">
           <div>
             <h4><i class="fas fa-edit" style="color:var(--primary)"></i> Nhập điểm nhanh cả lớp theo Môn</h4>
-            <p>Chọn lớp, môn học và học kỳ để nhập điểm hàng loạt cho toàn bộ học sinh trên cùng 1 bảng.</p>
+            <p>Mở bảng điểm trực tiếp bên dưới hoặc sang tab Nhập điểm có thanh tiến độ hoàn thành lớp.</p>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
             <select id="tt-class" class="form-select">${classesOpts}</select>
             <select id="tt-subject" class="form-select">${subjectsOpts}</select>
             <select id="tt-sem" class="form-select">
-              <option value="1">Học kỳ 1</option>
-              <option value="2">Học kỳ 2</option>
+              <option value="1">📘 Học kỳ 1</option>
+              <option value="2">📗 Học kỳ 2</option>
             </select>
-            <button class="btn-primary btn-sm" onclick="openClassSubjectBulkGrades()"><i class="fas fa-table"></i> Mở bảng nhập nhanh</button>
+            <button class="btn-primary btn-sm" onclick="openClassSubjectBulkGrades()"><i class="fas fa-table"></i> Mở bảng nhập nhanh ngay</button>
           </div>
         </div>
 
         <div class="tool-card green">
           <div>
-            <h4><i class="fas fa-file-excel" style="color:var(--success)"></i> Xuất Excel tổng hợp cả lớp</h4>
-            <p>Xuất bảng điểm trung bình tất cả môn của toàn bộ học sinh trong lớp ra file Excel (.xlsx) kèm lưu ý SMAS.</p>
+            <h4><i class="fas fa-file-export" style="color:var(--success)"></i> Xuất Báo Cáo Excel &amp; Word Cả Lớp</h4>
+            <p>Xuất bảng điểm đầy đủ (kèm thống kê chất lượng lớp, Đạt/Chưa đạt, Xếp loại &amp; SMAS) ra Excel hoặc Word A4.</p>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
             <select id="tt-export-class" class="form-select">${classesOpts}</select>
-            <button class="btn-success btn-sm" onclick="exportFullClassExcel()"><i class="fas fa-download"></i> Xuất bảng điểm cả lớp</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn-success btn-sm" style="flex:1" onclick="openClassExportModal('excel', document.getElementById('tt-export-class')?.value)"><i class="fas fa-file-excel"></i> Xuất Excel (.xlsx)</button>
+              <button class="btn-primary btn-sm" style="flex:1" onclick="openClassExportModal('word', document.getElementById('tt-export-class')?.value)"><i class="fas fa-file-word"></i> Xuất Word (.doc)</button>
+            </div>
           </div>
         </div>
 
         <div class="tool-card gold">
           <div>
             <h4><i class="fas fa-layer-group" style="color:#E65100"></i> Tạo lớp &amp; Chia tổ nhanh</h4>
-            <p>Tạo lớp học mới hoặc chia đều tự động học sinh trong lớp vào các tổ để dễ theo dõi.</p>
+            <p>Tạo lớp học mới (tự sinh mã bảo mật) hoặc chia đều học sinh trong lớp vào các tổ tự động.</p>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
             <button class="btn-secondary btn-sm" onclick="openCreateClass()"><i class="fas fa-plus"></i> Tạo lớp học mới</button>
@@ -1414,18 +1852,24 @@ function renderTeacherTools() {
 
         <div class="tool-card red">
           <div>
-            <h4><i class="fas fa-bullhorn" style="color:var(--danger)"></i> Thông báo &amp; Vinh danh nhanh</h4>
-            <p>Đăng thông báo mới lên Bảng tin lớp hoặc ghim vinh danh học sinh tiêu biểu ở Trang chủ.</p>
+            <h4><i class="fas fa-bullhorn" style="color:var(--danger)"></i> Thông báo, Vinh danh &amp; Báo cáo</h4>
+            <p>Đăng thông báo lên Bảng tin, ghim vinh danh Trang chủ hoặc kiểm tra báo cáo sai điểm từ Tổ trưởng.</p>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
-            <button class="btn-danger btn-sm" onclick="openCreateAnnouncementModal()"><i class="fas fa-bullhorn"></i> Đăng thông báo</button>
+            <button class="btn-danger btn-sm" onclick="openCreateAnnouncementModal()"><i class="fas fa-bullhorn"></i> Đăng thông báo lớp</button>
             <button class="btn-primary btn-sm" onclick="openPinHonorModal()"><i class="fas fa-thumbtack"></i> Ghim vinh danh học sinh</button>
+            <button class="btn-secondary btn-sm" onclick="openGradeReportsModal()"><i class="fas fa-flag"></i> Xem Báo cáo sai điểm</button>
           </div>
         </div>
       </div>
       <div id="tt-bulk-area" style="margin-top:20px"></div>
     </div>
   `;
+}
+
+function onTeacherFocusClassChange(classId) {
+  adminSelectedClass = classId;
+  renderTeacherTools();
 }
 
 async function openClassSubjectBulkGrades() {
@@ -1503,190 +1947,181 @@ async function openClassSubjectBulkGrades() {
 }
 
 async function exportFullClassExcel() {
-  if (typeof XLSX === 'undefined') {
-    showToast('Đang tải thư viện Excel!', 'warning');
-    return;
+  const classId = document.getElementById('tt-export-class')?.value || adminSelectedClass;
+  if (typeof openClassExportModal === 'function') {
+    openClassExportModal('excel', classId);
   }
-  const classId = document.getElementById('tt-export-class')?.value;
-  if (!classId) { showToast('Chọn lớp cần xuất!', 'warning'); return; }
-  const cls = allClasses[classId];
-  const res = await apiCall(`/api/grades/${classId}`);
-  const allGrades = res.grades || {};
-  const scoreSubjects = Object.values(allSubjects).filter(s => s.type === 'score');
-
-  const wb = XLSX.utils.book_new();
-  for (const sem of [1, 2]) {
-    const header = ['STT', 'Họ và tên', 'Mã HS', ...scoreSubjects.map(s => s.name), 'TB Chung'];
-    const rows = [
-      [`BẢNG TỔNG HỢP ĐIỂM HỌC KỲ ${sem} - LỚP ${cls.name}`],
-      [`Lưu ý: ${SMAS_DISCLAIMER}`],
-      [],
-      header
-    ];
-    Object.keys(cls.students || {}).forEach((uid, idx) => {
-      const u = allUsers[uid] || {};
-      const gStu = allGrades[uid] || {};
-      const avgs = scoreSubjects.map(s => gStu[s.id]?.[`ky${sem}`]?.trungBinh ?? '');
-      const validNums = avgs.filter(v => v !== '' && v !== null).map(Number);
-      const overall = validNums.length ? Math.round((validNums.reduce((a, b) => a + b, 0) / validNums.length) * 10) / 10 : '';
-      rows.push([idx + 1, u.fullName || u.email, u.studentCode || '', ...avgs, overall]);
-    });
-    const ws = XLSX.utils.aoa_to_sheet(rows);
-    XLSX.utils.book_append_sheet(wb, ws, `Tong Hop HK${sem}`);
-  }
-  XLSX.writeFile(wb, `BangDiem_Lop_${cls.name.replace(/\s+/g, '_')}.xlsx`);
-  showToast('Đã xuất Excel tổng hợp cả lớp! 📊', 'success');
 }
 
-// ===== TOOLS TOÀN QUYỀN CHO ADMIN =====
+// ===== TRUNG TÂM QUẢN TRỊ TỐI ƯU CHO ADMIN (1.3.1) =====
 async function renderAdminTools() {
   if (!isAdmin()) {
     document.getElementById('admin-content').innerHTML = `<div class="empty-state"><span>🔒</span><p>Chỉ Admin mới có quyền sử dụng Tools Admin!</p></div>`;
     return;
   }
 
-  let settings = { allowStudentGradeInput: true };
-  try {
-    const res = await apiCall('/api/admin/settings');
-    if (res.success && res.settings) settings = res.settings;
-  } catch {}
+  let settings = { allowStudentGradeInput: true, lockChat: false, lockForum: false, lockPrivilegedRegister: false, maintenanceMode: false };
+  let recentAudit = [];
+  let secCount = 0;
 
-  const classesOpts = Object.values(allClasses).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  const [setRes, auditRes, secRes] = await Promise.allSettled([
+    apiCall('/api/admin/settings'),
+    apiCall('/api/admin/audit-logs'),
+    apiCall('/api/admin/security-logs')
+  ]);
+  if (setRes.status === 'fulfilled' && setRes.value?.success && setRes.value.settings) {
+    settings = setRes.value.settings;
+    cachedAdminSettingsSnapshot = settings;
+  }
+  if (auditRes.status === 'fulfilled' && auditRes.value?.success && Array.isArray(auditRes.value.logs)) {
+    recentAudit = auditRes.value.logs.slice(0, 5);
+  }
+  if (secRes.status === 'fulfilled' && secRes.value?.success && Array.isArray(secRes.value.logs)) {
+    secCount = secRes.value.logs.length;
+  }
+
+  const classesOpts = Object.values(allClasses).map(c => `<option value="${c.id}">🏫 ${escapeHtml(c.name)}</option>`).join('');
   const allAccountsList = Object.values(allUsers);
   const assignableUsers = allAccountsList.filter(u => u.role !== 'admin' && u.uid !== currentUser?.uid);
 
+  const switchItem = (key, title, desc, isGoodWhenTrue, labelTrue, labelFalse) => {
+    const val = Boolean(settings[key]);
+    const nextVal = !val;
+    const activeGood = isGoodWhenTrue ? val : !val;
+    return `
+      <div class="admin-switch-card ${!activeGood ? 'is-alert' : ''}">
+        <div>
+          <strong style="font-size:13.5px;color:var(--primary-dark);display:block">${title}</strong>
+          <small class="text-muted">${desc}</small>
+        </div>
+        <button type="button" class="admin-switch-btn ${activeGood ? 'on' : 'off'}" onclick="toggleAdminSetting('${key}', ${nextVal})">
+          ${val ? labelTrue : labelFalse}
+        </button>
+      </div>
+    `;
+  };
+
   document.getElementById('admin-content').innerHTML = `
-    <div class="admin-panel">
+    <div class="admin-panel" style="display:flex;flex-direction:column;gap:18px">
+      <!-- Panel 1: Công tắc điều khiển hệ thống tức thì -->
+      <div class="admin-section">
+        <div class="admin-section-header">
+          <div class="admin-section-title"><i class="fas fa-sliders-h"></i> 1. Bảng Công Tắc Điều Khiển Hệ Thống Real-time</div>
+          <span class="badge badge-primary">Bấm nút để đổi trạng thái ngay</span>
+        </div>
+        <div class="admin-switch-grid">
+          ${switchItem('allowStudentGradeInput', '📝 Học sinh tự nhập điểm', 'Cho phép HS nhập vào ô điểm trống', true, '✅ Đang MỞ', '🔒 Đang KHÓA')}
+          ${switchItem('lockPrivilegedRegister', '🔐 Cổng tạo TK đặc quyền', 'Đăng ký TK Giáo viên / Admin', false, '🔒 Đang KHÓA', '✅ Đang MỞ')}
+          ${switchItem('lockChat', '💬 Khung Chat lớp', 'Khóa nhắn tin toàn hệ thống', false, '🔒 Đang KHÓA', '✅ Đang MỞ')}
+          ${switchItem('lockForum', '📰 Diễn đàn (Forum)', 'Khóa đăng bài & bình luận mới', false, '🔒 Đang KHÓA', '✅ Đang MỞ')}
+          ${switchItem('maintenanceMode', '🚧 Chế độ Bảo trì', 'Chỉ Admin truy cập API/Web', false, '🚧 ĐANG BẬT', '✅ Bình thường')}
+        </div>
+      </div>
+
+      <!-- Panel 2: Thao tác nhanh Tài khoản & Phân quyền + Panel 3: An ninh & Sao lưu -->
       <div class="tools-grid">
         <div class="tool-card">
           <div>
-            <h4><i class="fas fa-pen" style="color:var(--primary)"></i> Đổi tên tài khoản (Admin Only)</h4>
-            <p>Đổi tên hiển thị &amp; tên xác thực của bất kỳ tài khoản nào (Học sinh, Giáo viên, Modder, Admin).</p>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+              <h4 style="margin:0"><i class="fas fa-user-cog" style="color:var(--primary)"></i> 2. Tài Khoản &amp; Phân Quyền Nhanh</h4>
+              <button class="btn-success btn-sm" onclick="openAdminCreateUserModal()"><i class="fas fa-user-plus"></i> Tạo TK mới</button>
+            </div>
+            <input type="text" id="at-user-filter" class="form-input" style="margin-bottom:10px;padding:7px 11px" placeholder="🔍 Lọc nhanh tên / email tài khoản..." oninput="filterAdminToolUserDropdowns()"/>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
+            <div style="font-size:12px;font-weight:700;color:var(--primary-dark)">Đổi tên tài khoản bất kỳ:</div>
             <select id="at-rename-uid" class="form-select" onchange="onAdminToolsRenameSelectChange()">
-              <option value="">-- Chọn tài khoản --</option>
+              <option value="">-- Chọn tài khoản cần đổi tên --</option>
               ${allAccountsList.map(u => {
                 const tag = u.role === 'admin' ? '👑 Admin' : u.role === 'modder' ? '🛡️ Modder' : u.role === 'teacher' ? '👩‍🏫 GV' : '🎓 HS';
-                return `<option value="${u.uid}">${escapeHtml(u.fullName || u.email)} (${tag})</option>`;
+                return `<option value="${u.uid}" data-hay="${escapeHtml((u.fullName || '') + ' ' + (u.email || ''))}">${escapeHtml(u.fullName || u.email)} (${tag})</option>`;
               }).join('')}
             </select>
-            <input type="text" id="at-rename-input" class="form-input" maxlength="80" placeholder="Nhập tên tài khoản mới..."/>
-            <button class="btn-primary btn-sm" onclick="renameAccountFromAdminTools()"><i class="fas fa-save"></i> Đổi tên tài khoản</button>
-          </div>
-        </div>
+            <div style="display:flex;gap:6px">
+              <input type="text" id="at-rename-input" class="form-input" maxlength="80" placeholder="Tên hiển thị mới..."/>
+              <button class="btn-primary btn-sm" style="flex-shrink:0" onclick="renameAccountFromAdminTools()"><i class="fas fa-save"></i> Đổi tên</button>
+            </div>
 
-        <div class="tool-card gold">
-          <div>
-            <h4><i class="fas fa-user-tag" style="color:#E65100"></i> Gán quyền tài khoản (Admin Only)</h4>
-            <p>Phân quyền giữa Học sinh, Giáo viên và Modder (dưới quyền Admin, nhiều quyền hơn Giáo viên). Vai trò Admin không gán tại đây.</p>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            <select id="at-role-uid" class="form-select">
-              <option value="">-- Chọn tài khoản --</option>
-              ${assignableUsers.map(u => {
-                const tag = u.role === 'modder' ? '🛡️ Modder' : u.role === 'teacher' ? '👩‍🏫 GV' : '🎓 HS';
-                return `<option value="${u.uid}">${escapeHtml(u.fullName || u.email)} (${tag})</option>`;
-              }).join('')}
-            </select>
-            <select id="at-role-value" class="form-select">
-              <option value="student">🎓 Học sinh</option>
-              <option value="teacher">👩‍🏫 Giáo viên</option>
-              <option value="modder">🛡️ Modder (Dưới Admin, trên Giáo viên)</option>
-            </select>
-            <button class="btn-primary btn-sm" onclick="assignRoleFromAdminTools()"><i class="fas fa-check"></i> Gán quyền</button>
-          </div>
-        </div>
-
-        <div class="tool-card">
-          <div>
-            <h4><i class="fas fa-sliders-h" style="color:var(--primary)"></i> Quyền nhập điểm, Chat &amp; Forum</h4>
-            <p>Bật/tắt toàn cục quyền học sinh tự nhập điểm, khóa Chat lớp hoặc khóa đăng bài Forum.</p>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px">
-            <div>Nhập điểm HS: <strong>${settings.allowStudentGradeInput !== false ? '✅ Đang MỞ' : '🔒 Đang KHÓA'}</strong> &nbsp;|&nbsp; Chat: <strong>${settings.lockChat ? '🔒 Khóa' : '✅ Mở'}</strong> &nbsp;|&nbsp; Forum: <strong>${settings.lockForum ? '🔒 Khóa' : '✅ Mở'}</strong></div>
+            <div style="font-size:12px;font-weight:700;color:#E65100;margin-top:4px">Gán vai trò (HS / GV / Modder):</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button class="btn-primary btn-sm" onclick="toggleAdminSetting('allowStudentGradeInput', ${settings.allowStudentGradeInput === false})">
-                <i class="fas ${settings.allowStudentGradeInput === false ? 'fa-unlock' : 'fa-lock'}"></i> ${settings.allowStudentGradeInput === false ? 'Mở nhập điểm HS' : 'Khóa nhập điểm HS'}
-              </button>
-              <button class="btn-secondary btn-sm" onclick="toggleAdminSetting('lockChat', ${!settings.lockChat})">
-                <i class="fas fa-comments"></i> ${settings.lockChat ? 'Mở Chat' : 'Khóa Chat'}
-              </button>
-              <button class="btn-secondary btn-sm" onclick="toggleAdminSetting('lockForum', ${!settings.lockForum})">
-                <i class="fas fa-newspaper"></i> ${settings.lockForum ? 'Mở Forum' : 'Khóa Forum'}
-              </button>
+              <select id="at-role-uid" class="form-select" style="flex:1;min-width:160px">
+                <option value="">-- Chọn tài khoản --</option>
+                ${assignableUsers.map(u => {
+                  const tag = u.role === 'modder' ? '🛡️ Modder' : u.role === 'teacher' ? '👩‍🏫 GV' : '🎓 HS';
+                  return `<option value="${u.uid}" data-hay="${escapeHtml((u.fullName || '') + ' ' + (u.email || ''))}">${escapeHtml(u.fullName || u.email)} (${tag})</option>`;
+                }).join('')}
+              </select>
+              <select id="at-role-value" class="form-select">
+                <option value="student">🎓 Học sinh</option>
+                <option value="teacher">👩‍🏫 Giáo viên</option>
+                <option value="modder">🛡️ Modder</option>
+              </select>
+              <button class="btn-primary btn-sm" onclick="assignRoleFromAdminTools()"><i class="fas fa-check"></i> Gán</button>
             </div>
           </div>
         </div>
 
         <div class="tool-card green">
           <div>
-            <h4><i class="fas fa-database" style="color:var(--success)"></i> Sao lưu &amp; Bảo trì Hệ thống</h4>
-            <p>Tải bản sao lưu toàn hệ thống (JSON) hoặc bật chế độ Bảo trì khi nâng cấp dữ liệu.</p>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px">
-            <div>Chế độ bảo trì: <strong>${settings.maintenanceMode ? '🚧 ĐANG BẬT (chỉ Admin truy cập)' : '✅ Hoạt động bình thường'}</strong></div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button class="btn-success btn-sm" onclick="downloadFullSystemBackup()"><i class="fas fa-download"></i> Sao lưu JSON</button>
-              <button class="btn-secondary btn-sm" onclick="toggleAdminSetting('maintenanceMode', ${!settings.maintenanceMode})">
-                <i class="fas fa-tools"></i> ${settings.maintenanceMode ? 'Tắt bảo trì' : 'Bật bảo trì'}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="tool-card gold">
-          <div>
-            <h4><i class="fas fa-broom" style="color:#E65100"></i> Dọn dẹp Chat &amp; Reset Trật tự</h4>
-            <p>Xóa lịch sử khung chat của lớp hoặc đặt lại điểm trật tự tuần hiện tại của 1 lớp về 100đ.</p>
+            <h4><i class="fas fa-shield-alt" style="color:var(--success)"></i> 3. An Ninh, Kiểm Toán &amp; Sao Lưu</h4>
+            <p>Theo dõi 5 thao tác Admin mới nhất, cảnh báo dò mã 3 lớp (${secCount} sự kiện) và sao lưu toàn dữ liệu JSON.</p>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
-            <select id="at-clean-class" class="form-select">${classesOpts}</select>
-            <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button class="btn-secondary btn-sm" onclick="adminClearClassChat()"><i class="fas fa-comment-slash"></i> Xóa chat lớp</button>
-              <button class="btn-secondary btn-sm" onclick="adminResetCurrentConduct()"><i class="fas fa-undo"></i> Reset trật tự tuần</button>
+            <div style="background:white;border:1px solid #C8E6C9;border-radius:8px;padding:8px 10px;max-height:135px;overflow-y:auto">
+              ${recentAudit.length === 0 ? `<small class="text-muted">Chưa có thao tác kiểm toán mới.</small>` : recentAudit.map(l => `
+                <div style="font-size:11.5px;padding:3px 0;border-bottom:1px dashed #E2E8F0;display:flex;justify-content:space-between;gap:6px">
+                  <span><strong style="color:var(--primary-dark)">${escapeHtml(l.action || '')}</strong>: ${escapeHtml(l.detail || '')}</span>
+                  <small class="text-muted">${l.timestamp ? new Date(l.timestamp).toLocaleTimeString('vi-VN') : ''}</small>
+                </div>
+              `).join('')}
             </div>
-          </div>
-        </div>
-
-        <div class="tool-card red">
-          <div>
-            <h4><i class="fas fa-shield-alt" style="color:var(--danger)"></i> Bảo mật 3 lớp &amp; Nhật ký Quản trị</h4>
-            <p>Khóa/mở cổng tạo TK đặc quyền, xem nhật ký cảnh báo dò mã và nhật ký thao tác quản trị.</p>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            <div style="font-size:12.5px">Cổng tạo TK đặc quyền: <strong>${settings.lockPrivilegedRegister ? '🔒 Đang KHÓA' : '✅ Đang MỞ'}</strong></div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button class="btn-primary btn-sm" onclick="toggleAdminSetting('lockPrivilegedRegister', ${!settings.lockPrivilegedRegister})">
-                <i class="fas ${settings.lockPrivilegedRegister ? 'fa-unlock' : 'fa-lock'}"></i>
-                ${settings.lockPrivilegedRegister ? 'Mở cổng tạo TK' : 'Khóa cổng tạo TK'}
-              </button>
-              <button class="btn-secondary btn-sm" onclick="openSecurityLogsModal()"><i class="fas fa-user-secret"></i> Nhật ký bảo mật</button>
               <button class="btn-secondary btn-sm" onclick="openAdminAuditLogsModal()"><i class="fas fa-clipboard-list"></i> Nhật ký Admin</button>
+              <button class="btn-secondary btn-sm" onclick="openSecurityLogsModal()"><i class="fas fa-user-secret"></i> Bảo mật (${secCount})</button>
+              <button class="btn-success btn-sm" onclick="downloadFullSystemBackup()"><i class="fas fa-download"></i> Backup JSON</button>
+              <button class="btn-primary btn-sm" onclick="openAddUpdateLogModal()"><i class="fas fa-plus"></i> Update Log</button>
             </div>
-          </div>
-        </div>
-
-        <div class="tool-card red">
-          <div>
-            <h4><i class="fas fa-exclamation-triangle" style="color:var(--danger)"></i> Vùng nguy hiểm: Reset điểm lớp</h4>
-            <p>Xóa toàn bộ điểm số và lịch sử xếp hạng tuần của 1 lớp học (thao tác không thể hoàn tác).</p>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px">
-            <select id="at-reset-grades-class" class="form-select">${classesOpts}</select>
-            <button class="btn-danger btn-sm" onclick="adminResetClassGrades()"><i class="fas fa-trash-alt"></i> Xóa toàn bộ điểm lớp</button>
           </div>
         </div>
       </div>
+
+      <!-- Panel 4: Bảo trì & Dọn dữ liệu lớp (gom chung 1 chỗ an toàn) -->
+      <div class="admin-section" style="border-top-color:var(--danger);background:linear-gradient(175deg,#FFFDFD,#FFF2F2)">
+        <div class="admin-section-header">
+          <div class="admin-section-title" style="color:var(--danger)"><i class="fas fa-exclamation-triangle"></i> 4. Vùng Bảo Trì Dữ Liệu Theo Lớp (Danger Zone)</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <select id="at-clean-class" class="form-select">${classesOpts}</select>
+            <button class="btn-secondary btn-sm" onclick="adminClearClassChat()"><i class="fas fa-comment-slash"></i> Xóa chat lớp</button>
+            <button class="btn-secondary btn-sm" onclick="adminResetCurrentConduct()"><i class="fas fa-undo"></i> Reset trật tự tuần</button>
+            <button class="btn-danger btn-sm" onclick="adminResetClassGrades()"><i class="fas fa-trash-alt"></i> Xóa toàn bộ điểm lớp</button>
+          </div>
+        </div>
+        <p class="text-muted" style="margin:0;font-size:12.5px">Mọi thao tác dọn dẹp dữ liệu trên đều yêu cầu xác nhận 2 lớp để tránh bấm nhầm ngoài ý muốn.</p>
+      </div>
     </div>
   `;
+}
+
+function filterAdminToolUserDropdowns() {
+  const q = (document.getElementById('at-user-filter')?.value || '').trim().toLowerCase();
+  ['at-rename-uid', 'at-role-uid'].forEach(selId => {
+    const sel = document.getElementById(selId);
+    if (!sel) return;
+    Array.from(sel.options).forEach((opt, idx) => {
+      if (idx === 0) return;
+      const hay = (opt.dataset.hay || opt.textContent || '').toLowerCase();
+      opt.hidden = Boolean(q && !hay.includes(q));
+    });
+  });
 }
 
 async function toggleAdminSetting(key, val) {
   try {
     const res = await apiCall('/api/admin/settings', 'PUT', { [key]: val });
     if (res.success) {
+      cachedAdminSettingsSnapshot = res.settings || { ...(cachedAdminSettingsSnapshot || {}), [key]: val };
       showToast('Đã cập nhật cấu hình hệ thống! ✅', 'success');
+      renderStaffCommandBanner();
       renderAdminTools();
     } else {
       showToast('Lỗi: ' + res.message, 'error');
@@ -1872,7 +2307,7 @@ async function adminResetCurrentConduct() {
 }
 
 async function adminResetClassGrades() {
-  const classId = document.getElementById('at-reset-grades-class')?.value;
+  const classId = document.getElementById('at-clean-class')?.value;
   if (!classId) return;
   const clsName = allClasses[classId]?.name || '';
   const ok = await confirmDialog({

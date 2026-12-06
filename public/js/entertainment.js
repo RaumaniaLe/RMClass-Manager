@@ -1,8 +1,14 @@
-// entertainment.js — Khung Giải Trí & Trang Truyện Cười Long MX (1.3.0)
+// entertainment.js — Khung Giải Trí: Truyện Cười Long MX (Auto Weekly + 30d TTL) & 3 Minigame T7-CN (Toán, KHTN, Tiếng Anh)
 
 let cachedLongMxJokes = [];
+let cachedEntSchedule = null;
+let cachedMinigameData = null; // { status, games }
 let activeJokeCategory = '';
 let activeMiniJokeIndex = 0;
+let activeEntertainmentTab = 'jokes'; // 'jokes' | 'games'
+
+let entCountdownInterval = null;
+let activeGameSession = null; // { game, roundToken, questions, currentIdx, answers, secondsLeft, timerId, submitted, result }
 
 async function fetchLongMxJokes(force = false) {
   if (!force && cachedLongMxJokes.length > 0) return cachedLongMxJokes;
@@ -10,6 +16,12 @@ async function fetchLongMxJokes(force = false) {
     const res = await apiCall('/api/entertainment');
     if (res.success && Array.isArray(res.jokes)) {
       cachedLongMxJokes = res.jokes;
+      cachedEntSchedule = res.schedule || null;
+      if (res.weekendStatus) {
+        cachedMinigameData = cachedMinigameData
+          ? { ...cachedMinigameData, status: res.weekendStatus }
+          : { status: res.weekendStatus, games: [] };
+      }
     }
   } catch (err) {
     console.error('fetchLongMxJokes error:', err);
@@ -17,11 +29,43 @@ async function fetchLongMxJokes(force = false) {
   return cachedLongMxJokes;
 }
 
+async function fetchMinigameStatus(force = true) {
+  if (!force && cachedMinigameData?.games?.length) return cachedMinigameData;
+  try {
+    const res = await apiCall('/api/entertainment/minigames/status');
+    if (res.success) {
+      cachedMinigameData = { status: res.status, games: res.games || [] };
+    }
+  } catch (err) {
+    console.error('fetchMinigameStatus error:', err);
+  }
+  return cachedMinigameData;
+}
+
+function formatCountdownDHMS(targetMs) {
+  if (!targetMs) return '—';
+  const diff = Math.max(0, targetMs - Date.now());
+  if (diff <= 0) return 'Sắp chuyển trạng thái...';
+  const d = Math.floor(diff / 86400000);
+  const h = Math.floor((diff % 86400000) / 3600000);
+  const m = Math.floor((diff % 3600000) / 60000);
+  const s = Math.floor((diff % 60000) / 1000);
+  const hh = String(h).padStart(2, '0');
+  const mm = String(m).padStart(2, '0');
+  const ss = String(s).padStart(2, '0');
+  return d > 0 ? `${d} ngày ${hh}:${mm}:${ss}` : `${hh}:${mm}:${ss}`;
+}
+
 async function renderEntertainmentMiniWidget() {
   const container = document.getElementById('entertainment-mini-widget');
   if (!container) return;
 
   const jokes = await fetchLongMxJokes();
+  const wk = cachedMinigameData?.status;
+  const wkBadge = wk?.isWeekendOpen
+    ? `<span class="badge badge-success">🟢 Minigame T7–CN ĐANG MỞ</span>`
+    : `<span class="badge badge-warning">🔒 Minigame mở vào T7 &amp; CN</span>`;
+
   if (!jokes || jokes.length === 0) {
     container.innerHTML = '';
     return;
@@ -31,26 +75,40 @@ async function renderEntertainmentMiniWidget() {
   container.innerHTML = `
     <div class="entertainment-mini-card">
       <div class="honor-header" style="margin-bottom:8px">
-        <h3 style="color:#BF360C;font-size:17px">🎭 Giải Trí — Truyện Cười Long MX</h3>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h3 style="color:#BF360C;font-size:17px">🎭 Giải Trí — Truyện Cười Long MX</h3>
+          ${wkBadge}
+        </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
           <button type="button" class="btn-secondary btn-sm" style="border-color:#FF8F00;color:#E65100" onclick="nextMiniLongMxJoke()">
-            <i class="fas fa-dice"></i> Truyện khác
+            <i class="fas fa-dice"></i> Số khác
+          </button>
+          <button type="button" class="btn-secondary btn-sm" style="border-color:#1565C0;color:#0D47A1" onclick="openEntertainmentGamesTab()">
+            <i class="fas fa-gamepad"></i> Minigame T7–CN
           </button>
           <button type="button" class="btn-primary btn-sm" style="background:linear-gradient(135deg,#FF6F00,#D81B60);border:none" onclick="navigateTo('entertainment')">
-            <i class="fas fa-laugh-squint"></i> Vào trang Long MX
+            <i class="fas fa-laugh-squint"></i> Vào trang Giải trí
           </button>
         </div>
       </div>
       <div class="entertainment-mini-preview">
-        <div style="font-weight:800;color:#E65100;margin-bottom:4px">😂 ${escapeHtml(joke.title)}</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
+          <div style="font-weight:800;color:#E65100">😂 ${escapeHtml(joke.title)}</div>
+          ${joke.issueNumber ? `<span class="badge badge-warning">📅 Số tuần #${joke.issueNumber}</span>` : ''}
+        </div>
         <div>${escapeHtml(joke.content)}</div>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-secondary);flex-wrap:wrap;gap:8px">
-        <span>Chủ đề: <strong>${escapeHtml(joke.category)}</strong> • Tác giả: ${escapeHtml(joke.authorName || 'Long MX')}</span>
+        <span>Chủ đề: <strong>${escapeHtml(joke.category)}</strong> • Tác giả: ${escapeHtml(joke.authorName || 'Long MX')} • ⏳ Tự xóa sau 30 ngày (${joke.daysLeft ?? 30} ngày nữa)</span>
         <span>😂 ${joke.hahaCount || 0} lượt Haha</span>
       </div>
     </div>
   `;
+}
+
+function openEntertainmentGamesTab() {
+  activeEntertainmentTab = 'games';
+  navigateTo('entertainment');
 }
 
 function nextMiniLongMxJoke() {
@@ -62,8 +120,17 @@ function nextMiniLongMxJoke() {
 async function initEntertainmentPage() {
   const container = document.getElementById('entertainment-content');
   if (!container) return;
-  container.innerHTML = `<div class="empty-state"><span>⏳</span><p>Đang mở kho Truyện Cười Long MX...</p></div>`;
-  await fetchLongMxJokes(true);
+  container.innerHTML = `<div class="empty-state"><span>⏳</span><p>Đang mở góc Giải trí &amp; Minigame cuối tuần...</p></div>`;
+  await Promise.all([fetchLongMxJokes(true), fetchMinigameStatus(true)]);
+  renderEntertainmentPage();
+}
+
+function switchEntertainmentTab(tab) {
+  if (activeGameSession && !activeGameSession.submitted && tab !== 'games') {
+    showToast('Vui lòng nộp bài hoặc thoát lượt Minigame hiện tại trước khi chuyển tab!', 'warning');
+    return;
+  }
+  activeEntertainmentTab = tab;
   renderEntertainmentPage();
 }
 
@@ -72,65 +139,135 @@ function setJokeCategoryFilter(cat) {
   renderEntertainmentPage();
 }
 
+function stopEntertainmentCountdown() {
+  if (entCountdownInterval) {
+    clearInterval(entCountdownInterval);
+    entCountdownInterval = null;
+  }
+}
+
+function startEntertainmentCountdowns() {
+  stopEntertainmentCountdown();
+  entCountdownInterval = setInterval(() => {
+    const elNextWeek = document.getElementById('ent-next-weekly-cd');
+    if (elNextWeek && cachedEntSchedule?.nextWeeklyPostAt) {
+      elNextWeek.textContent = formatCountdownDHMS(cachedEntSchedule.nextWeeklyPostAt);
+    }
+    const elWeekend = document.getElementById('ent-weekend-cd');
+    const st = cachedMinigameData?.status;
+    if (elWeekend && st) {
+      elWeekend.textContent = st.isWeekendOpen
+        ? formatCountdownDHMS(st.closesAt)
+        : formatCountdownDHMS(st.nextOpenAt);
+    }
+  }, 1000);
+}
+
 function renderEntertainmentPage() {
   const container = document.getElementById('entertainment-content');
   if (!container) return;
 
-  const categories = ['', 'Long MX Đặc Biệt', 'Học đường', 'Hỏi xoáy đáp xoay', 'Đời thường'];
-  const list = cachedLongMxJokes.filter(j => !activeJokeCategory || j.category === activeJokeCategory);
-  const staff = isStaff();
-  const myUid = currentUser?.uid;
-
-  container.innerHTML = `
+  const wkStatus = cachedMinigameData?.status || {};
+  const headerTabs = `
     <div class="longmx-hero">
       <div>
-        <div class="release-banner-badge" style="margin-bottom:8px">🎭 GÓC GIẢI TRÍ HỌC ĐƯỜNG • LONG MX</div>
-        <h2 style="font-size:26px;font-weight:800;margin-bottom:4px">😂 Truyện Cười Long MX</h2>
-        <p style="font-size:13.5px;opacity:0.93">Xả stress sau giờ kiểm tra căng thẳng với tuyển tập truyện cười Long MX &amp; đóng góp từ cả lớp!</p>
+        <div class="release-banner-badge" style="margin-bottom:8px">🎭 GIẢI TRÍ &amp; TRÍ TUỆ HỌC ĐƯỜNG • 1.3.1</div>
+        <h2 style="font-size:26px;font-weight:800;margin-bottom:4px">😂 Truyện Cười Long MX &amp; Sân Chơi Cuối Tuần</h2>
+        <p style="font-size:13.5px;opacity:0.93">Truyện cười Long MX tự động đăng ngẫu nhiên mỗi tuần &amp; tự xóa sau 30 ngày • 3 Minigame Toán – KHTN – T.Anh mở vào Thứ 7 &amp; CN!</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#BF360C;font-weight:800;border:none;padding:9px 14px;border-radius:10px;cursor:pointer" onclick="openRandomJokeSpotlight()">
-          <i class="fas fa-dice"></i> Kể ngẫu nhiên
+        <button type="button" class="btn-sm ${activeEntertainmentTab === 'jokes' ? '' : 'btn-outline-light'}"
+          style="background:${activeEntertainmentTab === 'jokes' ? '#FFF8E1' : 'rgba(255,255,255,0.18)'};color:${activeEntertainmentTab === 'jokes' ? '#BF360C' : 'white'};font-weight:800;border:1px solid rgba(255,255,255,0.45);padding:9px 14px;border-radius:10px;cursor:pointer"
+          onclick="switchEntertainmentTab('jokes')">
+          😂 Truyện Cười Long MX (${cachedLongMxJokes.length})
         </button>
-        ${currentUser ? `
-          <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.45);padding:9px 14px;border-radius:10px;cursor:pointer" onclick="openCreateLongMxJokeModal()">
-            <i class="fas fa-plus"></i> Đóng góp truyện
-          </button>
-        ` : `
-          <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.45);padding:9px 14px;border-radius:10px;cursor:pointer" onclick="openQuickAuthTab('login')">
-            <i class="fas fa-sign-in-alt"></i> Đăng nhập để góp truyện
-          </button>
-        `}
+        <button type="button" class="btn-sm"
+          style="background:${activeEntertainmentTab === 'games' ? '#FFF8E1' : 'rgba(255,255,255,0.18)'};color:${activeEntertainmentTab === 'games' ? '#0D47A1' : 'white'};font-weight:800;border:1px solid rgba(255,255,255,0.45);padding:9px 14px;border-radius:10px;cursor:pointer"
+          onclick="switchEntertainmentTab('games')">
+          🎮 Minigame T7–CN ${wkStatus.isWeekendOpen ? '🟢' : '🔒'}
+        </button>
+      </div>
+    </div>
+  `;
+
+  if (activeEntertainmentTab === 'games') {
+    container.innerHTML = headerTabs + renderWeekendMinigamesSection();
+  } else {
+    container.innerHTML = headerTabs + renderLongMxJokesSection();
+  }
+
+  startEntertainmentCountdowns();
+}
+
+function renderLongMxJokesSection() {
+  const categories = ['', 'Long MX Đặc Biệt', 'Học đường', 'Hỏi xoáy đáp xoay', 'Đời thường'];
+  const qSearch = (document.getElementById('ent-search-input')?.value || '').trim().toLowerCase();
+  const list = cachedLongMxJokes.filter(j => {
+    if (activeJokeCategory && j.category !== activeJokeCategory) return false;
+    if (qSearch && !`${j.title || ''} ${j.content || ''} ${j.authorName || ''}`.toLowerCase().includes(qSearch)) return false;
+    return true;
+  });
+
+  const staff = isStaff();
+  const adminUser = typeof isAdmin === 'function' && isAdmin();
+  const myUid = currentUser?.uid;
+  const sch = cachedEntSchedule || {};
+
+  return `
+    <div class="ent-schedule-bar">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <span class="badge badge-primary">📅 Phát hành tuần tự động (mỗi Thứ 2)</span>
+        <span class="badge badge-warning">⏳ Tự xóa các số cũ sau 30 ngày</span>
+        ${sch.nextWeeklyPostAt ? `<span style="font-size:12.5px;color:var(--text-secondary)">Số tuần tới sau: <strong id="ent-next-weekly-cd">${formatCountdownDHMS(sch.nextWeeklyPostAt)}</strong></span>` : ''}
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn-secondary btn-sm" onclick="openRandomJokeSpotlight()"><i class="fas fa-dice"></i> Kể ngẫu nhiên</button>
+        ${adminUser ? `<button type="button" class="btn-success btn-sm" onclick="triggerWeeklyLongMxNow()"><i class="fas fa-bolt"></i> Đăng số mới ngay</button>` : ''}
+        ${currentUser ? `<button type="button" class="btn-primary btn-sm" onclick="openCreateLongMxJokeModal()"><i class="fas fa-plus"></i> Góp truyện</button>` : `<button type="button" class="btn-primary btn-sm" onclick="openQuickAuthTab('login')"><i class="fas fa-sign-in-alt"></i> Đăng nhập góp truyện</button>`}
       </div>
     </div>
 
-    <div class="subject-pill-bar">
-      ${categories.map(cat => `
-        <button type="button" class="subject-pill ${activeJokeCategory === cat ? 'active' : ''}" onclick="setJokeCategoryFilter('${escapeHtml(cat)}')">
-          ${cat ? escapeHtml(cat) : '📚 Tất cả (' + cachedLongMxJokes.length + ')'}
-        </button>
-      `).join('')}
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <div class="subject-pill-bar" style="margin-bottom:0">
+        ${categories.map(cat => `
+          <button type="button" class="subject-pill ${activeJokeCategory === cat ? 'active' : ''}" onclick="setJokeCategoryFilter('${escapeHtml(cat)}')">
+            ${cat ? escapeHtml(cat) : '📚 Tất cả (' + cachedLongMxJokes.length + ')'}
+          </button>
+        `).join('')}
+      </div>
+      <input type="text" id="ent-search-input" class="form-input" style="max-width:240px;padding:7px 12px" placeholder="Tìm tiêu đề, nội dung..." oninput="renderEntertainmentPage()" value="${escapeHtml(qSearch)}"/>
     </div>
 
-    ${list.length === 0 ? `<div class="empty-state"><span>😄</span><p>Chưa có truyện nào trong mục này.</p></div>` : `
+    ${list.length === 0 ? `<div class="empty-state"><span>😄</span><p>Không tìm thấy truyện cười phù hợp.</p></div>` : `
       <div class="jokes-grid">
         ${list.map(j => {
-          const canDelete = !j.builtin && currentUser && (staff || j.authorUid === myUid);
+          const canDelete = currentUser && (staff || j.authorUid === myUid);
+          const isWeekly = j.source === 'weekly_auto';
+          const daysLeft = j.daysLeft ?? 30;
           return `
             <div class="joke-card">
               <div>
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:6px">
-                  <span class="badge badge-warning">${escapeHtml(j.category || 'Long MX Đặc Biệt')}</span>
+                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:8px;flex-wrap:wrap">
+                  <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+                    ${isWeekly ? `<span class="badge badge-primary">📅 Số #${j.issueNumber || '?'}</span>` : '<span class="badge badge-success">✍️ Thành viên góp</span>'}
+                    <span class="badge badge-warning">${escapeHtml(j.category || 'Long MX Đặc Biệt')}</span>
+                  </div>
                   ${canDelete ? `<button class="btn-icon" title="Xóa truyện" onclick="deleteLongMxJoke('${j.id}')"><i class="fas fa-trash" style="color:var(--danger);font-size:12px"></i></button>` : ''}
                 </div>
                 <div class="joke-title">😂 ${escapeHtml(j.title)}</div>
                 <div class="joke-body">${escapeHtml(j.content)}</div>
               </div>
-              <div class="joke-footer">
-                <span class="text-muted">✍️ ${escapeHtml(j.authorName || 'Long MX')}</span>
-                <button type="button" class="joke-react-btn ${j.hasReacted ? 'reacted' : ''}" onclick="toggleJokeHaha('${j.id}')">
-                  😂 Haha (${j.hahaCount || 0})
-                </button>
+              <div>
+                <div style="font-size:11px;color:var(--text-secondary);margin-bottom:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
+                  <span>📆 ${j.createdAt ? new Date(j.createdAt).toLocaleDateString('vi-VN') : '—'}</span>
+                  <span style="color:${daysLeft <= 5 ? 'var(--danger)' : '#E65100'};font-weight:700">⏳ Tự xóa sau ${daysLeft} ngày</span>
+                </div>
+                <div class="joke-footer">
+                  <span class="text-muted">✍️ ${escapeHtml(j.authorName || 'Long MX')}</span>
+                  <button type="button" class="joke-react-btn ${j.hasReacted ? 'reacted' : ''}" onclick="toggleJokeHaha('${j.id}')">
+                    😂 Haha (${j.hahaCount || 0})
+                  </button>
+                </div>
               </div>
             </div>
           `;
@@ -138,6 +275,342 @@ function renderEntertainmentPage() {
       </div>
     `}
   `;
+}
+
+// ===== 3 MINIGAME CUỐI TUẦN T7 & CN (TOÁN - KHTN - TIẾNG ANH) =====
+function renderWeekendMinigamesSection() {
+  if (activeGameSession) {
+    return renderMinigameArena();
+  }
+
+  const data = cachedMinigameData || { status: {}, games: [] };
+  const st = data.status || {};
+  const games = data.games || [];
+  const open = Boolean(st.isWeekendOpen);
+
+  const cardThemes = {
+    math: { color: '#1565C0', bg: 'linear-gradient(155deg,#EEF5FF,#DCEBFF)', border: '#90CAF9', badge: 'Toán học' },
+    science: { color: '#00695C', bg: 'linear-gradient(155deg,#ECFDF5,#D1FAE5)', border: '#80CBC4', badge: 'Vật lý • Hóa • Sinh' },
+    english: { color: '#C2185B', bg: 'linear-gradient(155deg,#FFF1F5,#FFE0EB)', border: '#F48FB1', badge: 'Grammar • Vocab • Fix' }
+  };
+
+  return `
+    <div class="weekend-status-banner ${open ? 'open' : 'locked'}">
+      <div>
+        <div style="font-weight:800;font-size:16px;margin-bottom:3px">
+          ${open
+            ? `🟢 SÂN CHƠI CUỐI TUẦN ĐANG MỞ (${escapeHtml(st.vietnamDayName || 'Cuối tuần')})`
+            : `🔒 MINIGAME CHỈ MỞ VÀO THỨ 7 &amp; CHỦ NHẬT HÀNG TUẦN`}
+        </div>
+        <div style="font-size:13px;opacity:0.9">
+          ${open
+            ? `Khung giờ vàng cuối tuần (00:00 T7 → 23:59 CN, giờ VN). Đóng cổng sau: <strong id="ent-weekend-cd">${formatCountdownDHMS(st.closesAt)}</strong>`
+            : `Hôm nay là <strong>${escapeHtml(st.vietnamDayName || '')}</strong>. Quay lại vào Thứ 7 để tranh tài Bảng Vàng! Mở cửa sau: <strong id="ent-weekend-cd">${formatCountdownDHMS(st.nextOpenAt)}</strong>`}
+        </div>
+      </div>
+      <span class="badge" style="background:rgba(255,255,255,0.22);color:white;border:1px solid rgba(255,255,255,0.4)">
+        🏆 Bảng Vàng tuần ${escapeHtml(st.weekendKey || '')}
+      </span>
+    </div>
+
+    <div class="minigames-grid">
+      ${games.map(g => {
+        const theme = cardThemes[g.id] || cardThemes.math;
+        const board = g.leaderboard || [];
+        return `
+          <div class="minigame-card" style="background:${theme.bg};border:1.5px solid ${theme.border};border-top:5px solid ${theme.color}">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px">
+                <span style="font-size:34px;line-height:1">${g.icon}</span>
+                <span class="badge" style="background:white;color:${theme.color};border:1px solid ${theme.border}">${escapeHtml(theme.badge)}</span>
+              </div>
+              <h3 style="font-size:18px;font-weight:800;color:${theme.color};margin-bottom:4px">${escapeHtml(g.name)}</h3>
+              <p class="text-muted" style="font-size:12.5px;margin-bottom:12px">
+                ${g.questionCount} câu hỏi ngẫu nhiên • ⏱️ ${g.timeLimitSec} giây • Điểm cộng Combo + Tốc độ
+              </p>
+
+              <div class="minigame-my-stats">
+                <span>🎯 Kỷ lục của bạn: <strong>${g.myBestScore !== null ? g.myBestScore + ' điểm' : 'Chưa chơi'}</strong></span>
+                <span>🎮 ${g.myPlays || 0} lượt</span>
+              </div>
+
+              <div class="minigame-board">
+                <div style="font-size:12px;font-weight:800;color:${theme.color};margin-bottom:6px">🏆 Top Bảng Vàng cuối tuần (${g.totalPlayers || 0} người chơi)</div>
+                ${board.length === 0 ? `<div class="text-muted" style="font-size:12px">Chưa có ai ghi điểm cuối tuần này. Hãy mở bát!</div>` : `
+                  ${board.map((row, i) => `
+                    <div class="minigame-board-row">
+                      <span>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i + 1}`} ${escapeHtml(row.name)}</span>
+                      <strong>${row.bestScore}đ <small class="text-muted">(${row.bestTimeSec}s)</small></strong>
+                    </div>
+                  `).join('')}
+                `}
+              </div>
+            </div>
+
+            <div style="margin-top:14px">
+              ${!open ? `
+                <button type="button" class="btn-secondary" style="width:100%;opacity:0.75;cursor:not-allowed" disabled>
+                  <i class="fas fa-lock"></i> Mở vào Thứ 7 &amp; Chủ Nhật
+                </button>
+              ` : !currentUser ? `
+                <button type="button" class="btn-primary" style="width:100%" onclick="openQuickAuthTab('login')">
+                  <i class="fas fa-sign-in-alt"></i> Đăng nhập để chơi
+                </button>
+              ` : `
+                <button type="button" class="btn-primary" style="width:100%;background:${theme.color};border:none" onclick="startWeekendMinigame('${g.id}')">
+                  <i class="fas fa-play"></i> Bắt đầu thử thách ${escapeHtml(g.subject)}
+                </button>
+              `}
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+async function startWeekendMinigame(gameId) {
+  if (!currentUser) {
+    openQuickAuthTab('login');
+    return;
+  }
+  try {
+    const res = await apiCall(`/api/entertainment/minigames/${gameId}/play`);
+    if (!res.success) {
+      showToast(res.message || 'Không thể bắt đầu minigame!', 'warning');
+      await fetchMinigameStatus(true);
+      renderEntertainmentPage();
+      return;
+    }
+
+    if (activeGameSession?.timerId) clearInterval(activeGameSession.timerId);
+    activeGameSession = {
+      game: res.game,
+      roundToken: res.roundToken,
+      questions: res.questions || [],
+      currentIdx: 0,
+      answers: new Array((res.questions || []).length).fill(-1),
+      secondsLeft: res.timeLimitSec || 120,
+      timerId: null,
+      submitted: false,
+      submitting: false,
+      result: null
+    };
+
+    activeGameSession.timerId = setInterval(() => {
+      if (!activeGameSession || activeGameSession.submitted) return;
+      activeGameSession.secondsLeft = Math.max(0, activeGameSession.secondsLeft - 1);
+      const tEl = document.getElementById('mg-timer-val');
+      if (tEl) {
+        const m = String(Math.floor(activeGameSession.secondsLeft / 60)).padStart(2, '0');
+        const s = String(activeGameSession.secondsLeft % 60).padStart(2, '0');
+        tEl.textContent = `${m}:${s}`;
+        if (activeGameSession.secondsLeft <= 20) tEl.style.color = '#D32F2F';
+      }
+      if (activeGameSession.secondsLeft === 0) {
+        submitWeekendMinigame(true);
+      }
+    }, 1000);
+
+    renderEntertainmentPage();
+  } catch {
+    showToast('Lỗi kết nối máy chủ!', 'error');
+  }
+}
+
+function selectMinigameOption(optIdx) {
+  if (!activeGameSession || activeGameSession.submitted) return;
+  activeGameSession.answers[activeGameSession.currentIdx] = optIdx;
+  renderEntertainmentPage();
+}
+
+function gotoMinigameQuestion(idx) {
+  if (!activeGameSession || activeGameSession.submitted) return;
+  if (idx < 0 || idx >= activeGameSession.questions.length) return;
+  activeGameSession.currentIdx = idx;
+  renderEntertainmentPage();
+}
+
+async function exitMinigameSession() {
+  if (activeGameSession && !activeGameSession.submitted) {
+    const ok = await confirmDialog({
+      title: 'Thoát lượt chơi hiện tại?',
+      icon: 'fa-sign-out-alt',
+      tone: 'warning',
+      message: 'Tiến độ câu trả lời ở lượt chơi này sẽ không được chấm điểm.'
+    });
+    if (!ok) return;
+  }
+  if (activeGameSession?.timerId) clearInterval(activeGameSession.timerId);
+  activeGameSession = null;
+  await fetchMinigameStatus(true);
+  renderEntertainmentPage();
+}
+
+async function submitWeekendMinigame(autoTimeout = false) {
+  if (!activeGameSession || activeGameSession.submitted || activeGameSession.submitting) return;
+  const unanswered = activeGameSession.answers.filter(a => a < 0).length;
+  if (!autoTimeout && unanswered > 0) {
+    const ok = await confirmDialog({
+      title: 'Nộp bài sớm?',
+      icon: 'fa-paper-plane',
+      tone: 'primary',
+      message: `Bạn vẫn còn ${unanswered} câu chưa chọn đáp án. Bạn có muốn nộp bài để chấm điểm ngay không?`,
+      confirmText: 'Nộp bài ngay'
+    });
+    if (!ok) return;
+  }
+
+  activeGameSession.submitting = true;
+  if (activeGameSession.timerId) {
+    clearInterval(activeGameSession.timerId);
+    activeGameSession.timerId = null;
+  }
+
+  try {
+    const res = await apiCall(`/api/entertainment/minigames/${activeGameSession.game.id}/submit`, 'POST', {
+      roundToken: activeGameSession.roundToken,
+      answers: activeGameSession.answers
+    });
+    activeGameSession.submitting = false;
+    if (res.success && res.result) {
+      activeGameSession.submitted = true;
+      activeGameSession.result = res.result;
+      await fetchMinigameStatus(true);
+      renderEntertainmentPage();
+      showToast(`Hoàn thành! Bạn đạt ${res.result.totalScore} điểm! 🏆`, 'success');
+    } else {
+      showToast('Lỗi chấm điểm: ' + (res.message || ''), 'error');
+    }
+  } catch {
+    activeGameSession.submitting = false;
+    showToast('Lỗi kết nối khi nộp bài!', 'error');
+  }
+}
+
+function renderMinigameArena() {
+  const s = activeGameSession;
+  if (!s) return '';
+
+  if (s.submitted && s.result) {
+    const r = s.result;
+    const acc = Math.round((r.correctCount / r.totalQuestions) * 100);
+    return `
+      <div class="minigame-arena-card">
+        <div style="text-align:center;margin-bottom:20px">
+          <div style="font-size:48px;margin-bottom:6px">${acc >= 75 ? '🏆' : acc >= 50 ? '🎉' : '💪'}</div>
+          <h3 style="font-size:22px;font-weight:800;color:var(--primary-dark)">Kết Quả ${escapeHtml(s.game.name)}</h3>
+          <p class="text-muted">Đúng ${r.correctCount}/${r.totalQuestions} câu (${acc}%) • Thời gian: ${r.elapsedSec} giây</p>
+          <div class="admin-kpi-bar" style="max-width:620px;margin:14px auto 0">
+            <div class="admin-kpi-pill"><strong style="color:#1565C0">${r.totalScore}</strong><span>Tổng điểm lượt này</span></div>
+            <div class="admin-kpi-pill"><strong style="color:#2E7D32">${r.baseScore}</strong><span>Điểm đúng (${r.correctCount}×10)</span></div>
+            <div class="admin-kpi-pill"><strong style="color:#E65100">+${r.streakBonus}</strong><span>Combo chuỗi</span></div>
+            <div class="admin-kpi-pill"><strong style="color:#6A1B9A">+${r.timeBonus}</strong><span>Thưởng tốc độ</span></div>
+            <div class="admin-kpi-pill"><strong style="color:#D81B60">${r.bestScore}</strong><span>Kỷ lục cuối tuần</span></div>
+          </div>
+          <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px">
+            <button type="button" class="btn-primary" onclick="startWeekendMinigame('${s.game.id}')"><i class="fas fa-redo"></i> Chơi lượt mới</button>
+            <button type="button" class="btn-secondary" onclick="exitMinigameSession()"><i class="fas fa-trophy"></i> Quay về Bảng Vàng</button>
+          </div>
+        </div>
+
+        <div style="font-weight:800;font-size:15px;color:var(--primary-dark);margin-bottom:10px">📖 Đáp án &amp; Giải thích chi tiết</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          ${r.details.map(d => `
+            <div style="padding:12px 14px;border-radius:10px;background:${d.isCorrect ? '#F1F8E9' : '#FFF5F5'};border:1.5px solid ${d.isCorrect ? '#A5D6A7' : '#FFCDD2'}">
+              <div style="font-weight:700;margin-bottom:4px">${d.isCorrect ? '✅' : '❌'} Câu ${d.index + 1}: ${escapeHtml(d.prompt)}</div>
+              <div style="font-size:12.5px;margin-bottom:4px">
+                <span>Bạn chọn: <strong>${d.chosenIndex >= 0 ? escapeHtml(d.options[d.chosenIndex] || '—') : 'Chưa chọn'}</strong></span>
+                &nbsp;|&nbsp;
+                <span style="color:#2E7D32">Đáp án đúng: <strong>${escapeHtml(d.options[d.correctIndex] || '')}</strong></span>
+              </div>
+              <div style="font-size:12.5px;color:var(--text-secondary)">💡 <em>${escapeHtml(d.explanation || '')}</em></div>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  const q = s.questions[s.currentIdx];
+  const answeredCount = s.answers.filter(a => a >= 0).length;
+  const pct = Math.round((answeredCount / s.questions.length) * 100);
+  const mins = String(Math.floor(s.secondsLeft / 60)).padStart(2, '0');
+  const secs = String(s.secondsLeft % 60).padStart(2, '0');
+  const labels = ['A', 'B', 'C', 'D'];
+
+  return `
+    <div class="minigame-arena-card">
+      <div class="minigame-arena-header">
+        <div>
+          <span class="badge badge-primary">${s.game.icon} ${escapeHtml(s.game.name)}</span>
+          <strong style="margin-left:8px;color:var(--primary-dark)">Câu ${s.currentIdx + 1} / ${s.questions.length}</strong>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div class="minigame-timer-pill" id="mg-timer-val" style="color:${s.secondsLeft <= 20 ? '#D32F2F' : '#1565C0'}">
+            ⏱️ ${mins}:${secs}
+          </div>
+          <button type="button" class="btn-secondary btn-sm" onclick="exitMinigameSession()"><i class="fas fa-times"></i> Thoát</button>
+        </div>
+      </div>
+
+      <div style="height:8px;background:#E2E8F0;border-radius:999px;overflow:hidden;margin:12px 0 16px">
+        <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#1565C0,#2E7D32);transition:width 0.25s"></div>
+      </div>
+
+      <div class="minigame-q-dots">
+        ${s.questions.map((_, i) => `
+          <button type="button" class="mg-dot ${i === s.currentIdx ? 'current' : ''} ${s.answers[i] >= 0 ? 'answered' : ''}" onclick="gotoMinigameQuestion(${i})">${i + 1}</button>
+        `).join('')}
+      </div>
+
+      <div class="minigame-question-box">
+        <span class="badge badge-warning" style="margin-bottom:8px">${escapeHtml(q.topic)}</span>
+        <div style="font-size:17px;font-weight:800;color:var(--text);line-height:1.5">${escapeHtml(q.prompt)}</div>
+      </div>
+
+      <div class="minigame-options-grid">
+        ${q.options.map((opt, idx) => `
+          <button type="button" class="minigame-opt-btn ${s.answers[s.currentIdx] === idx ? 'selected' : ''}" onclick="selectMinigameOption(${idx})">
+            <span class="mg-opt-letter">${labels[idx]}</span>
+            <span>${escapeHtml(opt)}</span>
+          </button>
+        `).join('')}
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:18px;gap:10px;flex-wrap:wrap">
+        <button type="button" class="btn-secondary" ${s.currentIdx === 0 ? 'disabled' : ''} onclick="gotoMinigameQuestion(${s.currentIdx - 1})">
+          <i class="fas fa-arrow-left"></i> Câu trước
+        </button>
+        <div style="display:flex;gap:8px">
+          ${s.currentIdx < s.questions.length - 1 ? `
+            <button type="button" class="btn-primary" onclick="gotoMinigameQuestion(${s.currentIdx + 1})">
+              Câu tiếp <i class="fas fa-arrow-right"></i>
+            </button>
+          ` : ''}
+          <button type="button" class="btn-success" onclick="submitWeekendMinigame(false)">
+            <i class="fas fa-check-circle"></i> Nộp bài (${answeredCount}/${s.questions.length})
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function triggerWeeklyLongMxNow() {
+  try {
+    const res = await apiCall('/api/entertainment/weekly-trigger', 'POST');
+    if (res.success) {
+      showToast('Đã phát hành thêm 1 số Truyện Cười Long MX mới! 🎉', 'success');
+      await fetchLongMxJokes(true);
+      renderEntertainmentPage();
+      renderEntertainmentMiniWidget();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
 }
 
 function openRandomJokeSpotlight() {
@@ -150,7 +623,11 @@ function openRandomJokeSpotlight() {
   openModal(`
     <div class="modal-title" style="color:#E65100"><i class="fas fa-laugh-beam"></i> Truyện Cười Long MX Ngẫu Nhiên</div>
     <div style="background:linear-gradient(155deg,#FFFDF2,#FFF4D4);border:1.5px solid #FFD54F;border-radius:12px;padding:16px">
-      <div style="margin-bottom:8px"><span class="badge badge-warning">${escapeHtml(j.category)}</span></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+        ${j.issueNumber ? `<span class="badge badge-primary">📅 Số #${j.issueNumber}</span>` : ''}
+        <span class="badge badge-warning">${escapeHtml(j.category)}</span>
+        <span class="badge">⏳ Tự xóa sau ${j.daysLeft ?? 30} ngày</span>
+      </div>
       <div style="font-size:17px;font-weight:800;color:#BF360C;margin-bottom:10px">😂 ${escapeHtml(j.title)}</div>
       <div style="font-size:14.5px;line-height:1.65;color:var(--text);white-space:pre-line">${escapeHtml(j.content)}</div>
     </div>
@@ -173,7 +650,7 @@ function openCreateLongMxJokeModal() {
   }
   openModal(`
     <div class="modal-title" style="color:#E65100"><i class="fas fa-pen-fancy"></i> Đóng Góp Truyện Cười Long MX</div>
-    <p class="text-muted" style="margin-bottom:12px">Chia sẻ câu chuyện hài hước văn minh cùng thầy cô &amp; bạn bè trong lớp!</p>
+    <p class="text-muted" style="margin-bottom:12px">Truyện đóng góp sẽ tự động hết hạn &amp; xóa sau 30 ngày giống các số hàng tuần.</p>
     <div class="form-group">
       <label>Tiêu đề truyện cười *</label>
       <input type="text" id="lmx-title" class="form-input" maxlength="120" placeholder="VD: Long MX đi thi Tiếng Anh..."/>

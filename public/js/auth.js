@@ -98,7 +98,7 @@ async function handleRegister() {
     errEl.style.display = 'flex'; return;
   }
   if (!termsChecked) {
-    errEl.textContent = '⚠️ Vui lòng đồng ý với Điều khoản người dùng & Chính sách sử dụng!';
+    errEl.textContent = '⚠️ Vui lòng đồng ý với Chính sách Riêng tư & Điều khoản Dịch vụ!';
     errEl.style.display = 'flex'; return;
   }
   if (password.length < 6) {
