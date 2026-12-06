@@ -190,18 +190,225 @@ window.addEventListener('online', () => {
   showToast('Đã khôi phục kết nối mạng!', 'success');
 });
 
+// ===== QUẢN LÝ CÔNG TẮC HỆ THỐNG REAL-TIME & TRANG THÔNG BÁO BẢO TRÌ / KHÓA (1.4.4) =====
+let systemSettings = {
+  allowStudentGradeInput: true,
+  lockChat: false,
+  lockForum: false,
+  lockPrivilegedRegister: false,
+  maintenanceMode: false
+};
+let settingsRealtimeBound = false;
+
+function renderLockedModuleHtml(iconName, title, desc, btnLabel = 'Quay về Trang chủ', btnOnclick = "navigateTo('home')") {
+  return `
+    <div class="module-locked-screen">
+      ${rmIconBadge(iconName || 'lock', 'amber', 30)}
+      <h3>${escapeHtml(title)}</h3>
+      <p>${escapeHtml(desc)}</p>
+      ${btnLabel ? `<button type="button" class="btn-primary" onclick="${btnOnclick}">${rmIcon('home', 15)} ${escapeHtml(btnLabel)}</button>` : ''}
+    </div>
+  `;
+}
+
+async function loadPublicSystemSettings() {
+  try {
+    const r = await fetch('/api/public/settings');
+    if (r.ok) {
+      const d = await r.json();
+      if (d.success && d.settings) {
+        systemSettings = { ...systemSettings, ...d.settings };
+      }
+    }
+  } catch {}
+  applySystemSettingsUI();
+  bindSystemSettingsRealtime();
+}
+
+function bindSystemSettingsRealtime() {
+  if (settingsRealtimeBound || !firebaseDb) return;
+  settingsRealtimeBound = true;
+  firebaseDb.ref('settings').on('value', (snap) => {
+    const raw = snap.val() || {};
+    const prev = { ...systemSettings };
+    systemSettings = {
+      allowStudentGradeInput: raw.allowStudentGradeInput !== false,
+      lockChat: raw.lockChat === true,
+      lockForum: raw.lockForum === true,
+      lockPrivilegedRegister: raw.lockPrivilegedRegister === true,
+      maintenanceMode: raw.maintenanceMode === true
+    };
+    applySystemSettingsUI();
+    if (prev.lockChat !== systemSettings.lockChat && currentPageName === 'chat' && typeof loadClassChat === 'function') {
+      loadClassChat();
+    }
+    if (prev.lockForum !== systemSettings.lockForum && currentPageName === 'forum' && typeof renderForumPosts === 'function') {
+      renderForumPosts();
+    }
+    if (prev.allowStudentGradeInput !== systemSettings.allowStudentGradeInput && currentPageName === 'grades' && currentGradesUid && typeof loadStudentGrades === 'function') {
+      loadStudentGrades();
+    }
+  });
+}
+
+function applySystemSettingsUI() {
+  const maintOverlay = document.getElementById('maintenance-overlay');
+  const appEl = document.getElementById('app');
+  const adminBar = document.getElementById('admin-maintenance-bar');
+  const maintUserActions = document.getElementById('maint-user-actions');
+  const isAdm = currentUser?.role === 'admin';
+  const maintOn = Boolean(systemSettings.maintenanceMode);
+
+  if (maintOverlay && appEl) {
+    if (maintOn && !isAdm) {
+      maintOverlay.classList.remove('hidden');
+      appEl.style.display = 'none';
+      if (typeof hydrateRmIcons === 'function') hydrateRmIcons(maintOverlay);
+      if (maintUserActions) {
+        maintUserActions.innerHTML = currentUser
+          ? `<button type="button" class="btn-secondary btn-sm" onclick="handleLogout()"><i class="fas fa-sign-out-alt"></i> Đăng xuất tài khoản (${escapeHtml(currentUser.email || '')})</button>`
+          : '';
+      }
+    } else {
+      maintOverlay.classList.add('hidden');
+      appEl.style.display = 'block';
+    }
+  }
+
+  if (adminBar) {
+    if (maintOn && isAdm) {
+      adminBar.classList.remove('hidden');
+      if (typeof hydrateRmIcons === 'function') hydrateRmIcons(adminBar);
+    } else {
+      adminBar.classList.add('hidden');
+    }
+  }
+
+  const updatePrivilegedGate = (noticeId, fieldsId, roleLabel) => {
+    const noticeEl = document.getElementById(noticeId);
+    const fieldsEl = document.getElementById(fieldsId);
+    if (!noticeEl || !fieldsEl) return;
+    if (systemSettings.lockPrivilegedRegister) {
+      fieldsEl.style.display = 'none';
+      noticeEl.innerHTML = renderLockedModuleHtml(
+        'lock',
+        `Cổng Tạo Tài Khoản ${roleLabel} Đang Tạm Đóng`,
+        'Quản trị viên hiện đã khóa cổng đăng ký tài khoản đặc quyền để bảo mật hệ thống. Nếu cần cấp tài khoản, vui lòng liên hệ trực tiếp Quản trị viên!',
+        'Quay về Đăng nhập',
+        "openQuickAuthTab('login')"
+      );
+    } else {
+      fieldsEl.style.display = '';
+      noticeEl.innerHTML = '';
+    }
+  };
+  updatePrivilegedGate('teacher-register-notice', 'teacher-register-fields', 'Giáo Viên');
+  updatePrivilegedGate('admin-register-notice', 'admin-register-fields', 'Admin');
+}
+
+async function retryFromMaintenance() {
+  await loadPublicSystemSettings();
+  if (systemSettings.maintenanceMode && currentUser?.role !== 'admin') {
+    showToast('Hệ thống vẫn đang bảo trì. Vui lòng thử lại sau!', 'warning');
+  } else {
+    showToast('Hệ thống đã hoạt động trở lại!', 'success');
+    const user = await checkSession();
+    if (user) await onUserLoggedIn(user);
+    else updateNavbar(null);
+  }
+}
+
+function openAdminMaintenanceLoginModal() {
+  openModal(`
+    <div class="modal-title">${rmRoleIcon('admin', 18)} Đăng Nhập Quản Trị Viên (Chế Độ Bảo Trì)</div>
+    <p class="text-muted" style="margin-bottom:12px">Chỉ tài khoản có vai trò <strong>Admin</strong> mới được phép đăng nhập để quản trị hoặc tắt chế độ bảo trì.</p>
+    <div class="form-group">
+      <label>Email Admin</label>
+      <input type="email" id="maint-admin-email" class="form-input" placeholder="admin@example.com"/>
+    </div>
+    <div class="form-group">
+      <label>Mật khẩu</label>
+      <input type="password" id="maint-admin-pass" class="form-input" placeholder="Nhập mật khẩu..." onkeydown="if(event.key==='Enter') submitMaintenanceAdminLogin()"/>
+    </div>
+    <div id="maint-login-err" class="error-msg" style="display:none"></div>
+    <div class="form-actions">
+      <button type="button" class="btn-primary" onclick="submitMaintenanceAdminLogin()"><i class="fas fa-sign-in-alt"></i> Đăng nhập Admin</button>
+      <button type="button" class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+async function submitMaintenanceAdminLogin() {
+  const email = document.getElementById('maint-admin-email')?.value.trim() || '';
+  const password = document.getElementById('maint-admin-pass')?.value || '';
+  const errEl = document.getElementById('maint-login-err');
+  if (errEl) errEl.style.display = 'none';
+  if (!email || !password) {
+    if (errEl) { errEl.textContent = 'Vui lòng nhập Email và Mật khẩu Admin!'; errEl.style.display = 'flex'; }
+    return;
+  }
+  try {
+    if (!firebaseAuth && typeof initFirebaseClient === 'function') {
+      await initFirebaseClient();
+    }
+    if (!firebaseAuth) throw new Error('Firebase chưa sẵn sàng, vui lòng thử lại!');
+    const cred = await firebaseAuth.signInWithEmailAndPassword(email, password);
+    const idToken = await cred.user.getIdToken();
+    const res = await fetch('/api/auth/verify-token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken, rememberMe: true })
+    });
+    const data = await res.json();
+    if (data.success && data.user?.role === 'admin') {
+      closeModal();
+      await onUserLoggedIn(data.user);
+      applySystemSettingsUI();
+      showToast('Đã đăng nhập Admin thành công!', 'success');
+    } else {
+      if (firebaseAuth) firebaseAuth.signOut().catch(() => {});
+      if (errEl) { errEl.textContent = data.message || 'Chỉ tài khoản Admin mới được truy cập khi bảo trì!'; errEl.style.display = 'flex'; }
+    }
+  } catch (err) {
+    let msg = err.message || 'Đăng nhập thất bại!';
+    if (err.code === 'auth/user-not-found') msg = 'Email Admin không tồn tại!';
+    if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') msg = 'Email hoặc mật khẩu Admin không đúng!';
+    if (err.code === 'auth/invalid-email') msg = 'Email không hợp lệ!';
+    if (err.code === 'auth/too-many-requests') msg = 'Thử sai quá nhiều lần, vui lòng đợi lát!';
+    if (errEl) { errEl.textContent = msg; errEl.style.display = 'flex'; }
+  }
+}
+
+async function quickDisableMaintenance() {
+  const res = await apiCall('/api/admin/settings', 'PUT', { maintenanceMode: false });
+  if (res.success) {
+    systemSettings.maintenanceMode = false;
+    applySystemSettingsUI();
+    showToast('Đã tắt Chế độ Bảo trì! Web đã mở lại cho toàn bộ người dùng.', 'success');
+    if (typeof renderAdminTools === 'function' && currentPageName === 'admin' && currentAdminTab === 'admin-tools') {
+      renderAdminTools();
+    }
+  } else {
+    showToast('Lỗi: ' + (res.message || ''), 'error');
+  }
+}
+
 window.addEventListener('load', async () => {
   updateInstallAppButton();
   // Chờ Firebase init
   await new Promise(r => setTimeout(r, 1200));
   
-  const user = await checkSession();
+  const [, user] = await Promise.all([loadPublicSystemSettings(), checkSession()]);
   
   // Ẩn loading
   const ls = document.getElementById('loading-screen');
-  ls.style.opacity = '0';
-  setTimeout(() => ls.style.display = 'none', 500);
-  document.getElementById('app').style.display = 'block';
+  if (ls) {
+    ls.style.opacity = '0';
+    setTimeout(() => {
+      ls.style.display = 'none';
+      applySystemSettingsUI();
+    }, 500);
+  }
 
   const urlPage = new URLSearchParams(window.location.search).get('page');
 
@@ -214,6 +421,9 @@ window.addEventListener('load', async () => {
     updateNavbar(null);
     navigateTo(urlPage && PUBLIC_PAGES.has(urlPage) ? urlPage : 'auth');
   }
+
+  applySystemSettingsUI();
+  if (typeof renderOfflineModeBar === 'function') renderOfflineModeBar();
 
   // Nút đăng xuất
   document.getElementById('btn-logout').addEventListener('click', handleLogout);
@@ -230,29 +440,42 @@ window.addEventListener('load', async () => {
 // ===== SAU KHI ĐĂNG NHẬP =====
 async function onUserLoggedIn(user) {
   currentUser = user;
+  if (window.RMClassOffline && !user._isOfflineSession) {
+    window.RMClassOffline.saveUserSession(user);
+  }
   cachedGradeReports = [];
   lastKnownPendingReportCount = null;
   await loadGlobalData();
+  await loadPublicSystemSettings();
   updateNavbar(user);
-  bindGlobalGradeReportPing();
-  loadGradeReports({ initial: true });
+  if (!user._isOfflineSession) {
+    bindGlobalGradeReportPing();
+    loadGradeReports({ initial: true });
+  }
   navigateTo('home');
   renderHome();
-  showToast(`Chào mừng, ${user.fullName || user.email}!`, 'success');
+  applySystemSettingsUI();
+  if (typeof renderOfflineModeBar === 'function') renderOfflineModeBar();
+  showToast(
+    user._isOfflineSession
+      ? `Chào mừng ${user.fullName || user.email} (Đang chạy chế độ Offline)`
+      : `Chào mừng, ${user.fullName || user.email}!`,
+    user._isOfflineSession ? 'info' : 'success'
+  );
 }
 
 // ===== LOAD DỮ LIỆU TOÀN CỤC =====
 async function loadGlobalData() {
   try {
     const userEndpoint = isStaff() ? '/api/admin/users' : '/api/user/directory';
-    const [classRes, userRes, subRes] = await Promise.all([
-      fetch('/api/class'),
-      fetch(userEndpoint),
-      fetch('/api/admin/subjects')
+    const [dClass, dUser, dSub] = await Promise.all([
+      apiCall('/api/class'),
+      apiCall(userEndpoint),
+      apiCall('/api/admin/subjects')
     ]);
-    if (classRes.ok) { const d = await classRes.json(); allClasses = d.classes || {}; }
-    if (userRes.ok) { const d = await userRes.json(); allUsers = d.users || {}; }
-    if (subRes.ok) { const d = await subRes.json(); allSubjects = d.subjects || {}; }
+    if (dClass?.classes) allClasses = dClass.classes;
+    if (dUser?.users) allUsers = dUser.users;
+    if (dSub?.subjects) allSubjects = dSub.subjects;
   } catch (err) { console.error('loadGlobalData error:', err); }
 }
 
@@ -337,22 +560,26 @@ function renderMobileBottomNav() {
     return;
   }
 
-  const inMore = ['conduct', 'seating', 'entertainment', 'admin', 'about'].includes(currentPageName);
+  const studyActive = ['grades', 'videos'].includes(currentPageName);
+  const classActive = ['seating', 'conduct'].includes(currentPageName);
+  const commActive = ['chat', 'forum'].includes(currentPageName);
+  const entActive = currentPageName === 'entertainment';
+
   nav.innerHTML = `
     <button type="button" class="mobile-nav-item ${currentPageName === 'home' ? 'active' : ''}" onclick="navigateTo('home')">
-      <i class="fas fa-home"></i><span>Trang chủ</span>
+      ${rmIcon('home', 19)}<span>Trang chủ</span>
     </button>
-    <button type="button" class="mobile-nav-item ${currentPageName === 'grades' ? 'active' : ''}" onclick="navigateTo('grades')">
-      <i class="fas fa-table"></i><span>Bảng điểm</span>
+    <button type="button" class="mobile-nav-item ${studyActive ? 'active' : ''}" onclick="navigateTo('grades')">
+      ${rmIcon('hubStudy', 19)}<span>Học tập</span>
     </button>
-    <button type="button" class="mobile-nav-item ${currentPageName === 'chat' ? 'active' : ''}" onclick="navigateTo('chat')">
-      <i class="fas fa-comments"></i><span>Chat lớp</span>
+    <button type="button" class="mobile-nav-item ${classActive ? 'active' : ''}" onclick="navigateTo('seating')">
+      ${rmIcon('hubClass', 19)}<span>Lớp học</span>
     </button>
-    <button type="button" class="mobile-nav-item ${currentPageName === 'forum' ? 'active' : ''}" onclick="navigateTo('forum')">
-      <i class="fas fa-newspaper"></i><span>Forum</span>
+    <button type="button" class="mobile-nav-item ${commActive ? 'active' : ''}" onclick="navigateTo('chat')">
+      ${rmIcon('hubCommunity', 19)}<span>Cộng đồng</span>
     </button>
-    <button type="button" class="mobile-nav-item ${inMore ? 'active' : ''}" onclick="openMobileMoreSheet()">
-      <i class="fas fa-th-large"></i><span>Thêm</span>
+    <button type="button" class="mobile-nav-item ${entActive ? 'active' : ''}" onclick="navigateTo('entertainment')">
+      ${rmIcon('hubRelax', 19)}<span>Giải trí</span>
     </button>
   `;
 }
@@ -365,18 +592,19 @@ function openMobileMoreSheet() {
   const staff = isStaff();
   body.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-      <strong style="font-size:15px;color:var(--primary-dark)">${rmIcon('install', 16)} Menu Ứng Dụng Mobile</strong>
+      <strong style="font-size:15px;color:var(--primary-dark)">${rmIcon('install', 16)} Tiện Ích &amp; Điều Hướng</strong>
       <button type="button" class="btn-icon" onclick="closeMobileMoreSheet()"><i class="fas fa-times"></i></button>
     </div>
     <div class="mobile-sheet-grid">
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('videos')"><span class="tile-emoji">${rmIconBadge('videos', 'coral', 20)}</span><span>Video bài giảng</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('conduct')"><span class="tile-emoji">${rmIconBadge('conduct', 'amber', 20)}</span><span>Điểm Trật tự</span></button>
-      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('seating')"><span class="tile-emoji">${rmIconBadge('seating', 'green', 20)}</span><span>Sơ đồ lớp</span></button>
-      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('entertainment')"><span class="tile-emoji">${rmIconBadge('jokes', 'coral', 20)}</span><span>Long MX</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('forum')"><span class="tile-emoji">${rmIconBadge('forum', 'cyan', 20)}</span><span>Forum</span></button>
       <button type="button" class="mobile-sheet-tile" style="background:#E0F2F1;border-color:#80CBC4;color:#004D40" onclick="closeMobileMoreSheet(); openEntertainmentMusicTab()"><span class="tile-emoji">${rmIconBadge('music', 'teal', 20)}</span><span>Nghe nhạc</span></button>
       ${staff ? `<button type="button" class="mobile-sheet-tile" style="background:#FFF8E1;border-color:#FFE082;color:#E65100" onclick="closeMobileMoreSheet(); navigateTo('admin')"><span class="tile-emoji">${rmIconBadge('admin', 'amber', 20)}</span><span>Quản lý</span></button>` : ''}
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openAccountSettings()"><span class="tile-emoji">${rmIconBadge('lock', 'indigo', 20)}</span><span>TK &amp; Bảo mật</span></button>
-      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">${rmIconBadge('about', 'cyan', 20)}</span><span>Dev Team</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">${rmIconBadge('about', 'cyan', 20)}</span><span>Giới thiệu</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">${rmIconBadge('wrench', 'blue', 20)}</span><span>Sửa lỗi nhanh</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openOfflineConfigModal()"><span class="tile-emoji">${rmIconBadge('offline', 'indigo', 20)}</span><span>Chạy Offline</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal('all')"><span class="tile-emoji">${rmIconBadge('file', 'green', 20)}</span><span>Chính sách &amp; ĐK</span></button>
       <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); triggerInstallApp()"><span class="tile-emoji">${rmIconBadge('install', 'amber', 20)}</span><span>Cài App</span></button>
       <button type="button" class="mobile-sheet-tile" style="background:#FFF1F2;border-color:#FFCDD2;color:#C62828" onclick="closeMobileMoreSheet(); handleLogout()"><span class="tile-emoji"><span class="rm-ico-badge tone-coral"><i class="fas fa-sign-out-alt"></i></span></span><span>Đăng xuất</span></button>
@@ -393,10 +621,23 @@ function closeMobileMoreSheet(e) {
   }
 }
 
-// ===== ĐIỀU HƯỚNG =====
-const VALID_PAGES = new Set(['auth', 'home', 'grades', 'conduct', 'seating', 'chat', 'forum', 'entertainment', 'admin', 'about', '404']);
+// ===== ĐIỀU HƯỚNG (4 MỤC CHÍNH + SUB-PAGES) =====
+const VALID_PAGES = new Set(['auth', 'home', 'grades', 'videos', 'conduct', 'seating', 'chat', 'forum', 'entertainment', 'admin', 'about', '404']);
 const PUBLIC_PAGES = new Set(['auth', 'entertainment', 'about', '404']);
 let currentPageName = 'auth';
+
+const PAGE_TO_HUB = {
+  home: 'home',
+  grades: 'study',
+  videos: 'study',
+  seating: 'classroom',
+  conduct: 'classroom',
+  chat: 'community',
+  forum: 'community',
+  entertainment: 'entertainment',
+  admin: 'admin',
+  about: 'about'
+};
 
 function navigateTo(pageName) {
   let targetPage = VALID_PAGES.has(pageName) ? pageName : '404';
@@ -425,7 +666,8 @@ function navigateTo(pageName) {
     return;
   }
 
-  const navLink = document.querySelector(`.nav-link[data-page="${targetPage}"]`);
+  const hubKey = PAGE_TO_HUB[targetPage] || targetPage;
+  const navLink = document.querySelector(`.nav-link[data-hub="${hubKey}"]`) || document.querySelector(`.nav-link[data-page="${targetPage}"]`);
   if (navLink) navLink.classList.add('active');
   renderMobileBottomNav();
 
@@ -439,6 +681,7 @@ function navigateTo(pageName) {
   try {
     if (targetPage === 'home') renderHome();
     if (targetPage === 'grades') initGradesPage();
+    if (targetPage === 'videos' && typeof initVideosPage === 'function') initVideosPage();
     if (targetPage === 'conduct') initConductPage();
     if (targetPage === 'seating') initSeatingPage();
     if (targetPage === 'chat') initChatPage();
@@ -530,15 +773,15 @@ function renderHome() {
 function renderReleaseBanner() {
   const el = document.getElementById('release-announcement-banner');
   if (!el || !currentUser) return;
-  if (localStorage.getItem('release_1_4_3_banner_hidden') === '1') {
+  if (localStorage.getItem('release_1_5_0_banner_hidden') === '1') {
     el.innerHTML = '';
     return;
   }
   const appBadge = window.rmclassDesktop?.isDesktopApp
-    ? `${rmIcon('laptop', 13)} Đang chạy trên RMClass Desktop App 1.4.3`
+    ? `${rmIcon('laptop', 13)} RMClass Desktop V.1.5.0 (Bundled + OTA)`
     : isRunningAsApp()
-      ? `${rmIcon('install', 13)} Đang chạy ở chế độ Ứng dụng PWA độc lập`
-      : `${rmIcon('sparkles', 13)} ICON PATCH • RELEASE 1.4.3`;
+      ? `${rmIcon('install', 13)} Đang chạy ở chế độ Ứng dụng PWA Offline-Ready`
+      : `${rmIcon('sparkles', 13)} BẢN CHÍNH THỨC • V.1.5.0 APP UPGRADE`;
 
   el.innerHTML = `
     <div class="release-banner-card">
@@ -546,21 +789,19 @@ function renderReleaseBanner() {
         <span class="release-banner-badge">${appBadge}</span>
         <button type="button" class="release-banner-dismiss" onclick="dismissReleaseBanner()"><i class="fas fa-times"></i> Ẩn thông báo</button>
       </div>
-      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Phiên Bản 1.4.3 — Bộ Icon Vector Đa Sắc Đồng Bộ Toàn Hệ Thống!</h3>
+      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> V.1.5.0 APP UPGRADE — Chạy Offline Toàn Hệ Thống &amp; App Tải Về Tự Cập Nhật OTA!</h3>
       <p>
-        Thiết kế lại toàn bộ biểu tượng chức năng (Trang chủ, Bảng điểm, Trật tự, Sơ đồ lớp, Chat, Forum, Long MX, Phòng Nhạc, Minigame, Quản lý &amp; Huy hiệu vai trò) bằng <strong>Icon SVG đa sắc đồng bộ</strong>, hạn chế emoji rời rạc!
+        Bổ sung <strong>Cấu hình Chạy Offline</strong> cho Web/PWA (tải sẵn dữ liệu lớp &amp; tự đồng bộ khi có mạng), nâng cấp <strong>Desktop App</strong> đóng gói sẵn giao diện nội bộ kèm cập nhật <strong>OTA (.json + electron-updater)</strong> và cập nhật đầy đủ Chính sách &amp; Điều khoản V.1.5.0!
       </p>
       <div class="release-banner-actions">
-        ${!isRunningAsApp() ? `
-          <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="triggerInstallApp()">
-            <i class="fas fa-download"></i> Cài RMClass Thành App
-          </button>
-        ` : ''}
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openEntertainmentMusicTab()">
-          <i class="fas fa-music"></i> Mở Phòng Nghe Nhạc
+        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openOfflineConfigModal()">
+          ${rmIcon('offline', 14)} Cấu hình Offline
         </button>
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.18);color:white;font-weight:600;border:1px solid rgba(255,255,255,0.35);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="navigateTo('entertainment')">
-          <i class="fas fa-gamepad"></i> Giải trí &amp; Minigame
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openEntertainmentGamesTab()">
+          ${rmIcon('games', 14)} 11 Minigame
+        </button>
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openTermsModal('all')">
+          ${rmIcon('file', 14)} Điều khoản V.1.5.0
         </button>
       </div>
     </div>
@@ -568,7 +809,7 @@ function renderReleaseBanner() {
 }
 
 function dismissReleaseBanner() {
-  localStorage.setItem('release_1_4_3_banner_hidden', '1');
+  localStorage.setItem('release_1_5_0_banner_hidden', '1');
   const el = document.getElementById('release-announcement-banner');
   if (el) el.innerHTML = '';
 }
@@ -1131,6 +1372,7 @@ async function renderWeeklyHonorBoard() {
           <h3>${rmIcon('trophy', 18)} Bảng Vinh Danh &amp; Xếp Hạng Tuần</h3>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
             ${weekInfo.label ? `<span class="badge badge-primary">${rmIcon('semester', 12)} ${weekInfo.label}</span>` : ''}
+            <span class="badge badge-success" title="Công thức xếp hạng quy đổi Bayesian (C=5, M=7.0) đảm bảo nhiều điểm ổn định luôn công bằng hơn 1 điểm đơn lẻ">${rmIcon('sparkles', 12)} XH công bằng theo số điểm</span>
             ${staff ? `<button class="btn-primary btn-sm" onclick="openPinHonorModal()"><i class="fas fa-thumbtack"></i> Ghim vinh danh HS</button>` : ''}
           </div>
         </div>
@@ -1140,15 +1382,16 @@ async function renderWeeklyHonorBoard() {
             ${top3.map((r, idx) => {
               const u = allUsers[r.uid] || {};
               const clsName = allClasses[r.classId]?.name || '';
+              const showScore = Number(r.fairScore ?? r.avgScore).toFixed(2);
               return `
                 <div class="podium-item rank-${idx + 1}">
                   <div class="podium-medal">${medals[idx]}</div>
                   <div class="podium-avatar">${renderAvatarHtml(u, 'student')}</div>
                   <div class="podium-info">
                     <div class="podium-name">${escapeHtml(u.fullName || r.uid)}</div>
-                    <div class="podium-sub">${clsName ? `Lớp ${escapeHtml(clsName)} • ` : ''}${r.count} con điểm</div>
+                    <div class="podium-sub">${clsName ? `Lớp ${escapeHtml(clsName)} • ` : ''}${r.count} con điểm • TB gốc ${r.avgScore.toFixed(1)}</div>
                   </div>
-                  <div class="podium-score">${r.avgScore.toFixed(1)}</div>
+                  <div class="podium-score" title="Điểm xếp hạng công bằng: ${showScore} (TB gốc: ${r.avgScore.toFixed(2)})">${showScore}</div>
                 </div>
               `;
             }).join('')}
@@ -1156,11 +1399,12 @@ async function renderWeeklyHonorBoard() {
           ${rest.length > 0 ? `
             <div style="overflow-x:auto">
               <table class="data-table">
-                <thead><tr><th>Hạng</th><th>Học sinh</th><th>Lớp</th><th>Số con điểm</th><th>TB Tuần</th></tr></thead>
+                <thead><tr><th>Hạng</th><th>Học sinh</th><th>Lớp</th><th>Số con điểm</th><th>TB Gốc</th><th>Điểm XH</th></tr></thead>
                 <tbody>
                   ${rest.map((r, idx) => {
                     const u = allUsers[r.uid] || {};
                     const clsName = allClasses[r.classId]?.name || '—';
+                    const fairVal = Number(r.fairScore ?? r.avgScore);
                     return `
                       <tr>
                         <td><strong>#${idx + 4}</strong></td>
@@ -1172,7 +1416,8 @@ async function renderWeeklyHonorBoard() {
                         </td>
                         <td>${escapeHtml(clsName)}</td>
                         <td>${r.count} điểm</td>
-                        <td><strong style="${getScoreColor(r.avgScore)}">${r.avgScore.toFixed(2)}</strong></td>
+                        <td>${r.avgScore.toFixed(2)}</td>
+                        <td><strong style="${getScoreColor(fairVal)}">${fairVal.toFixed(2)}</strong></td>
                       </tr>
                     `;
                   }).join('')}
@@ -1606,7 +1851,7 @@ async function saveAccountSettings() {
   }
 }
 
-// ===== CHÍNH SÁCH RIÊNG TƯ & ĐIỀU KHOẢN DỊCH VỤ ĐẦY ĐỦ (TERM PATCH 1.3.2) =====
+// ===== CHÍNH SÁCH RIÊNG TƯ & ĐIỀU KHOẢN DỊCH VỤ ĐẦY ĐỦ (V.1.5.0 APP UPGRADE) =====
 let activeLegalTab = 'all';
 
 function setTermsModalTab(tab) {
@@ -1620,16 +1865,16 @@ function openTermsModal(section = 'all') {
   const privacySectionHtml = `
     <div style="background:linear-gradient(155deg,#F2FBF3,#E8F5E9);border:1.5px solid #A5D6A7;border-radius:10px;padding:12px 14px;margin-bottom:14px">
       <h4 style="color:#1B5E20;margin:0 0 8px;font-size:14.5px"><i class="fas fa-user-shield"></i> PHẦN I — CHÍNH SÁCH RIÊNG TƯ (PRIVACY POLICY)</h4>
-      <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Chính sách này giải thích cách <strong>RMClass Manager</strong> thu thập, sử dụng, bảo vệ và cho phép bạn kiểm soát dữ liệu cá nhân trong phạm vi lớp học.</p>
+      <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Chính sách cập nhật theo bản chính thức <strong>V.1.5.0</strong> nhằm giải thích rõ cách <strong>RMClass Manager</strong> thu thập, lưu trữ Offline, cập nhật OTA và bảo vệ dữ liệu cá nhân trong phạm vi lớp học.</p>
       <ol style="padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.6">
-        <li><strong>Phạm vi thu thập thông tin:</strong> Hệ thống chỉ lưu trữ các thông tin phục vụ quản lý lớp học nội bộ, bao gồm: họ và tên, email đăng nhập, mã học sinh, biệt danh, ảnh đại diện/khẩu hiệu, lớp học, tổ nhóm, chức vụ ban cán sự, điểm học tập, điểm trật tự, vị trí sơ đồ lớp, tin nhắn chat lớp, bài viết diễn đàn và lịch sử minigame giải trí.</li>
-        <li><strong>Dữ liệu kỹ thuật &amp; Nhật ký bảo mật:</strong> Để bảo vệ tài khoản và chống truy cập trái phép, hệ thống ghi nhận tối đa 15 lần hoạt động đăng nhập/thu hồi phiên gần nhất (<code>securityHistory</code> gồm thời gian, địa chỉ IP, thông tin trình duyệt), địa chỉ IP kiểm tra bảo mật 3 lớp (<code>securityLogs</code>) và nhật ký thao tác quản trị (<code>adminAuditLogs</code>). Hệ thống không thu thập vị trí GPS, danh bạ hay microphone/camera.</li>
-        <li><strong>Mục đích sử dụng &amp; Cam kết phi thương mại:</strong> Mọi dữ liệu chỉ dùng để hiển thị bảng điểm cá nhân, thống kê giảng dạy nội bộ và kết nối lớp học; tuyệt đối không bán, cho thuê, quảng cáo hay trao đổi cho bên thứ ba dưới bất kỳ hình thức nào.</li>
-        <li><strong>Bảo mật mật khẩu &amp; Đặc quyền 3 lớp:</strong> Mật khẩu đăng nhập được mã hóa và quản lý trực tiếp bởi Firebase Authentication (Admin và lập trình viên không đọc được mật khẩu gốc). Mã xác thực Giáo viên, Admin và Master được bảo vệ qua HMAC-SHA256, PBKDF2-SHA512 (120.000 vòng), khóa IP tạm 15 phút khi nhập sai quá 5 lần và cổng đóng mở tức thì.</li>
-        <li><strong>Phân quyền truy cập dữ liệu theo vai trò:</strong> Học sinh chỉ được xem điểm của chính mình; Tổ trưởng chỉ xem điểm thành viên cùng tổ và gửi báo cáo sai lệch; Lớp trưởng xem điểm thành viên trong lớp mình quản lý; Giáo viên quản lý lớp, nhập điểm và xuất báo cáo; Modder điều hành lớp/môn/tài khoản HS &amp; GV; chỉ Admin mới được xem nhật ký kiểm toán và điều chỉnh quyền hệ thống.</li>
-        <li><strong>Cookie phiên &amp; Kiểm soát đăng nhập từ xa:</strong> Ứng dụng dùng Session Cookie bảo mật (<code>httpOnly</code>, <code>sameSite: 'lax'</code>) kết hợp Firebase Token. Người dùng có thể chủ động bấm <em>Đăng xuất tất cả thiết bị</em> (<code>revoke-sessions</code>) trong Cài đặt tài khoản bất cứ lúc nào nếu nghi ngờ lộ phiên.</li>
-        <li><strong>Thời hạn lưu trữ &amp; Tự động dọn dữ liệu:</strong> Các số <strong>Truyện Cười Long MX</strong> (bao gồm số phát hành tự động hàng tuần và truyện đóng góp) được tự động xóa vĩnh viễn sau <strong>30 ngày</strong> kèm toàn bộ cảm xúc liên quan; điểm Minigame lưu theo Bảng Vàng từng cuối tuần. Các tệp Excel (<code>.xlsx</code>), Word (<code>.doc</code>) và JSON sau khi tải về thuộc trách nhiệm tự bảo quản của người tải.</li>
-        <li><strong>Quyền chỉnh sửa &amp; Xóa dữ liệu cá nhân:</strong> Người dùng có toàn quyền cập nhật biệt danh, khẩu hiệu, avatar và đổi mật khẩu; đồng thời có thể liên hệ Giáo viên/Admin để chỉnh sửa thông tin sai lệch hoặc xóa vĩnh viễn tài khoản khỏi hệ thống khi không còn sử dụng.</li>
+        <li><strong>Phạm vi thu thập thông tin:</strong> Hệ thống chỉ lưu trữ các thông tin phục vụ quản lý lớp học nội bộ, bao gồm: họ tên, email, mã học sinh, biệt danh, ảnh đại diện/khẩu hiệu, lớp học, tổ nhóm, chức vụ ban cán sự, điểm học tập, điểm trật tự, sơ đồ lớp, tin nhắn chat theo lớp, bài viết diễn đàn, video bài giảng YouTube/nhạc cộng đồng chia sẻ và lịch sử 11 minigame học đường.</li>
+        <li><strong>Dữ liệu kỹ thuật &amp; Nhật ký bảo mật:</strong> Để bảo vệ tài khoản và chống truy cập trái phép, máy chủ ghi nhận tối đa 15 lần đăng nhập/thu hồi phiên gần nhất (<code>securityHistory</code>), địa chỉ IP kiểm tra bảo mật 3 lớp (<code>securityLogs</code>) và nhật ký quản trị (<code>adminAuditLogs</code>). Hệ thống không thu thập vị trí GPS, danh bạ hay micro/camera.</li>
+        <li><strong>Mục đích sử dụng &amp; Cam kết phi thương mại:</strong> Dữ liệu chỉ dùng phục vụ học tập, thống kê lớp học nội bộ và hiển thị xếp hạng công bằng; tuyệt đối không bán, cho thuê, quảng cáo hay trao đổi với bên thứ ba.</li>
+        <li><strong>Bảo mật mật khẩu &amp; Đặc quyền 3 lớp:</strong> Mật khẩu do Firebase Authentication quản lý và mã hóa một chiều (Admin/Dev không thể xem mật khẩu gốc). Các mã đặc quyền Giáo viên, Admin, Master được bảo vệ bằng HMAC-SHA256, PBKDF2-SHA512 (120.000 vòng) và khóa IP tạm 15 phút khi sai quá 5 lần.</li>
+        <li><strong>Phân quyền truy cập dữ liệu theo vai trò:</strong> Học sinh xem điểm cá nhân và chat đúng lớp đã tham gia; Tổ trưởng xem điểm tổ mình và gửi báo cáo sai điểm; Lớp trưởng xem điểm trong lớp; Giáo viên quản lý lớp, nhập điểm &amp; xuất báo cáo; Modder điều hành lớp/môn/TK; chỉ Admin xem được nhật ký kiểm toán và điều chỉnh công tắc hệ thống.</li>
+        <li><strong>Phiên đăng nhập &amp; Bộ nhớ Chạy Offline cục bộ (Mới V.1.5.0):</strong> Ứng dụng dùng Session Cookie bảo mật (<code>httpOnly</code>, <code>sameSite: 'lax'</code>). Khi người dùng bật <em>Chế độ Chạy Offline</em>, trình duyệt (<code>localStorage</code> theo UID &amp; Service Worker shell) sẽ giữ bản sao đọc cục bộ để dùng khi mất mạng; toàn bộ bộ nhớ đệm tài khoản này tự động bị xóa sạch ngay khi người dùng bấm <strong>Đăng xuất</strong> hoặc chọn <em>Xóa cache Offline</em>.</li>
+        <li><strong>Thời hạn lưu trữ, Tệp xuất &amp; Cập nhật OTA Desktop App:</strong> Truyện Cười Long MX tự động xóa vĩnh viễn sau <strong>30 ngày</strong>; điểm 11 Minigame lưu theo tuần. Desktop App khi kiểm tra tệp <code>.json</code> OTA (<code>electron-updater</code> &amp; gói giao diện <code>ota-www</code> có xác thực SHA-256) chỉ tải giao diện ứng dụng mới từ nguồn đã cấu hình, hoàn toàn không đọc dữ liệu cá nhân ngoài phạm vi ứng dụng.</li>
+        <li><strong>Quyền kiểm soát &amp; Xóa dữ liệu:</strong> Người dùng có toàn quyền chỉnh sửa hồ sơ, thu hồi phiên trên mọi thiết bị (<code>revoke-sessions</code>), tắt lưu trữ Offline, xóa cache thiết bị hoặc yêu cầu Admin xóa vĩnh viễn tài khoản khỏi hệ thống.</li>
       </ol>
     </div>
   `;
@@ -1637,18 +1882,18 @@ function openTermsModal(section = 'all') {
   const termsSectionHtml = `
     <div style="background:linear-gradient(155deg,#F0F7FF,#E6F0FD);border:1.5px solid #90CAF9;border-radius:10px;padding:12px 14px">
       <h4 style="color:#0D47A1;margin:0 0 8px;font-size:14.5px"><i class="fas fa-file-contract"></i> PHẦN II — ĐIỀU KHOẢN DỊCH VỤ (TERMS OF SERVICE)</h4>
-      <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Bằng việc tạo tài khoản, đăng nhập hoặc sử dụng bất kỳ tính năng nào của <strong>RMClass Manager</strong>, bạn đồng ý tuân thủ 10 điều khoản dịch vụ sau:</p>
+      <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Bằng việc tạo tài khoản, đăng nhập hoặc sử dụng Web, PWA hay Desktop App <strong>RMClass Manager</strong>, bạn đồng ý tuân thủ 10 điều khoản dịch vụ sau:</p>
       <ol style="padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.6">
-        <li><strong>Chấp thuận điều khoản:</strong> Khi đánh dấu đồng ý khi đăng ký hoặc tiếp tục sử dụng dịch vụ từ phiên bản <strong>Release 1.3.2</strong>, bạn xác nhận đã đọc kỹ và chấp thuận cả Chính sách Riêng tư lẫn Điều khoản Dịch vụ này.</li>
+        <li><strong>Chấp thuận điều khoản (Hiệu lực V.1.5.0):</strong> Khi đăng ký hoặc tiếp tục sử dụng từ phiên bản chính thức <strong>V.1.5.0 APP UPGRADE</strong> (06/12/2026), bạn xác nhận đã đọc kỹ và chấp thuận toàn bộ Chính sách Riêng tư và Điều khoản Dịch vụ cập nhật này.</li>
         <li><strong>Tuyên bố miễn trừ về SMAS &amp; Phúc khảo (Bắt buộc):</strong> Toàn bộ bảng điểm, điểm trung bình, xếp loại hiển thị trên trang web cũng như trong tệp Excel (<code>.xlsx</code>), Word (<code>.doc</code>) và bản in đều tuân theo quy định: <em>"Điểm số hiện thị ở đây ko liên quan đến SMAS, vui lòng không sử dụng để phúc khảo trong bất kì trường hợp nào!"</em>. Hệ thống chỉ là sổ tay ghi chú học tập tham khảo cá nhân, không phải sổ điểm chính thức của nhà trường hay hệ thống SMAS.</li>
-        <li><strong>Định danh trung thực &amp; Giữ bí mật truy cập:</strong> Người dùng đăng ký đúng họ tên thật theo lớp, tự bảo vệ mật khẩu và giữ bí mật <strong>Mã lớp</strong> nội bộ; nghiêm cấm mạo danh người khác, chia sẻ mã lớp ra bên ngoài hoặc cố tình thử dò mã đặc quyền Giáo viên/Admin.</li>
-        <li><strong>Quy định nhập điểm &amp; Nghĩa vụ Ban cán sự:</strong> Học sinh chỉ nhập điểm trung thực vào các ô trống của chính mình (sau khi lưu bằng Enter, ô điểm sẽ khóa quyền tự sửa). Tổ trưởng, Lớp trưởng, Lớp phó, Bí thư chịu trách nhiệm công tâm khi kiểm tra điểm, báo cáo sai lệch và chấm điểm trật tự theo chu kỳ Thứ 6 → Thứ 5 (thang gốc 100đ/tuần).</li>
-        <li><strong>Chuẩn mực cộng đồng (Chat lớp, Forum, Avatar &amp; Long MX):</strong> Nghiêm cấm spam, quấy rối, ngôn từ thù ghét, xúc phạm thầy cô/bạn bè, phát tán hình ảnh nhạy cảm/bạo lực hoặc đường dẫn độc hại. Ban quản trị có quyền gỡ bỏ nội dung vi phạm và khóa tài khoản kèm lý do mà không cần báo trước.</li>
-        <li><strong>Quy định Sân chơi Giải trí &amp; Minigame cuối tuần:</strong> 3 Minigame (Giải Toán, Giải KHTN, Tiếng Anh) chỉ mở vào <strong>Thứ 7 &amp; Chủ Nhật hàng tuần</strong> theo giờ Việt Nam; nghiêm cấm dùng bot, công cụ tự động hoặc can thiệp giao thức mạng/token để gian lận điểm Bảng Vàng.</li>
-        <li><strong>Bảo mật tệp xuất &amp; Dữ liệu lớp học:</strong> Không tự ý phát tán danh sách điểm, email hoặc thông tin cá nhân của bạn học từ tệp Excel/Word xuất ra lên mạng xã hội hay nhóm công cộng ngoài phạm vi lớp.</li>
-        <li><strong>Quyền điều hành, Bảo trì &amp; Xóa vĩnh viễn:</strong> Admin có quyền kích hoạt <em>Chế độ Bảo trì</em>, tạm khóa Chat/Forum hoặc cổng đăng ký khi cần nâng cấp hoặc xử lý sự cố. Mọi thao tác xóa lớp học, xóa môn học, xóa tài khoản và reset điểm lớp là không thể khôi phục sau khi qua cửa sổ xác nhận 2 lớp.</li>
+        <li><strong>Định danh trung thực &amp; Giữ bí mật truy cập:</strong> Người dùng đăng ký đúng họ tên thật, tự bảo vệ mật khẩu và giữ bí mật <strong>Mã lớp</strong>; nghiêm cấm mạo danh, tiết lộ mã lớp ra ngoài hoặc cố tình thử dò mã đặc quyền Giáo viên/Admin.</li>
+        <li><strong>Quy định nhập điểm, Xếp hạng công bằng &amp; Ban cán sự:</strong> Học sinh chỉ nhập điểm trung thực vào các ô trống của chính mình (nếu Admin mở công tắc cho phép). Hệ thống áp dụng thuật toán xếp hạng tuần Bayesian công bằng theo độ ổn định nhiều đầu điểm. Tổ trưởng, Lớp trưởng, Lớp phó, Bí thư chịu trách nhiệm công tâm khi báo cáo sai điểm và chấm trật tự (Thứ 6 → Thứ 5, gốc 100đ/tuần).</li>
+        <li><strong>Chuẩn mực cộng đồng, Video Bài Giảng &amp; Phòng Nhạc:</strong> Chat theo lớp đã tham gia, Forum, Avatar, Long MX, Video Bài Giảng YouTube và Nhạc cộng đồng phải lành mạnh, đúng thuần phong mỹ tục và phục vụ học tập; nghiêm cấm spam, xúc phạm thầy cô/bạn bè hoặc chia sẻ link độc hại, vi phạm bản quyền.</li>
+        <li><strong>Quy định Sân chơi Giải trí &amp; 11 Minigame cuối tuần:</strong> 11 Minigame (Toán, KHTN, Tiếng Anh, Ngữ văn, Lịch sử, Địa lý, Tin học, GDCD, Công nghệ, Vẽ, Âm nhạc) mở cố định vào <strong>Thứ 7 &amp; Chủ Nhật hàng tuần</strong> theo giờ Việt Nam; nghiêm cấm dùng bot, tool tự động hoặc can thiệp token để gian lận Bảng Vàng.</li>
+        <li><strong>Trách nhiệm thiết bị khi dùng Chế độ Offline &amp; Tệp xuất:</strong> Không tự ý phát tán danh sách điểm, email bạn học từ tệp Excel/Word hoặc ảnh chụp ra ngoài lớp. Khi sử dụng máy tính dùng chung ở trường/quán, hãy <strong>Đăng xuất</strong> và xóa cache Offline trước khi rời máy để bảo vệ thông tin cá nhân.</li>
+        <li><strong>Quyền điều hành, Bảo trì &amp; Cập nhật OTA App tự động:</strong> Admin có quyền kích hoạt <em>Chế độ Bảo trì toàn trang</em>, khóa Chat/Forum/Tự nhập điểm hoặc khóa cổng tạo TK đặc quyền bất cứ lúc nào khi cần bảo trì hoặc xử lý sự cố. Desktop App sẽ tự kiểm tra tệp <code>.json</code> và cập nhật giao diện OTA từ máy chủ/kho phát hành chính thức nhằm vá lỗi và đồng bộ tính năng mới nhất.</li>
         <li><strong>Khuyến khích báo lỗi &amp; Cấm khai thác lỗ hổng:</strong> Người dùng được hoan nghênh phản ánh lỗi tại mục <strong>Báo lỗi</strong> trên Forum; nghiêm cấm khai thác lỗi kỹ thuật để sửa điểm hoặc truy cập dữ liệu trái phép.</li>
-        <li><strong>Giới hạn trách nhiệm hạ tầng &amp; Sửa đổi điều khoản:</strong> Hệ thống được xây dựng phi lợi nhuận phục vụ học đường trên hạ tầng Railway và Firebase; đội ngũ luôn cố gắng duy trì ổn định và tích hợp sẵn công cụ <strong>Sửa lỗi nhanh</strong> nhưng không chịu trách nhiệm pháp lý nếu phát sinh gián đoạn từ đường truyền Internet hoặc nhà cung cấp dịch vụ bên thứ ba. Điều khoản này có thể được cập nhật qua các bản phát hành tiếp theo và có hiệu lực ngay khi công bố.</li>
+        <li><strong>Giới hạn trách nhiệm hạ tầng &amp; Sửa đổi điều khoản:</strong> Hệ thống phát triển phi lợi nhuận phục vụ học đường; đội ngũ luôn cố gắng duy trì độ ổn định, chế độ chạy Offline dự phòng và công cụ <strong>Sửa lỗi nhanh</strong> nhưng không chịu trách nhiệm pháp lý nếu gián đoạn phát sinh từ mạng Internet hoặc dịch vụ hạ tầng bên thứ ba. Điều khoản có thể được điều chỉnh theo từng bản nâng cấp và có hiệu lực ngay khi phát hành.</li>
       </ol>
     </div>
   `;
@@ -1668,7 +1913,7 @@ function openTermsModal(section = 'all') {
         <button type="button" class="subject-pill ${activeLegalTab === 'privacy' ? 'active' : ''}" onclick="setTermsModalTab('privacy')">${rmIcon('lock', 13)} Chính sách Riêng tư (8 điều)</button>
         <button type="button" class="subject-pill ${activeLegalTab === 'terms' ? 'active' : ''}" onclick="setTermsModalTab('terms')">${rmIcon('file', 13)} Điều khoản Dịch vụ (10 điều)</button>
       </div>
-      <span class="version-pill-dark">Release 1.3.2 (Term Patch)</span>
+      <span class="version-pill-dark">V.1.5.0 (App Upgrade)</span>
     </div>
     <div style="max-height:60vh;overflow-y:auto;padding-right:6px">
       ${shownHtml}
@@ -1683,11 +1928,11 @@ function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm"/> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Release 1.4.3</span> là hệ thống quản lý lớp học đa nền tảng (Web, PWA Mobile &amp; Desktop App kiểu Discord) dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">V.1.5.0</span> là hệ thống quản lý lớp học đa nền tảng chạy được Offline (Web, PWA Mobile &amp; Desktop App Bundled + OTA tự cập nhật) dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
       <div style="background:var(--card-surface);border:1.5px solid #C8DDF4;padding:10px 12px;border-radius:8px;margin-bottom:10px">
         <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">${rmIcon('code', 14)} Dev Team:</div>
-        <div>• Leader Dev and Tester: <strong>Raumania Le^</strong></div>
-        <div>• Tester: <strong>Nguyễn Kim Đức Huy</strong></div>
+        <div>• Leader Dev: <strong>Raumania Le^</strong></div>
+        <div>• Thanks to (Testers): <strong>Nguyễn Kim Đức Huy (Leader tester)</strong>, Lê Tiến Trọng, Diệp Bảo Long, Nguyễn Trần Bảo Nguyên, Nguyễn Thị Bảo Hân, Phan Bá Cường, Đỗ Tiến Đạt</div>
         <div>• Script and Fix Bug: <strong>Antigravity models</strong></div>
       </div>
       <div style="background:#E8F5E9;border:1px solid #C8E6C9;padding:10px 12px;border-radius:8px;color:#1B5E20;font-size:12.5px;margin-bottom:10px">
@@ -1769,6 +2014,13 @@ function openQuickFixModal() {
           <small>Làm mới session từ Firebase Auth nếu bị lỗi quyền 401/403</small>
         </div>
         <button class="btn-secondary btn-sm" onclick="quickFixRecoverSession()"><i class="fas fa-key"></i> Khôi phục</button>
+      </div>
+      <div class="quick-fix-item">
+        <div>
+          <strong>5. Cấu hình Chạy Offline &amp; Đồng bộ dữ liệu</strong>
+          <small>Tùy chỉnh lưu bản sao đọc khi mất mạng và kiểm tra bộ nhớ tạm</small>
+        </div>
+        <button class="btn-primary btn-sm" onclick="closeModal(); openOfflineConfigModal()">${rmIcon('offline', 13)} Cấu hình</button>
       </div>
     </div>
     <div class="form-actions">
@@ -1860,6 +2112,24 @@ function quickFixHardReset() {
 
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
+  {
+    version: 'V.1.5.0 (App Upgrade)',
+    topic: 'Cấu hình Chạy Offline cho Web, Desktop App gói sẵn giao diện tự cập nhật OTA (.json) & Điều chỉnh Terms',
+    date: '06/12/2026',
+    changes: '• Thêm động cơ & Cấu hình Chạy Offline cho Web/PWA (public/js/offline.js + mở rộng sw.js precache toàn bộ SPA & CDN thiết yếu): lưu bản sao dữ liệu lớp học, bảng điểm, sơ đồ, trật tự, Long MX và tự đồng bộ khi có mạng trở lại.\n• Nâng cấp toàn bộ kiến trúc Desktop App (desktop-app/) theo mô hình Bundled Offline + OTA Auto-Update: đóng gói sẵn toàn bộ giao diện Web trong www/ kết hợp Local Server & API Proxy giúp mở App chạy ngay không cần mạng; tích hợp cả electron-updater lẫn OTA kiểm tra file /ota/version.json + /ota/web-bundle.json (SHA-256) tự tải đè bản mới & khởi động lại.\n• Điều chỉnh hoàn chỉnh Chính sách Riêng tư (8 điều) & Điều khoản Dịch vụ (10 điều) lên phiên bản V.1.5.0 bao gồm Offline Storage, OTA App, 11 Minigame, Video Bài Giảng YouTube và Xếp hạng Bayesian.\n• Khắc phục triệt để lỗi CSS làm kẹt màn hình Bảo trì & nâng z-index để hộp thoại Đăng nhập Admin luôn hiển thị phía trên.'
+  },
+  {
+    version: 'Release 1.4.5 (Minigame Expansion)',
+    topic: 'Bổ sung 8 Minigame môn học mới: Văn, Sử, Địa, Tin, GDCD, Công nghệ, Vẽ & Âm nhạc (Tổng 11 môn)',
+    date: '06/12/2026',
+    changes: '• Mở rộng sân chơi Minigame cuối tuần (Thứ 7 – Chủ Nhật) thêm 8 bộ môn mới: Chinh Phục Ngữ Văn, Dòng Chảy Lịch Sử, Khám Phá Địa Lý, Đấu Trường Tin Học, Công Dân Gương Mẫu (GDCD), Sáng Tạo Công Nghệ, Sắc Màu Mĩ Thuật (Vẽ) và Giai Điệu Âm Nhạc.\n• Mỗi môn tích hợp ngân hàng 16–17 câu hỏi chuẩn kiến thức, bốc ngẫu nhiên 8 câu/lượt + trộn đáp án chống gian lận + giải thích chi tiết và Bảng Vàng riêng từng môn.\n• Bổ sung Icon Vector duotone thiết kế riêng cho từng môn trong icons.js cùng thanh lọc nhanh theo nhóm môn (Tự nhiên/Anh, Xã hội, Tin/Công nghệ, Nghệ thuật).'
+  },
+  {
+    version: 'Release 1.4.4 (Web Patch)',
+    topic: 'Xếp hạng công bằng Bayesian, 4 Mục Chính tinh gọn, Video Bài Giảng YouTube, Bảo trì toàn Web & Chat đúng lớp',
+    date: '06/12/2026',
+    changes: '• Sửa thuật toán Xếp hạng tuần bằng công thức Bayesian Weighted Score ((Tổng điểm + 5×7.0) ÷ (Số điểm + 5)) giúp học sinh có nhiều điểm ổn định (VD: 24 con điểm TB 9.3) xếp hạng công bằng hơn so với chỉ 1 con điểm 10.\n• Sửa lỗi ô tìm kiếm học sinh trong Quản lý chỉ gõ được 1 ký tự mỗi lần (giữ nguyên DOM thanh tìm kiếm khi lọc bảng).\n• Bổ sung trang thông báo riêng cho từng công tắc Admin khi tắt/khóa (Khóa Chat, Khóa Forum, Khóa Cổng ĐK Giáo viên/Admin, Tắt HS tự nhập điểm) và màn hình Bảo trì toàn trang real-time cho người dùng thường khi bật Chế độ Bảo trì.\n• Re-design lại toàn bộ bộ Icon Vector SVG đa sắc sắc nét hơn và tinh gọn toàn bộ web thành 4 Mục Chính: (1) Học tập, (2) Lớp học, (3) Cộng đồng, (4) Giải trí.\n• Ra mắt mục Video Bài Giảng Hay từ YouTube (Admin và người dùng cùng đóng góp theo môn học & khối lớp).\n• Nghe nhạc học đường loại bỏ toàn bộ nhạc AI tạo sẵn, giữ phát file MP3/M4A từ máy & link cộng đồng.\n• Khung Chat khóa chặt theo lớp mà thành viên tham gia; cập nhật mục Thanks to đội ngũ Tester mới.'
+  },
   {
     version: 'Release 1.4.3 (Icon Patch)',
     topic: 'Thiết kế hệ thống Icon Vector đa sắc đồng bộ toàn Web & giảm emoji tối đa',
@@ -2067,7 +2337,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="Release 1.4.3" placeholder="VD: Release 1.4.3"/>
+        <input type="text" id="ul-version" class="form-input" value="V.1.5.0" placeholder="VD: V.1.5.0"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>
@@ -2271,10 +2541,22 @@ function getScoreColor(score) {
 }
 
 function apiCall(url, method = 'GET', body = null) {
-  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  const upperMethod = String(method || 'GET').toUpperCase();
+  const opts = { method: upperMethod, headers: { 'Content-Type': 'application/json' } };
   if (body) opts.body = JSON.stringify(body);
   return fetch(url, opts).then(async r => {
     const data = await r.json();
+    if (r.ok && upperMethod === 'GET' && data && data.success !== false && window.RMClassOffline) {
+      window.RMClassOffline.putApiCache(url, data);
+    }
+    if (r.status === 503 && data?.code === 'OFFLINE' && upperMethod === 'GET' && window.RMClassOffline) {
+      const cached = window.RMClassOffline.getApiCache(url);
+      if (cached) return cached;
+    }
+    if (data && data.code === 'MAINTENANCE') {
+      systemSettings.maintenanceMode = true;
+      applySystemSettingsUI();
+    }
     if (data && (data.code === 'SESSION_REVOKED' || data.code === 'ACCOUNT_DISABLED')) {
       if (firebaseAuth) firebaseAuth.signOut().catch(() => {});
       currentUser = null;
@@ -2283,6 +2565,20 @@ function apiCall(url, method = 'GET', body = null) {
       showToast(data.message || 'Phiên đăng nhập đã kết thúc!', 'error', 5000);
     }
     return data;
+  }).catch(() => {
+    if (upperMethod === 'GET' && window.RMClassOffline) {
+      const cached = window.RMClassOffline.getApiCache(url);
+      if (cached) return cached;
+    }
+    if (typeof renderOfflineModeBar === 'function') renderOfflineModeBar();
+    return {
+      success: false,
+      offline: true,
+      code: 'OFFLINE',
+      message: upperMethod === 'GET'
+        ? 'Đang ở chế độ Offline — dữ liệu này chưa được lưu cục bộ.'
+        : 'Đang mất kết nối mạng — thao tác này cần Internet!'
+    };
   });
 }
 

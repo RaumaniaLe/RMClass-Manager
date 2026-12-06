@@ -24,30 +24,50 @@
       <div class="school-logo"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-splash"/></div>
       <h2>RMClass Manager</h2>
       <p style="font-size:13px;opacity:0.85;margin-bottom:6px">Raumania Class Manager</p>
-      <span class="version-pill" style="margin-bottom:16px">Release 1.4.3</span>
+      <span class="version-pill" style="margin-bottom:16px">V.1.5.0</span>
       <div class="loading-bar"><div class="loading-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- Full-Screen Maintenance Overlay (chặn toàn bộ web khi Admin bật Bảo trì) -->
+  <div id="maintenance-overlay" class="maintenance-overlay hidden">
+    <div class="maintenance-card">
+      <div style="margin-bottom:14px"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-emblem"/></div>
+      <div style="margin:0 auto 12px" data-rm-badge="maintenance:amber:30"></div>
+      <h2 style="font-size:22px;font-weight:800;color:#0F172A;margin-bottom:8px">Hệ Thống Đang Bảo Trì &amp; Nâng Cấp</h2>
+      <p style="font-size:14px;color:#475569;line-height:1.6;margin-bottom:18px">
+        Quản trị viên hiện đang bật <strong>Chế độ Bảo trì</strong> để cập nhật và tối ưu <strong>RMClass Manager</strong>. Toàn bộ chức năng tạm dừng đối với người dùng thông thường, vui lòng quay lại sau ít phút!
+      </p>
+      <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
+        <button type="button" class="btn-primary" onclick="retryFromMaintenance()"><span data-rm-icon="refresh:16"></span> Kiểm tra lại</button>
+        <button type="button" class="btn-secondary" onclick="openAdminMaintenanceLoginModal()"><span data-rm-icon="crown:16"></span> Đăng nhập Admin</button>
+      </div>
+      <div id="maint-user-actions" style="margin-top:12px"></div>
     </div>
   </div>
 
   <!-- App Container -->
   <div id="app" style="display:none">
+    <div id="admin-maintenance-bar" class="admin-maint-bar hidden">
+      <span><span data-rm-icon="warning:15"></span> <strong>CHẾ ĐỘ BẢO TRÌ ĐANG BẬT</strong> — Toàn bộ người dùng khác đang thấy trang thông báo bảo trì.</span>
+      <button type="button" class="btn-sm" style="background:white;color:#92400E;border:none;font-weight:800;padding:4px 10px;border-radius:6px;cursor:pointer" onclick="quickDisableMaintenance()">Tắt Bảo Trì Ngay</button>
+    </div>
+    <div id="offline-mode-bar" class="offline-mode-bar hidden"></div>
     <!-- Navbar -->
     <nav class="navbar" id="navbar">
       <div class="navbar-brand" onclick="navigateTo(currentUser ? 'home' : 'auth')" style="cursor:pointer">
         <img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-nav"/>
         <span class="brand-text">RMClass Manager</span>
-        <span class="version-pill-nav">Release 1.4.3</span>
+        <span class="version-pill-nav">V.1.5.0</span>
       </div>
       <div class="navbar-menu" id="navbar-menu">
-        <a href="#" class="nav-link auth-required-nav" data-page="home"><i class="fas fa-home"></i> <span>Trang chủ</span></a>
-        <a href="#" class="nav-link auth-required-nav" data-page="grades"><i class="fas fa-table"></i> <span>Bảng điểm</span></a>
-        <a href="#" class="nav-link auth-required-nav" data-page="conduct"><i class="fas fa-star"></i> <span>Trật tự</span></a>
-        <a href="#" class="nav-link auth-required-nav" data-page="seating"><i class="fas fa-th"></i> <span>Sơ đồ lớp</span></a>
-        <a href="#" class="nav-link auth-required-nav" data-page="chat"><i class="fas fa-comments"></i> <span>Chat lớp</span></a>
-        <a href="#" class="nav-link auth-required-nav" data-page="forum"><i class="fas fa-newspaper"></i> <span>Forum</span></a>
-        <a href="#" class="nav-link" data-page="entertainment"><i class="fas fa-laugh-squint"></i> <span>Giải trí</span></a>
-        <a href="#" class="nav-link staff-only" data-page="admin" style="display:none"><i class="fas fa-cog"></i> <span>Quản lý</span></a>
-        <a href="#" class="nav-link" data-page="about"><i class="fas fa-info-circle"></i> <span>Giới thiệu</span></a>
+        <a href="#" class="nav-link auth-required-nav" data-page="home" data-hub="home"><span data-rm-icon="home:16"></span> <span>Trang chủ</span></a>
+        <a href="#" class="nav-link auth-required-nav" data-page="grades" data-hub="study"><span data-rm-icon="hubStudy:16"></span> <span>Học tập</span></a>
+        <a href="#" class="nav-link auth-required-nav" data-page="seating" data-hub="classroom"><span data-rm-icon="hubClass:16"></span> <span>Lớp học</span></a>
+        <a href="#" class="nav-link auth-required-nav" data-page="chat" data-hub="community"><span data-rm-icon="hubCommunity:16"></span> <span>Cộng đồng</span></a>
+        <a href="#" class="nav-link" data-page="entertainment" data-hub="entertainment"><span data-rm-icon="hubRelax:16"></span> <span>Giải trí</span></a>
+        <a href="#" class="nav-link staff-only" data-page="admin" data-hub="admin" style="display:none"><span data-rm-icon="admin:16"></span> <span>Quản lý</span></a>
+        <a href="#" class="nav-link" data-page="about" data-hub="about"><span data-rm-icon="about:16"></span> <span>Giới thiệu</span></a>
       </div>
       <div class="navbar-user" id="navbar-user">
         <div class="guest-auth-actions" id="guest-auth-actions">
@@ -58,8 +78,10 @@
           <i class="fas fa-bell"></i>
           <span class="report-bell-count" id="report-bell-count" style="display:none">0</span>
         </button>
+        <button class="btn-logout staff-only" id="btn-mobile-admin" onclick="navigateTo('admin')" style="display:none" title="Quản lý Admin / Giáo viên"><i class="fas fa-cog"></i></button>
         <button class="btn-logout" id="btn-music-player" onclick="openEntertainmentMusicTab()" style="background:rgba(128,203,196,0.22);border-color:rgba(128,203,196,0.6);color:#E0F2F1" title="Nghe nhạc học đường"><i class="fas fa-music"></i></button>
         <button class="btn-logout" id="btn-install-pwa" onclick="triggerInstallApp()" style="display:flex;align-items:center;gap:5px;background:rgba(255,213,79,0.24);border-color:rgba(255,213,79,0.75);color:#FFF8E1;font-weight:700" title="Cài RMClass thành Ứng dụng trên thiết bị"><i class="fas fa-download"></i><span class="install-btn-label" style="font-size:12px">Cài App</span></button>
+        <button class="btn-logout" id="btn-offline-config" onclick="openOfflineConfigModal()" title="Cấu hình chạy Offline &amp; Đồng bộ"><span data-rm-icon="offline:15"></span></button>
         <button class="btn-logout" id="btn-quick-fix" onclick="openQuickFixModal()" title="Sửa lỗi nhanh nếu bị lỗi vặt"><i class="fas fa-wrench"></i></button>
         <div class="user-avatar" id="user-avatar" onclick="openAccountSettings()" style="display:none" title="Cài đặt tài khoản"><span data-rm-icon="user:18"></span></div>
         <span id="user-name-nav" onclick="openAccountSettings()" style="cursor:pointer;display:none" title="Cài đặt tài khoản"></span>
@@ -75,7 +97,7 @@
         <div class="auth-container">
           <!-- Tên trang web nổi bật ngay trên giữa trang đăng nhập -->
           <div class="auth-hero-title">
-            <div class="auth-hero-badge"><img src="/icons/icon-192.png" alt="" class="rm-logo-img rm-logo-xs"/> HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • Release 1.4.3</div>
+            <div class="auth-hero-badge"><img src="/icons/icon-192.png" alt="" class="rm-logo-img rm-logo-xs"/> HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • V.1.5.0</div>
             <h1>RMClass Manager</h1>
             <p class="auth-hero-sub">Raumania Class Manager — Kết nối Giáo viên, Ban cán sự &amp; Học sinh</p>
           </div>
@@ -155,6 +177,8 @@
 
             <!-- Teacher Register Form -->
             <div class="auth-form hidden" id="tab-teacher-register">
+              <div id="teacher-register-notice"></div>
+              <div id="teacher-register-fields">
               <div class="admin-notice" style="background:linear-gradient(135deg,#E0F2F1,#B2DFDB);border-color:#80CBC4;color:#004D40">
                 <i class="fas fa-chalkboard-teacher"></i>
                 Tạo tài khoản Giáo viên. Yêu cầu mật khẩu xác thực của trường/lớp.
@@ -186,10 +210,13 @@
               </button>
               <div id="teacher-error" class="error-msg" style="display:none"></div>
               <div id="teacher-success" class="success-msg" style="display:none"></div>
+              </div>
             </div>
 
             <!-- Admin Register Form -->
             <div class="auth-form hidden" id="tab-admin-register">
+              <div id="admin-register-notice"></div>
+              <div id="admin-register-fields">
               <div class="admin-notice">
                 <i class="fas fa-shield-alt"></i>
                 Chỉ dành cho quản trị viên. Yêu cầu mật khẩu xác thực đặc biệt.
@@ -221,6 +248,7 @@
               </button>
               <div id="admin-error" class="error-msg" style="display:none"></div>
               <div id="admin-success" class="success-msg" style="display:none"></div>
+              </div>
             </div>
 
             <div class="auth-card-footer">
@@ -228,7 +256,9 @@
               <span>•</span>
               <a href="#" onclick="openAboutPreviewModal(); return false;"><i class="fas fa-info-circle"></i> Giới thiệu</a>
               <span>•</span>
-              <a href="#" onclick="openQuickFixModal(); return false;"><i class="fas fa-wrench"></i> Sửa lỗi nhanh</a>
+              <a href="#" onclick="openOfflineConfigModal(); return false;"><i class="fas fa-wifi"></i> Chế độ Offline</a>
+          <span>•</span>
+          <a href="#" onclick="openQuickFixModal(); return false;"><i class="fas fa-wrench"></i> Sửa lỗi nhanh</a>
             </div>
           </div>
 
@@ -256,17 +286,64 @@
 
           <div id="release-announcement-banner"></div>
 
-          <!-- Mobile App Quick Launcher Grid (chỉ hiển thị trên Mobile <=768px) -->
-          <div class="mobile-quick-launcher" id="mobile-quick-launcher">
-            <button type="button" class="launcher-tile" onclick="navigateTo('grades')"><span class="tile-ico" data-rm-badge="grades:blue:22"></span><span>Bảng điểm</span></button>
-            <button type="button" class="launcher-tile tile-amber" onclick="navigateTo('conduct')"><span class="tile-ico" data-rm-badge="conduct:amber:22"></span><span>Trật tự</span></button>
-            <button type="button" class="launcher-tile tile-green" onclick="navigateTo('seating')"><span class="tile-ico" data-rm-badge="seating:green:22"></span><span>Sơ đồ lớp</span></button>
-            <button type="button" class="launcher-tile tile-indigo" onclick="navigateTo('chat')"><span class="tile-ico" data-rm-badge="chat:indigo:22"></span><span>Chat lớp</span></button>
-            <button type="button" class="launcher-tile" onclick="navigateTo('forum')"><span class="tile-ico" data-rm-badge="forum:cyan:22"></span><span>Forum</span></button>
-            <button type="button" class="launcher-tile tile-coral" onclick="navigateTo('entertainment')"><span class="tile-ico" data-rm-badge="jokes:coral:22"></span><span>Long MX</span></button>
-            <button type="button" class="launcher-tile tile-green" onclick="openEntertainmentMusicTab()"><span class="tile-ico" data-rm-badge="music:teal:22"></span><span>Nghe nhạc</span></button>
-            <button type="button" class="launcher-tile tile-indigo" onclick="openEntertainmentGamesTab()"><span class="tile-ico" data-rm-badge="games:indigo:22"></span><span>Minigame</span></button>
-            <button type="button" class="launcher-tile tile-amber" onclick="triggerInstallApp()"><span class="tile-ico" data-rm-badge="install:amber:22"></span><span>Cài App</span></button>
+          <!-- 4 Mục Chính (Thay thế 9 nút rải rác, gọn gàng trên cả PC & Mobile) -->
+          <div class="main-hubs-grid" id="home-main-hubs">
+            <div class="main-hub-card hub-study">
+              <div class="main-hub-head" onclick="navigateTo('grades')">
+                <span data-rm-badge="hubStudy:blue:24"></span>
+                <div>
+                  <div class="main-hub-title">1. Học tập</div>
+                  <div class="main-hub-desc">Bảng điểm 2 HK &amp; Video bài giảng</div>
+                </div>
+              </div>
+              <div class="main-hub-pills">
+                <button type="button" class="main-hub-pill" onclick="navigateTo('grades')"><span data-rm-icon="grades:13"></span> Bảng điểm</button>
+                <button type="button" class="main-hub-pill" onclick="navigateTo('videos')"><span data-rm-icon="videos:13"></span> Video bài giảng</button>
+              </div>
+            </div>
+
+            <div class="main-hub-card hub-class">
+              <div class="main-hub-head" onclick="navigateTo('seating')">
+                <span data-rm-badge="hubClass:green:24"></span>
+                <div>
+                  <div class="main-hub-title">2. Lớp học</div>
+                  <div class="main-hub-desc">Sơ đồ chỗ ngồi &amp; Điểm Trật tự</div>
+                </div>
+              </div>
+              <div class="main-hub-pills">
+                <button type="button" class="main-hub-pill" onclick="navigateTo('seating')"><span data-rm-icon="seating:13"></span> Sơ đồ lớp</button>
+                <button type="button" class="main-hub-pill" onclick="navigateTo('conduct')"><span data-rm-icon="conduct:13"></span> Trật tự</button>
+              </div>
+            </div>
+
+            <div class="main-hub-card hub-community">
+              <div class="main-hub-head" onclick="navigateTo('chat')">
+                <span data-rm-badge="hubCommunity:indigo:24"></span>
+                <div>
+                  <div class="main-hub-title">3. Cộng đồng</div>
+                  <div class="main-hub-desc">Chat theo lớp &amp; Diễn đàn Forum</div>
+                </div>
+              </div>
+              <div class="main-hub-pills">
+                <button type="button" class="main-hub-pill" onclick="navigateTo('chat')"><span data-rm-icon="chat:13"></span> Chat lớp</button>
+                <button type="button" class="main-hub-pill" onclick="navigateTo('forum')"><span data-rm-icon="forum:13"></span> Forum</button>
+              </div>
+            </div>
+
+            <div class="main-hub-card hub-relax">
+              <div class="main-hub-head" onclick="navigateTo('entertainment')">
+                <span data-rm-badge="hubRelax:coral:24"></span>
+                <div>
+                  <div class="main-hub-title">4. Giải trí</div>
+                  <div class="main-hub-desc">Long MX, Nghe nhạc &amp; 11 Minigame</div>
+                </div>
+              </div>
+              <div class="main-hub-pills">
+                <button type="button" class="main-hub-pill" onclick="activeEntertainmentTab='jokes'; navigateTo('entertainment')"><span data-rm-icon="jokes:13"></span> Long MX</button>
+                <button type="button" class="main-hub-pill" onclick="openEntertainmentMusicTab()"><span data-rm-icon="music:13"></span> Nhạc</button>
+                <button type="button" class="main-hub-pill" onclick="openEntertainmentGamesTab()"><span data-rm-icon="games:13"></span> Game</button>
+              </div>
+            </div>
           </div>
 
           <div class="stats-grid" id="stats-grid">
@@ -295,11 +372,15 @@
         </div>
       </div>
 
-      <!-- Grades Page -->
+      <!-- Grades Page (Mục Học tập) -->
       <div id="page-grades" class="page hidden">
         <div class="page-container">
+          <div class="hub-sub-nav no-print">
+            <button type="button" class="hub-sub-btn active" onclick="navigateTo('grades')"><span data-rm-icon="grades:15"></span> Bảng điểm</button>
+            <button type="button" class="hub-sub-btn" onclick="navigateTo('videos')"><span data-rm-icon="videos:15"></span> Video bài giảng hay</button>
+          </div>
           <div class="page-header">
-            <h2><i class="fas fa-table"></i> Bảng điểm</h2>
+            <h2><span data-rm-icon="grades:22"></span> Bảng điểm</h2>
             <div class="page-controls">
               <select id="grades-class-select" class="form-select" onchange="loadGradesForClass()">
                 <option value="">-- Chọn lớp --</option>
@@ -318,11 +399,34 @@
         </div>
       </div>
 
-      <!-- Conduct (Trật tự) Page -->
+      <!-- Video Bài Giảng Hay Page (Mục Học tập) -->
+      <div id="page-videos" class="page hidden">
+        <div class="page-container">
+          <div class="hub-sub-nav no-print">
+            <button type="button" class="hub-sub-btn" onclick="navigateTo('grades')"><span data-rm-icon="grades:15"></span> Bảng điểm</button>
+            <button type="button" class="hub-sub-btn active" onclick="navigateTo('videos')"><span data-rm-icon="videos:15"></span> Video bài giảng hay</button>
+          </div>
+          <div class="page-header">
+            <h2><span data-rm-icon="videos:22"></span> Video Bài Giảng Hay (YouTube)</h2>
+            <div class="page-controls">
+              <button type="button" class="btn-primary btn-sm" onclick="openAddLectureVideoModal()"><i class="fas fa-plus"></i> Thêm video YouTube</button>
+            </div>
+          </div>
+          <div id="videos-content">
+            <div class="empty-state"><span data-rm-badge="videos:coral:26"></span><p>Đang tải kho video bài giảng...</p></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Conduct (Trật tự - Mục Lớp học) -->
       <div id="page-conduct" class="page hidden">
         <div class="page-container">
+          <div class="hub-sub-nav no-print">
+            <button type="button" class="hub-sub-btn" onclick="navigateTo('seating')"><span data-rm-icon="seating:15"></span> Sơ đồ lớp học</button>
+            <button type="button" class="hub-sub-btn active" onclick="navigateTo('conduct')"><span data-rm-icon="conduct:15"></span> Điểm trật tự &amp; Nề nếp</button>
+          </div>
           <div class="page-header">
-            <h2><i class="fas fa-star"></i> Quản lý điểm trật tự & Nề nếp</h2>
+            <h2><span data-rm-icon="conduct:22"></span> Quản lý điểm trật tự & Nề nếp</h2>
             <div class="page-controls">
               <select id="conduct-class-select" class="form-select" onchange="loadConductForClass()">
                 <option value="">-- Chọn lớp --</option>
@@ -338,11 +442,15 @@
         </div>
       </div>
 
-      <!-- Seating Map Page -->
+      <!-- Seating Map Page (Mục Lớp học) -->
       <div id="page-seating" class="page hidden">
         <div class="page-container">
+          <div class="hub-sub-nav no-print">
+            <button type="button" class="hub-sub-btn active" onclick="navigateTo('seating')"><span data-rm-icon="seating:15"></span> Sơ đồ lớp học</button>
+            <button type="button" class="hub-sub-btn" onclick="navigateTo('conduct')"><span data-rm-icon="conduct:15"></span> Điểm trật tự &amp; Nề nếp</button>
+          </div>
           <div class="page-header">
-            <h2><i class="fas fa-th"></i> Sơ đồ lớp học</h2>
+            <h2><span data-rm-icon="seating:22"></span> Sơ đồ lớp học</h2>
             <div class="page-controls">
               <select id="seating-class-select" class="form-select" onchange="loadSeatingMap()">
                 <option value="">-- Chọn lớp --</option>
@@ -360,28 +468,37 @@
         </div>
       </div>
 
-      <!-- Chat Page -->
+      <!-- Chat Page (Mục Cộng đồng) -->
       <div id="page-chat" class="page hidden">
         <div class="page-container">
+          <div class="hub-sub-nav no-print">
+            <button type="button" class="hub-sub-btn active" onclick="navigateTo('chat')"><span data-rm-icon="chat:15"></span> Chat lớp</button>
+            <button type="button" class="hub-sub-btn" onclick="navigateTo('forum')"><span data-rm-icon="forum:15"></span> Diễn đàn (Forum)</button>
+          </div>
           <div class="page-header">
-            <h2><i class="fas fa-comments"></i> Khung Chat Chung Lớp Học</h2>
-            <div class="page-controls">
+            <h2><span data-rm-icon="chat:22"></span> Khung Chat Chung Lớp Học</h2>
+            <div class="page-controls" id="chat-class-controls">
               <select id="chat-class-select" class="form-select" onchange="loadClassChat()">
                 <option value="">-- Chọn lớp --</option>
               </select>
+              <span id="chat-locked-class-badge" class="badge badge-primary" style="display:none"></span>
             </div>
           </div>
           <div id="chat-content">
-            <div class="empty-state"><span data-rm-badge="chat:indigo:26"></span><p>Chọn lớp để tham gia khung chat chung</p></div>
+            <div class="empty-state"><span data-rm-badge="chat:indigo:26"></span><p>Đang tải phòng chat của lớp...</p></div>
           </div>
         </div>
       </div>
 
-      <!-- Forum Page (Bảng Forum cho học sinh đăng) -->
+      <!-- Forum Page (Mục Cộng đồng) -->
       <div id="page-forum" class="page hidden">
         <div class="page-container">
+          <div class="hub-sub-nav no-print">
+            <button type="button" class="hub-sub-btn" onclick="navigateTo('chat')"><span data-rm-icon="chat:15"></span> Chat lớp</button>
+            <button type="button" class="hub-sub-btn active" onclick="navigateTo('forum')"><span data-rm-icon="forum:15"></span> Diễn đàn (Forum)</button>
+          </div>
           <div class="page-header">
-            <h2><i class="fas fa-newspaper"></i> Diễn đàn học sinh (Forum)</h2>
+            <h2><span data-rm-icon="forum:22"></span> Diễn đàn học sinh (Forum)</h2>
             <div class="page-controls">
               <select id="forum-filter-cat" class="form-select" onchange="renderForumPosts()">
                 <option value="">Tất cả chủ đề</option>
@@ -434,7 +551,7 @@
         <div class="page-container">
           <div class="about-hero">
             <div><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-hero"/></div>
-            <div class="about-badge"><img src="/icons/icon-192.png" alt="" class="rm-logo-img rm-logo-xs"/> GIỚI THIỆU HỆ THỐNG • Release 1.4.3</div>
+            <div class="about-badge"><img src="/icons/icon-192.png" alt="" class="rm-logo-img rm-logo-xs"/> GIỚI THIỆU HỆ THỐNG • V.1.5.0</div>
             <h1>RMClass Manager</h1>
             <p class="about-subtitle">Raumania Class Manager — Nền tảng quản lý điểm số, sơ đồ lớp, diễn đàn học sinh và nề nếp học đường theo thời gian thực</p>
             <div class="author-chip">
@@ -471,19 +588,27 @@
             <div class="devlog-card">
               <div class="admin-section-title" style="margin-bottom:12px"><i class="fas fa-users-cog"></i> Dev Team — Đội ngũ phát triển</div>
               <div class="devlog-row">
-                <span class="devlog-label"><i class="fas fa-crown" style="color:#D97706"></i> Leader Dev and Tester:</span>
+                <span class="devlog-label"><span data-rm-icon="crown:14"></span> Leader Dev:</span>
                 <strong class="devlog-val">Raumania Le^</strong>
               </div>
-              <div class="devlog-row">
-                <span class="devlog-label"><i class="fas fa-vial" style="color:#0D9488"></i> Tester:</span>
-                <strong class="devlog-val">Nguyễn Kim Đức Huy</strong>
+              <div class="devlog-row" style="flex-direction:column;align-items:flex-start;gap:4px">
+                <span class="devlog-label"><span data-rm-icon="heart:14"></span> Thanks to (Đội ngũ Tester):</span>
+                <div class="thanks-testers-wrap">
+                  <span class="thanks-tester-chip leader">Nguyễn Kim Đức Huy (Leader tester)</span>
+                  <span class="thanks-tester-chip">Lê Tiến Trọng</span>
+                  <span class="thanks-tester-chip">Diệp Bảo Long</span>
+                  <span class="thanks-tester-chip">Nguyễn Trần Bảo Nguyên</span>
+                  <span class="thanks-tester-chip">Nguyễn Thị Bảo Hân</span>
+                  <span class="thanks-tester-chip">Phan Bá Cường</span>
+                  <span class="thanks-tester-chip">Đỗ Tiến Đạt</span>
+                </div>
               </div>
               <div class="devlog-row">
-                <span class="devlog-label"><i class="fas fa-microchip" style="color:#2563EB"></i> Script and Fix Bug:</span>
+                <span class="devlog-label"><span data-rm-icon="code:14"></span> Script and Fix Bug:</span>
                 <strong class="devlog-val">Antigravity models</strong>
               </div>
               <p class="text-muted" style="margin-top:10px;line-height:1.5">
-                Phiên bản hiện tại: <span class="version-pill-dark">Release 1.4.3</span> — Bộ Icon Vector đa sắc đồng bộ toàn hệ thống, giảm emoji tối đa trên mọi giao diện.
+                Phiên bản chính thức: <span class="version-pill-dark">V.1.5.0 APP UPGRADE</span> — Cấu hình Chạy Offline cho Web, Desktop App tự cập nhật gói giao diện OTA (.json), 11 Minigame &amp; Xếp hạng Bayesian.
               </p>
               <div style="margin-top:12px">
                 <button type="button" class="btn-secondary btn-sm" style="border-color:#E53935;color:#C62828;background:#FFF5F5" onclick="openSpecialThanksModal()">
@@ -495,10 +620,10 @@
             <div class="pledge-card">
               <div class="admin-section-title" style="margin-bottom:12px;color:var(--success)"><i class="fas fa-user-shield"></i> Chính Sách Riêng Tư &amp; Điều Khoản Dịch Vụ</div>
               <ul class="pledge-list">
-                <li><strong><i class="fas fa-lock" style="color:#1565C0"></i> Chính sách Riêng tư:</strong> Chỉ thu thập thông tin phục vụ quản lý lớp học, bảo vệ mật khẩu/mã đặc quyền 3 lớp, tách quyền chặt chẽ theo vai trò và không chia sẻ dữ liệu ra bên ngoài.</li>
+                <li><strong><i class="fas fa-lock" style="color:#1565C0"></i> Chính sách Riêng tư (V.1.5.0):</strong> Chỉ thu thập thông tin phục vụ lớp học, bảo mật 3 lớp, lưu bộ nhớ Offline cục bộ theo UID (tự xóa khi Đăng xuất) và cập nhật OTA an toàn bằng kiểm tra SHA-256.</li>
                 <li><strong><i class="fas fa-book-open" style="color:#0277BD"></i> Quy định về Điểm số (SMAS):</strong> Điểm số hiển thị trên hệ thống và trong tệp xuất chỉ dùng ghi chú tham khảo nội bộ, không liên quan đến SMAS và không sử dụng để phúc khảo dưới mọi hình thức.</li>
-                <li><strong><i class="fas fa-clock" style="color:#EF6C00"></i> Lưu trữ &amp; Giải trí cuối tuần:</strong> Truyện Cười Long MX tự động xóa sau 30 ngày; 3 Minigame Toán – KHTN – T.Anh chỉ mở Thứ 7 &amp; Chủ Nhật hàng tuần và cấm gian lận điểm.</li>
-                <li><strong><i class="fas fa-shield-alt" style="color:#2E7D32"></i> Điều khoản sử dụng:</strong> Người dùng giữ bí mật tài khoản, tôn trọng chuẩn mực học đường và phối hợp báo lỗi qua Forum thay vì khai thác lỗ hổng.</li>
+                <li><strong><i class="fas fa-clock" style="color:#EF6C00"></i> Lưu trữ, Video &amp; 11 Minigame cuối tuần:</strong> Truyện Cười Long MX tự xóa sau 30 ngày; 11 Minigame chỉ mở Thứ 7 &amp; CN; Video YouTube/Nhạc cộng đồng chỉ chia sẻ nội dung học đường lành mạnh.</li>
+                <li><strong><i class="fas fa-shield-alt" style="color:#2E7D32"></i> Điều khoản sử dụng &amp; Offline/OTA:</strong> Giữ bí mật tài khoản, tự bảo quản thiết bị khi bật Offline và không can thiệp trái phép vào hệ thống.</li>
               </ul>
               <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
                 <button type="button" class="btn-success btn-sm" onclick="openTermsModal('privacy')"><i class="fas fa-lock"></i> Đọc Chính sách Riêng tư</button>
@@ -555,9 +680,11 @@
     <!-- Footer -->
     <footer class="app-footer no-print">
       <div class="footer-inner">
-        <span class="footer-brand-wrap"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-sm"/> <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">Release 1.4.3</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
+        <span class="footer-brand-wrap"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-sm"/> <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">V.1.5.0</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
         <div class="footer-links">
           <a href="#" onclick="openInstallGuideModal(); return false;"><i class="fas fa-download"></i> Cài App (PC &amp; Mobile)</a>
+          <span>•</span>
+          <a href="#" onclick="openOfflineConfigModal(); return false;"><i class="fas fa-wifi"></i> Chế độ Offline</a>
           <span>•</span>
           <a href="#" onclick="openQuickFixModal(); return false;"><i class="fas fa-wrench"></i> Sửa lỗi nhanh</a>
           <span>•</span>
@@ -613,9 +740,11 @@
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
   <script src="/js/icons.js"></script>
   <script src="/js/firebase-init.js"></script>
+  <script src="/js/offline.js"></script>
   <script src="/js/auth.js"></script>
   <script src="/js/app.js"></script>
   <script src="/js/grades.js"></script>
+  <script src="/js/videos.js"></script>
   <script src="/js/conduct.js"></script>
   <script src="/js/seating.js"></script>
   <script src="/js/chat.js"></script>

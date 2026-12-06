@@ -1,11 +1,12 @@
-// entertainment.js — Khung Giải Trí: Truyện Cười Long MX (Auto Weekly + 30d TTL) & 3 Minigame T7-CN (Toán, KHTN, Tiếng Anh)
+// entertainment.js — Khung Giải Trí: Truyện Cười Long MX (Auto Weekly + 30d TTL) & 11 Minigame T7-CN
 
 let cachedLongMxJokes = [];
 let cachedEntSchedule = null;
 let cachedMinigameData = null; // { status, games }
 let activeJokeCategory = '';
+let activeMinigameGroup = 'all'; // 'all' | 'tn' | 'xh' | 'tech' | 'art'
 let activeMiniJokeIndex = 0;
-let activeEntertainmentTab = 'jokes'; // 'jokes' | 'games'
+let activeEntertainmentTab = 'jokes'; // 'jokes' | 'music' | 'games'
 
 let entCountdownInterval = null;
 let activeGameSession = null; // { game, roundToken, questions, currentIdx, answers, secondsLeft, timerId, submitted, result }
@@ -179,9 +180,9 @@ function renderEntertainmentPage() {
   const headerTabs = `
     <div class="longmx-hero">
       <div>
-        <div class="release-banner-badge" style="margin-bottom:8px">GIẢI TRÍ • NHẠC HỌC ĐƯỜNG • MINIGAME • 1.4.3</div>
-        <h2 style="font-size:26px;font-weight:800;margin-bottom:4px">${rmIcon('jokes', 24)} Long MX, ${rmIcon('music', 24)} Nhạc Học Đường &amp; ${rmIcon('games', 24)} Minigame</h2>
-        <p style="font-size:13.5px;opacity:0.93">Truyện cười Long MX tự động hàng tuần (xóa sau 30 ngày) • Nghe nhạc học bài thư giãn • 3 Minigame Toán – KHTN – T.Anh cuối tuần!</p>
+        <div class="release-banner-badge" style="margin-bottom:8px">GIẢI TRÍ • NHẠC HỌC ĐƯỜNG • 11 MINIGAME • V.1.5.0</div>
+        <h2 style="font-size:26px;font-weight:800;margin-bottom:4px">${rmIcon('jokes', 24)} Long MX, ${rmIcon('music', 24)} Nhạc Học Đường &amp; ${rmIcon('games', 24)} 11 Minigame</h2>
+        <p style="font-size:13.5px;opacity:0.93">Truyện cười Long MX tự động hàng tuần (xóa sau 30 ngày) • Nghe nhạc học bài thư giãn • 11 Minigame T7–CN đủ các môn học!</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn-sm"
@@ -250,49 +251,93 @@ function renderLongMxJokesSection() {
           </button>
         `).join('')}
       </div>
-      <input type="text" id="ent-search-input" class="form-input" style="max-width:240px;padding:7px 12px" placeholder="Tìm tiêu đề, nội dung..." oninput="renderEntertainmentPage()" value="${escapeHtml(qSearch)}"/>
+      <input type="text" id="ent-search-input" class="form-input" style="max-width:240px;padding:7px 12px" placeholder="Tìm tiêu đề, nội dung..." oninput="filterLongMxJokesGrid()" value="${escapeHtml(qSearch)}"/>
     </div>
 
-    ${list.length === 0 ? `<div class="empty-state">${rmIconBadge('jokes', 'coral', 26)}<p>Không tìm thấy truyện cười phù hợp.</p></div>` : `
-      <div class="jokes-grid">
-        ${list.map(j => {
-          const canDelete = currentUser && (staff || j.authorUid === myUid);
-          const isWeekly = j.source === 'weekly_auto';
-          const daysLeft = j.daysLeft ?? 30;
-          return `
-            <div class="joke-card">
-              <div>
-                <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:8px;flex-wrap:wrap">
-                  <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
-                    ${isWeekly ? `<span class="badge badge-primary">${rmIcon('semester', 12)} Số #${j.issueNumber || '?'}</span>` : `<span class="badge badge-success">${rmIcon('edit', 12)} Thành viên góp</span>`}
-                    <span class="badge badge-warning">${escapeHtml(j.category || 'Long MX Đặc Biệt')}</span>
-                  </div>
-                  ${canDelete ? `<button class="btn-icon" title="Xóa truyện" onclick="deleteLongMxJoke('${j.id}')"><i class="fas fa-trash" style="color:var(--danger);font-size:12px"></i></button>` : ''}
-                </div>
-                <div class="joke-title">${rmIcon('jokes', 17)} ${escapeHtml(j.title)}</div>
-                <div class="joke-body">${escapeHtml(j.content)}</div>
-              </div>
-              <div>
-                <div style="font-size:11px;color:var(--text-secondary);margin-bottom:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
-                  <span>${rmIcon('semester', 12)} ${j.createdAt ? new Date(j.createdAt).toLocaleDateString('vi-VN') : '—'}</span>
-                  <span style="color:${daysLeft <= 5 ? 'var(--danger)' : '#E65100'};font-weight:700">${rmIcon('clock', 12)} Tự xóa sau ${daysLeft} ngày</span>
-                </div>
-                <div class="joke-footer">
-                  <span class="text-muted">${rmIcon('edit', 12)} ${escapeHtml(j.authorName || 'Long MX')}</span>
-                  <button type="button" class="joke-react-btn ${j.hasReacted ? 'reacted' : ''}" onclick="toggleJokeHaha('${j.id}')">
-                    ${rmIcon('jokes', 13)} Haha (${j.hahaCount || 0})
-                  </button>
-                </div>
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `}
+    <div id="longmx-jokes-grid-wrap">${buildLongMxJokesGridHtml(list)}</div>
   `;
 }
 
-// ===== 3 MINIGAME CUỐI TUẦN T7 & CN (TOÁN - KHTN - TIẾNG ANH) =====
+function buildLongMxJokesGridHtml(list) {
+  const staff = isStaff();
+  const myUid = currentUser?.uid;
+  if (!list || list.length === 0) {
+    return `<div class="empty-state">${rmIconBadge('jokes', 'coral', 26)}<p>Không tìm thấy truyện cười phù hợp.</p></div>`;
+  }
+  return `
+    <div class="jokes-grid">
+      ${list.map(j => {
+        const canDelete = currentUser && (staff || j.authorUid === myUid);
+        const isWeekly = j.source === 'weekly_auto';
+        const daysLeft = j.daysLeft ?? 30;
+        return `
+          <div class="joke-card">
+            <div>
+              <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;margin-bottom:8px;flex-wrap:wrap">
+                <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+                  ${isWeekly ? `<span class="badge badge-primary">${rmIcon('semester', 12)} Số #${j.issueNumber || '?'}</span>` : `<span class="badge badge-success">${rmIcon('edit', 12)} Thành viên góp</span>`}
+                  <span class="badge badge-warning">${escapeHtml(j.category || 'Long MX Đặc Biệt')}</span>
+                </div>
+                ${canDelete ? `<button class="btn-icon" title="Xóa truyện" onclick="deleteLongMxJoke('${j.id}')"><i class="fas fa-trash" style="color:var(--danger);font-size:12px"></i></button>` : ''}
+              </div>
+              <div class="joke-title">${rmIcon('jokes', 17)} ${escapeHtml(j.title)}</div>
+              <div class="joke-body">${escapeHtml(j.content)}</div>
+            </div>
+            <div>
+              <div style="font-size:11px;color:var(--text-secondary);margin-bottom:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
+                <span>${rmIcon('semester', 12)} ${j.createdAt ? new Date(j.createdAt).toLocaleDateString('vi-VN') : '—'}</span>
+                <span style="color:${daysLeft <= 5 ? 'var(--danger)' : '#E65100'};font-weight:700">${rmIcon('clock', 12)} Tự xóa sau ${daysLeft} ngày</span>
+              </div>
+              <div class="joke-footer">
+                <span class="text-muted">${rmIcon('edit', 12)} ${escapeHtml(j.authorName || 'Long MX')}</span>
+                <button type="button" class="joke-react-btn ${j.hasReacted ? 'reacted' : ''}" onclick="toggleJokeHaha('${j.id}')">
+                  ${rmIcon('jokes', 13)} Haha (${j.hahaCount || 0})
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function filterLongMxJokesGrid() {
+  const wrap = document.getElementById('longmx-jokes-grid-wrap');
+  if (!wrap) return;
+  const qSearch = (document.getElementById('ent-search-input')?.value || '').trim().toLowerCase();
+  const list = cachedLongMxJokes.filter(j => {
+    if (activeJokeCategory && j.category !== activeJokeCategory) return false;
+    if (qSearch && !`${j.title || ''} ${j.content || ''} ${j.authorName || ''}`.toLowerCase().includes(qSearch)) return false;
+    return true;
+  });
+  wrap.innerHTML = buildLongMxJokesGridHtml(list);
+}
+
+// ===== 11 MINIGAME CUỐI TUẦN T7 & CN (ĐẦY ĐỦ CÁC MÔN HỌC) =====
+const MINIGAME_UI_META = {
+  math: { icon: 'math', tone: 'blue', color: '#1565C0', bg: 'linear-gradient(155deg,#EEF5FF,#DCEBFF)', border: '#90CAF9', badge: 'Đại số • Hình học' },
+  science: { icon: 'science', tone: 'teal', color: '#00695C', bg: 'linear-gradient(155deg,#ECFDF5,#D1FAE5)', border: '#80CBC4', badge: 'Vật lý • Hóa • Sinh' },
+  english: { icon: 'english', tone: 'coral', color: '#C2185B', bg: 'linear-gradient(155deg,#FFF1F5,#FFE0EB)', border: '#F48FB1', badge: 'Grammar • Vocab' },
+  literature: { icon: 'literature', tone: 'coral', color: '#9D174D', bg: 'linear-gradient(155deg,#FDF2F8,#FCE7F3)', border: '#F9A8D4', badge: 'Tác phẩm • Tiếng Việt' },
+  history: { icon: 'history', tone: 'amber', color: '#92400E', bg: 'linear-gradient(155deg,#FFFBEB,#FEF3C7)', border: '#FCD34D', badge: 'VN & Thế giới' },
+  geography: { icon: 'geography', tone: 'green', color: '#047857', bg: 'linear-gradient(155deg,#ECFDF5,#D1FAE5)', border: '#6EE7B7', badge: 'Tự nhiên • Biển đảo' },
+  civics: { icon: 'civics', tone: 'indigo', color: '#4338CA', bg: 'linear-gradient(155deg,#EEF2FF,#E0E7FF)', border: '#A5B4FC', badge: 'Đạo đức • Pháp luật' },
+  informatics: { icon: 'informatics', tone: 'blue', color: '#0369A1', bg: 'linear-gradient(155deg,#F0F9FF,#E0F2FE)', border: '#7DD3FC', badge: 'Thuật toán • Code' },
+  technology: { icon: 'technology', tone: 'amber', color: '#C2410C', bg: 'linear-gradient(155deg,#FFF7ED,#FFEDD5)', border: '#FDBA74', badge: 'Điện • Cơ khí • Trồng trọt' },
+  art: { icon: 'art', tone: 'coral', color: '#BE185D', bg: 'linear-gradient(155deg,#FFF1F2,#FFE4E6)', border: '#FDA4AF', badge: 'Màu sắc • Hội họa' },
+  music: { icon: 'music', tone: 'purple', color: '#7E22CE', bg: 'linear-gradient(155deg,#FAF5FF,#F3E8FF)', border: '#D8B4FE', badge: 'Nhạc lý • Ca khúc' }
+};
+
+function getMinigameUiMeta(gameId) {
+  return MINIGAME_UI_META[gameId] || MINIGAME_UI_META.math;
+}
+
+function setMinigameGroupFilter(group) {
+  activeMinigameGroup = group || 'all';
+  renderEntertainmentPage();
+}
+
 function renderWeekendMinigamesSection() {
   if (activeGameSession) {
     return renderMinigameArena();
@@ -300,27 +345,33 @@ function renderWeekendMinigamesSection() {
 
   const data = cachedMinigameData || { status: {}, games: [] };
   const st = data.status || {};
-  const games = data.games || [];
+  const allGames = data.games || [];
   const open = Boolean(st.isWeekendOpen);
+  const filteredGames = activeMinigameGroup === 'all'
+    ? allGames
+    : allGames.filter(g => g.group === activeMinigameGroup);
 
-  const cardThemes = {
-    math: { color: '#1565C0', bg: 'linear-gradient(155deg,#EEF5FF,#DCEBFF)', border: '#90CAF9', badge: 'Toán học' },
-    science: { color: '#00695C', bg: 'linear-gradient(155deg,#ECFDF5,#D1FAE5)', border: '#80CBC4', badge: 'Vật lý • Hóa • Sinh' },
-    english: { color: '#C2185B', bg: 'linear-gradient(155deg,#FFF1F5,#FFE0EB)', border: '#F48FB1', badge: 'Grammar • Vocab • Fix' }
-  };
+  const countByGroup = (grp) => grp === 'all' ? allGames.length : allGames.filter(g => g.group === grp).length;
+  const groups = [
+    { id: 'all', icon: 'games', label: `Tất cả (${countByGroup('all')})` },
+    { id: 'tn', icon: 'math', label: `Toán • KHTN • Anh (${countByGroup('tn')})` },
+    { id: 'xh', icon: 'literature', label: `Văn • Sử • Địa • GDCD (${countByGroup('xh')})` },
+    { id: 'tech', icon: 'informatics', label: `Tin • Công nghệ (${countByGroup('tech')})` },
+    { id: 'art', icon: 'art', label: `Vẽ • Âm nhạc (${countByGroup('art')})` }
+  ];
 
   return `
     <div class="weekend-status-banner ${open ? 'open' : 'locked'}">
       <div>
         <div style="font-weight:800;font-size:16px;margin-bottom:3px">
           ${open
-            ? `${rmIcon('games', 17)} SÂN CHƠI CUỐI TUẦN ĐANG MỞ (${escapeHtml(st.vietnamDayName || 'Cuối tuần')})`
-            : `${rmIcon('lock', 16)} MINIGAME CHỈ MỞ VÀO THỨ 7 &amp; CHỦ NHẬT HÀNG TUẦN`}
+            ? `${rmIcon('games', 17)} SÂN CHƠI 11 MÔN CUỐI TUẦN ĐANG MỞ (${escapeHtml(st.vietnamDayName || 'Cuối tuần')})`
+            : `${rmIcon('lock', 16)} 11 MINIGAME CHỈ MỞ VÀO THỨ 7 &amp; CHỦ NHẬT HÀNG TUẦN`}
         </div>
         <div style="font-size:13px;opacity:0.9">
           ${open
-            ? `Khung giờ vàng cuối tuần (00:00 T7 → 23:59 CN, giờ VN). Đóng cổng sau: <strong id="ent-weekend-cd">${formatCountdownDHMS(st.closesAt)}</strong>`
-            : `Hôm nay là <strong>${escapeHtml(st.vietnamDayName || '')}</strong>. Quay lại vào Thứ 7 để tranh tài Bảng Vàng! Mở cửa sau: <strong id="ent-weekend-cd">${formatCountdownDHMS(st.nextOpenAt)}</strong>`}
+            ? `Đủ 11 môn (Toán, KHTN, Anh, Văn, Sử, Địa, Tin, GDCD, Công nghệ, Vẽ, Âm nhạc). Đóng cổng sau: <strong id="ent-weekend-cd">${formatCountdownDHMS(st.closesAt)}</strong>`
+            : `Hôm nay là <strong>${escapeHtml(st.vietnamDayName || '')}</strong>. Quay lại vào Thứ 7 để tranh tài đủ 11 môn! Mở cửa sau: <strong id="ent-weekend-cd">${formatCountdownDHMS(st.nextOpenAt)}</strong>`}
         </div>
       </div>
       <span class="badge" style="background:rgba(255,255,255,0.22);color:white;border:1px solid rgba(255,255,255,0.4)">
@@ -328,31 +379,38 @@ function renderWeekendMinigamesSection() {
       </span>
     </div>
 
+    <div class="minigames-filter-bar">
+      <span style="font-size:12.5px;font-weight:800;color:var(--text-secondary);margin-right:4px">Nhóm môn:</span>
+      ${groups.map(grp => `
+        <button type="button" class="minigame-filter-pill ${activeMinigameGroup === grp.id ? 'active' : ''}" onclick="setMinigameGroupFilter('${grp.id}')">
+          ${rmIcon(grp.icon, 14)} ${escapeHtml(grp.label)}
+        </button>
+      `).join('')}
+    </div>
+
     <div class="minigames-grid">
-      ${games.map(g => {
-        const theme = cardThemes[g.id] || cardThemes.math;
-        const board = g.leaderboard || [];
-        const gIconName = g.id === 'science' ? 'science' : g.id === 'english' ? 'english' : 'math';
-        const gTone = g.id === 'science' ? 'teal' : g.id === 'english' ? 'coral' : 'blue';
+      ${filteredGames.map(g => {
+        const theme = getMinigameUiMeta(g.id);
+        const board = (g.leaderboard || []).slice(0, 3);
         return `
           <div class="minigame-card" style="background:${theme.bg};border:1.5px solid ${theme.border};border-top:5px solid ${theme.color}">
             <div>
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px">
-                ${rmIconBadge(gIconName, gTone, 24)}
-                <span class="badge" style="background:white;color:${theme.color};border:1px solid ${theme.border}">${escapeHtml(theme.badge)}</span>
+                ${rmIconBadge(theme.icon, theme.tone, 24)}
+                <span class="badge" style="background:white;color:${theme.color};border:1px solid ${theme.border}">${escapeHtml(g.subject || theme.badge)}</span>
               </div>
-              <h3 style="font-size:18px;font-weight:800;color:${theme.color};margin-bottom:4px">${escapeHtml(g.name)}</h3>
-              <p class="text-muted" style="font-size:12.5px;margin-bottom:12px">
-                ${g.questionCount} câu hỏi ngẫu nhiên • ${rmIcon('clock', 13)} ${g.timeLimitSec} giây • Điểm cộng Combo + Tốc độ
+              <h3 style="font-size:17.5px;font-weight:800;color:${theme.color};margin-bottom:3px">${escapeHtml(g.name)}</h3>
+              <p class="text-muted" style="font-size:12px;margin-bottom:10px">
+                ${escapeHtml(theme.badge)} • ${g.questionCount} câu • ${rmIcon('clock', 12)} ${g.timeLimitSec}s
               </p>
 
               <div class="minigame-my-stats">
-                <span>${rmIcon('trophy', 13)} Kỷ lục của bạn: <strong>${g.myBestScore !== null ? g.myBestScore + ' điểm' : 'Chưa chơi'}</strong></span>
+                <span>${rmIcon('trophy', 13)} Kỷ lục: <strong>${g.myBestScore !== null ? g.myBestScore + ' điểm' : 'Chưa chơi'}</strong></span>
                 <span>${rmIcon('games', 13)} ${g.myPlays || 0} lượt</span>
               </div>
 
               <div class="minigame-board">
-                <div style="font-size:12px;font-weight:800;color:${theme.color};margin-bottom:6px">${rmIcon('trophy', 13)} Top Bảng Vàng cuối tuần (${g.totalPlayers || 0} người chơi)</div>
+                <div style="font-size:12px;font-weight:800;color:${theme.color};margin-bottom:6px">${rmIcon('trophy', 13)} Top Bảng Vàng (${g.totalPlayers || 0} người chơi)</div>
                 ${board.length === 0 ? `<div class="text-muted" style="font-size:12px">Chưa có ai ghi điểm cuối tuần này. Hãy mở bát!</div>` : `
                   ${board.map((row, i) => `
                     <div class="minigame-board-row">
@@ -367,15 +425,15 @@ function renderWeekendMinigamesSection() {
             <div style="margin-top:14px">
               ${!open ? `
                 <button type="button" class="btn-secondary" style="width:100%;opacity:0.75;cursor:not-allowed" disabled>
-                  <i class="fas fa-lock"></i> Mở vào Thứ 7 &amp; Chủ Nhật
+                  ${rmIcon('lock', 13)} Mở vào Thứ 7 &amp; Chủ Nhật
                 </button>
               ` : !currentUser ? `
                 <button type="button" class="btn-primary" style="width:100%" onclick="openQuickAuthTab('login')">
-                  <i class="fas fa-sign-in-alt"></i> Đăng nhập để chơi
+                  ${rmIcon('user', 13)} Đăng nhập để chơi
                 </button>
               ` : `
                 <button type="button" class="btn-primary" style="width:100%;background:${theme.color};border:none" onclick="startWeekendMinigame('${g.id}')">
-                  <i class="fas fa-play"></i> Bắt đầu thử thách ${escapeHtml(g.subject)}
+                  ${rmIcon(theme.icon, 14)} Chơi ${escapeHtml(g.subject)}
                 </button>
               `}
             </div>
@@ -555,7 +613,7 @@ function renderMinigameArena() {
   const mins = String(Math.floor(s.secondsLeft / 60)).padStart(2, '0');
   const secs = String(s.secondsLeft % 60).padStart(2, '0');
   const labels = ['A', 'B', 'C', 'D'];
-  const arenaIconName = s.game.id === 'science' ? 'science' : s.game.id === 'english' ? 'english' : 'math';
+  const arenaIconName = getMinigameUiMeta(s.game.id).icon;
 
   return `
     <div class="minigame-arena-card">

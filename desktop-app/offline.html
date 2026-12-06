@@ -3,40 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Không thể kết nối máy chủ — RMClass Desktop</title>
+  <title>Khởi động dự phòng — RMClass Desktop V.1.5.0</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
     body {
-      font-family: 'Segoe UI', system-ui, sans-serif;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: linear-gradient(155deg, #EFF6FF, #DBEAFE);
-      padding: 20px;
-      color: #0F172A;
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(155deg, #F0F7FF, #E2E8F0); padding: 24px; color: #1E293B;
     }
     .box {
-      max-width: 440px;
-      width: 100%;
-      background: white;
-      border-radius: 18px;
-      padding: 32px 26px;
-      text-align: center;
-      box-shadow: 0 12px 32px rgba(13, 71, 161, 0.14);
-      border-top: 5px solid #D32F2F;
+      max-width: 480px; width: 100%; background: white; border-radius: 20px; padding: 30px;
+      text-align: center; box-shadow: 0 18px 45px rgba(13, 71, 161, 0.14); border-top: 6px solid #1565C0;
     }
-    .ico { font-size: 54px; margin-bottom: 10px; }
-    h2 { color: #0D47A1; margin-bottom: 8px; font-size: 20px; }
-    p { font-size: 13.5px; color: #475569; line-height: 1.55; margin-bottom: 18px; }
+    h2 { margin: 8px 0 8px; color: #0D47A1; }
+    p { font-size: 13.5px; color: #475569; line-height: 1.55; margin-bottom: 20px; }
     .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
     button {
-      padding: 10px 16px;
-      border-radius: 10px;
-      font-size: 13.5px;
-      font-weight: 700;
-      cursor: pointer;
-      border: none;
+      padding: 11px 18px; border-radius: 10px; font-weight: 700; font-size: 13.5px; cursor: pointer; border: none;
     }
     .btn-main { background: #1565C0; color: white; }
     .btn-alt { background: #F1F5F9; color: #1E293B; border: 1px solid #CBD5E1; }
@@ -45,14 +27,14 @@
 <body>
   <div class="box">
     <div style="margin-bottom:10px"><img src="assets/icon.png" alt="RMClass Logo" style="width:68px;height:68px;border-radius:16px;box-shadow:0 4px 12px rgba(13,71,161,0.2)"/></div>
-    <h2>Mất kết nối tới RMClass Server</h2>
-    <div style="font-size:11.5px;color:#64748B;margin-bottom:8px">RMClass Desktop App • Release 1.4.3</div>
+    <h2>Không khởi tạo được máy chủ nội bộ</h2>
+    <div style="font-size:11.5px;color:#64748B;margin-bottom:8px">RMClass Desktop App • V.1.5.0 OTA</div>
     <p>
-      Không thể tải trang web từ máy chủ. Hãy kiểm tra lại kết nối Internet hoặc kiểm tra xem server Web (Railway / localhost) đã bật chưa.
+      Không thể nạp gói giao diện <code>www/</code>. Hãy bấm thử kết nối lại hoặc kiểm tra tệp giao diện đóng gói.
     </p>
     <div class="actions">
-      <button type="button" class="btn-main" onclick="window.rmclassDesktop?.retryConnect()">🔄 Thử kết nối lại</button>
-      <button type="button" class="btn-alt" onclick="window.rmclassDesktop?.openServerSetup()">⚙️ Đổi URL Server</button>
+      <button type="button" class="btn-main" onclick="window.rmclassDesktop?.openOfflineApp()">📶 Mở lại App nội bộ</button>
+      <button type="button" class="btn-alt" onclick="window.rmclassDesktop?.openServerSetup()">⚙️ Cấu hình Server / OTA</button>
     </div>
   </div>
 </body>

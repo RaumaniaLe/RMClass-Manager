@@ -214,40 +214,60 @@ async function handleAdminRegister() {
 
 // Đăng xuất
 async function handleLogout() {
+  const prevUid = currentUser?.uid || '';
   try {
     if (firebaseAuth) await firebaseAuth.signOut();
     await fetch('/api/auth/logout', { method: 'POST' });
     localStorage.removeItem('rememberLogin');
+    if (window.RMClassOffline && prevUid) {
+      window.RMClassOffline.clearUserData(prevUid);
+    }
     currentUser = null;
     navigateTo('auth');
     updateNavbar(null);
+    if (typeof applySystemSettingsUI === 'function') applySystemSettingsUI();
     showToast('Đã đăng xuất thành công!', 'success');
   } catch (err) {
-    showToast('Lỗi đăng xuất: ' + err.message, 'error');
+    if (window.RMClassOffline && prevUid) {
+      window.RMClassOffline.clearUserData(prevUid);
+    }
+    currentUser = null;
+    navigateTo('auth');
+    updateNavbar(null);
+    showToast('Đã đăng xuất (cục bộ)!', 'info');
   }
 }
 
-// Kiểm tra session khi load trang (tự động khôi phục từ Firebase Auth đã lưu)
+// Kiểm tra session khi load trang (tự động khôi phục từ Firebase Auth hoặc chế độ Offline)
 async function checkSession() {
+  let networkFailed = false;
   try {
     const res = await fetch('/api/auth/me');
     if (res.ok) {
       const data = await res.json();
       if (data.success && data.user) {
         currentUser = data.user;
+        if (window.RMClassOffline) window.RMClassOffline.saveUserSession(data.user);
         return data.user;
       }
+    } else if (res.status === 503) {
+      networkFailed = true;
     }
-  } catch {}
+  } catch {
+    networkFailed = true;
+  }
 
   // Nếu session server hết hạn nhưng Firebase client vẫn lưu đăng nhập -> tự khôi phục
-  if (firebaseAuth) {
-    const fbUser = await new Promise((resolve) => {
-      const unsub = firebaseAuth.onAuthStateChanged(u => {
-        unsub();
-        resolve(u);
-      });
-    });
+  if (firebaseAuth && (!navigator || navigator.onLine !== false)) {
+    const fbUser = await Promise.race([
+      new Promise((resolve) => {
+        const unsub = firebaseAuth.onAuthStateChanged(u => {
+          unsub();
+          resolve(u);
+        });
+      }),
+      new Promise((resolve) => setTimeout(() => resolve(null), 2500))
+    ]);
 
     if (fbUser) {
       try {
@@ -262,12 +282,23 @@ async function checkSession() {
           const data = await res.json();
           if (data.success && data.user) {
             currentUser = data.user;
+            if (window.RMClassOffline) window.RMClassOffline.saveUserSession(data.user);
             return data.user;
           }
         }
       } catch (err) {
+        networkFailed = true;
         console.error('Auto-login recovery failed:', err);
       }
+    }
+  }
+
+  // Chế độ chạy Offline cho Web/App: khôi phục phiên đọc cục bộ nếu được bật trong cấu hình
+  if ((networkFailed || (typeof navigator !== 'undefined' && navigator.onLine === false)) && window.RMClassOffline) {
+    const offlineUser = window.RMClassOffline.getRestorableOfflineUser();
+    if (offlineUser) {
+      currentUser = offlineUser;
+      return offlineUser;
     }
   }
 

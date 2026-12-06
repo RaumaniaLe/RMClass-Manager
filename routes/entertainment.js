@@ -329,7 +329,7 @@ function unsealRoundPayload(token) {
   return JSON.parse(plain);
 }
 
-// ===== NGÂN HÀNG CÂU HỎI 3 MINIGAME (TOÁN, KHTN, TIẾNG ANH) =====
+// ===== NGÂN HÀNG CÂU HỎI 11 MINIGAME CUỐI TUẦN (TOÁN, KHTN, ANH, VĂN, SỬ, ĐỊA, TIN, GDCD, CÔNG NGHỆ, VẼ, ÂM NHẠC) =====
 function pickWrongIntChoices(ans, spread = 8, allowNeg = false) {
   const set = new Set([ans]);
   let guard = 0;
@@ -506,6 +506,172 @@ const ENGLISH_QUESTION_BANK = [
   { topic: '🛠️ Sentence Fix', prompt: 'She speaks English ______ than she did last year.', options: ['more fluently', 'fluentlier', 'most fluently', 'as fluently'], answerIndex: 0, explanation: 'So sánh hơn với trạng từ dài "fluently": "more fluently than".' }
 ];
 
+const LITERATURE_QUESTION_BANK = [
+  { topic: 'Tác phẩm', prompt: 'Tác giả của kiệt tác "Truyện Kiều" (Đoạn trường tân thanh) là ai?', options: ['Nguyễn Du', 'Nguyễn Trãi', 'Nguyễn Đình Chiểu', 'Hồ Xuân Hương'], answerIndex: 0, explanation: 'Đại thi hào Nguyễn Du (1765–1820) sáng tác Truyện Kiều bằng chữ Nôm theo thể lục bát.' },
+  { topic: 'Tác phẩm', prompt: '"Chuyện người con gái Nam Xương" (trích Truyền kỳ mạn lục) được sáng tác bởi ai?', options: ['Nguyễn Dữ', 'Nguyễn Du', 'Ngô Tất Tố', 'Nam Cao'], answerIndex: 0, explanation: 'Nguyễn Dữ sống ở thế kỷ XVI, viết Truyền kỳ mạn lục bằng chữ Hán gồm 20 truyện.' },
+  { topic: 'Thơ Việt Nam', prompt: 'Bài thơ "Đồng chí" (Quê hương anh nước mặn, đồng chua...) là sáng tác nổi tiếng của ai?', options: ['Chính Hữu', 'Tố Hữu', 'Huy Cận', 'Quang Dũng'], answerIndex: 0, explanation: 'Chính Hữu sáng tác bài thơ "Đồng chí" năm 1948, ca ngợi tình đồng đội cao đẹp thời kháng chiến.' },
+  { topic: 'Thơ Việt Nam', prompt: 'Hai câu thơ "Ngày ngày mặt trời đi qua trên lăng / Thấy một mặt trời trong lăng rất đỏ" sử dụng biện pháp tu từ nào?', options: ['Ẩn dụ', 'So sánh', 'Nói quá', 'Đảo ngữ'], answerIndex: 0, explanation: '"Mặt trời trong lăng" là ẩn dụ sâu sắc ca ngợi Bác Hồ vĩ đại như nguồn sáng bất diệt.' },
+  { topic: 'Thơ Việt Nam', prompt: 'Nhân vật anh thanh niên làm công tác khí tượng kiêm vật lý địa cầu trên đỉnh Yên Sơn xuất hiện trong truyện nào?', options: ['Lặng lẽ Sa Pa', 'Bến quê', 'Chiếc lược ngà', 'Làng'], answerIndex: 0, explanation: '"Lặng lẽ Sa Pa" của Nguyễn Thành Long (1970) khắc họa vẻ đẹp con người lao động thầm lặng.' },
+  { topic: 'Văn xuôi', prompt: 'Trong truyện ngắn "Chiếc lược ngà" của Nguyễn Quang Sáng, bé Thu chỉ nhận ông Sáu là cha khi nào?', options: ['Trước lúc ông Sáu chuẩn bị lên đường đi chiến đấu', 'Ngay khi ông Sáu vừa bước vào sân nhà', 'Sau khi được bà ngoại tặng đồ chơi mới', 'Khi đọc thư của mẹ gửi từ chiến khu'], answerIndex: 0, explanation: 'Khi được bà ngoại giải thích vết thẹo trên mặt ba là do chiến tranh, bé Thu òa khóc và gọi tiếng "Ba".' },
+  { topic: 'Thơ Việt Nam', prompt: '"Mọc giữa dòng sông xanh / Một bông hoa tím biếc..." là khổ mở đầu của bài thơ nào?', options: ['Mùa xuân nho nhỏ', 'Sang thu', 'Viếng lăng Bác', 'Bếp lửa'], answerIndex: 0, explanation: 'Bài thơ "Mùa xuân nho nhỏ" do Thanh Hải viết tháng 11/1980 trước lúc qua đời.' },
+  { topic: 'Văn xuôi', prompt: 'Nhân vật ông Hai với tình yêu làng Chợ Dầu gắn liền với tình yêu nước là nhân vật chính của truyện nào?', options: ['Làng (Kim Lân)', 'Lão Hạc (Nam Cao)', 'Tắt đèn (Ngô Tất Tố)', 'Cố hương (Lỗ Tấn)'], answerIndex: 0, explanation: 'Truyện ngắn "Làng" của Kim Lân viết năm 1948 tại chiến khu Việt Bắc.' },
+  { topic: 'Tiếng Việt', prompt: 'Trong bốn từ sau, từ nào KHÔNG phải là từ láy?', options: ['Nhà cửa', 'Lung linh', 'Lao xao', 'Rì rào'], answerIndex: 0, explanation: '"Nhà cửa" là từ ghép đẳng lập vì cả hai tiếng đều có nghĩa; các từ còn lại là từ láy.' },
+  { topic: 'Tiếng Việt', prompt: 'Thành ngữ "Nước đến chân mới nhảy" phê phán thói quen nào?', options: ['Chần chừ, để sát hạn mới vội vàng giải quyết', 'Cẩn thận suy xét kỹ trước khi làm', 'Chịu khó rèn luyện thể lực mỗi ngày', 'Tiết kiệm chi tiêu khi gặp khó khăn'], answerIndex: 0, explanation: 'Thành ngữ nhắc nhở cần chủ động chuẩn bị sớm thay vì nước đến chân mới cuống cuồng.' },
+  { topic: 'Thể thơ', prompt: 'Thể thơ Lục bát truyền thống của dân tộc Việt Nam có đặc điểm mỗi cặp câu gồm:', options: ['1 câu 6 tiếng và 1 câu 8 tiếng', '2 câu đều 7 tiếng và 2 câu 6-8', '4 câu mỗi câu 5 tiếng', '8 câu mỗi câu 7 tiếng theo luật Đường'], answerIndex: 0, explanation: 'Lục bát là thể thơ dân tộc gồm các cặp câu luân phiên: câu trên 6 tiếng (lục), câu dưới 8 tiếng (bát).' },
+  { topic: 'Văn học nước ngoài', prompt: 'Chuyện kể "Cô bé bán diêm" với đêm giao thừa giá rét là sáng tác của nhà văn nào?', options: ['Hans Christian Andersen', 'Victor Hugo', 'Jack London', 'Miguel de Cervantes'], answerIndex: 0, explanation: 'Andersen (Đan Mạch) viết truyện cổ tích nhân văn nổi tiếng "Cô bé bán diêm".' },
+  { topic: 'Tiếng Việt', prompt: 'Cụm từ nào chứa phép tu từ Nhân hóa rõ nét nhất?', options: ['Ông mặt trời thức dậy rải nắng vàng xuống sân trường', 'Tóc bạn ấy đen nhánh như gỗ mun', 'Trời hôm nay nóng như đổ lửa', 'Lá cờ đỏ sao vàng tung bay trong gió'], answerIndex: 0, explanation: 'Gọi mặt trời bằng "ông" và miêu tả hành động "thức dậy" là phép nhân hóa.' },
+  { topic: 'Phương thức biểu đạt', prompt: 'Khi cần trình bày diễn biến một sự việc có cốt truyện và nhân vật, phương thức biểu đạt chính là gì?', options: ['Tự sự', 'Miêu tả', 'Biểu cảm', 'Thuyết minh'], answerIndex: 0, explanation: 'Tự sự là dùng ngôn ngữ để kể lại một chuỗi sự việc liên quan đến nhân vật.' },
+  { topic: 'Văn xuôi', prompt: '"Chiếc thuyền ngoài xa" và "Bến quê" là những truyện ngắn sâu sắc của nhà văn nào?', options: ['Nguyễn Minh Châu', 'Tô Hoài', 'Vũ Trọng Phụng', 'Xuân Quỳnh'], answerIndex: 0, explanation: 'Nguyễn Minh Châu là cây bút tiên phong thời kỳ đổi mới văn học Việt Nam sau 1975.' },
+  { topic: 'Thơ Việt Nam', prompt: 'Tác giả bài thơ "Bếp lửa" viết về kỉ niệm ấm áp bên người bà trong những năm kháng chiến là ai?', options: ['Bằng Việt', 'Hữu Thỉnh', 'Phạm Tiến Duật', 'Nguyễn Khoa Điềm'], answerIndex: 0, explanation: 'Bằng Việt sáng tác "Bếp lửa" năm 1963 khi đang là sinh viên ngành Luật tại Liên Xô.' },
+  { topic: 'Tiếng Việt', prompt: 'Câu nào sau đây có sử dụng biện pháp Hoán dụ?', options: ['Áo chàm đưa buổi phân li / Cầm tay nhau biết nói gì hôm nay', 'Cô ấy đẹp tựa tiên giáng trần', 'Anh đi anh nhớ quê nhà / Nhớ canh rau muống nhớ cà dầm tương', 'Gió gào thét dữ dội ngoài hiên'], answerIndex: 0, explanation: '"Áo chàm" dùng trang phục đặc trưng để chỉ đồng bào Việt Bắc (hoán dụ lấy dấu hiệu của sự vật).' }
+];
+
+const HISTORY_QUESTION_BANK = [
+  { topic: 'Dựng & giữ nước', prompt: 'Ngô Quyền đánh tan quân Nam Hán trên sông Bạch Đằng bằng trận địa cọc ngầm vào năm nào?', options: ['Năm 938', 'Năm 981', 'Năm 1077', 'Năm 1288'], answerIndex: 0, explanation: 'Chiến thắng Bạch Đằng năm 938 đã chấm dứt hơn 1000 năm Bắc thuộc, mở ra kỷ nguyên độc lập tự chủ.' },
+  { topic: 'Triều đại Việt Nam', prompt: 'Vị vua nào đã dẹp loạn 12 sứ quân, thống nhất đất nước và đặt quốc hiệu là Đại Cồ Việt năm 968?', options: ['Đinh Bộ Lĩnh (Đinh Tiên Hoàng)', 'Lê Hoàn (Lê Đại Hành)', 'Lý Công Uẩn', 'Trần Cảnh'], answerIndex: 0, explanation: 'Đinh Bộ Lĩnh lập triều Đinh tại Hoa Lư (Ninh Bình) với quốc hiệu Đại Cồ Việt.' },
+  { topic: 'Kinh đô Thăng Long', prompt: 'Năm 1010, vua Lý Thái Tổ ban "Chiếu dời đô" chuyển kinh đô từ Hoa Lư ra thành Đại La và đổi tên thành:', options: ['Thăng Long', 'Phú Xuân', 'Tây Đô', 'Phượng Hoàng Trung Đô'], answerIndex: 0, explanation: 'Thăng Long nghĩa là "Rồng bay lên", đặt nền móng cho Thủ đô Hà Nội ngày nay.' },
+  { topic: 'Kháng chiến chống Tống', prompt: 'Bài thơ thần "Nam quốc sơn hà" được gắn liền với phòng tuyến sông Như Nguyệt năm 1077 do ai chỉ huy?', options: ['Lý Thường Kiệt', 'Trần Hưng Đạo', 'Nguyễn Trãi', 'Phạm Ngũ Lão'], answerIndex: 0, explanation: 'Lý Thường Kiệt chủ động lập phòng tuyến sông Như Nguyệt, đọc thơ khích lệ sĩ khí đánh tan quân Tống.' },
+  { topic: 'Chống quân Nguyên', prompt: 'Trong Hội nghị Diên Hồng thời nhà Trần trước cuộc kháng chiến chống Nguyên - Mông lần thứ 2, các bô lão đã đồng thanh hô:', options: ['"Quyết đánh!"', '"Quyết hòa!"', '"Tạm rút!"', '"Cầu viện!"'], answerIndex: 0, explanation: 'Hội nghị Diên Hồng (1284) thể hiện ý chí đoàn kết "Sát Thát" của toàn quân dân Đại Việt.' },
+  { topic: 'Chống quân Minh', prompt: 'Ai là tác giả bản "Bình Ngô đại cáo" — bản Tuyên ngôn độc lập thứ hai của dân tộc năm 1428?', options: ['Nguyễn Trãi', 'Lê Lợi', 'Trần Quốc Tuấn', 'Nguyễn Bỉnh Khiêm'], answerIndex: 0, explanation: 'Nguyễn Trãi thay mặt Bình Định Vương Lê Lợi soạn thảo Bình Ngô đại cáo sau thắng lợi khởi nghĩa Lam Sơn.' },
+  { topic: 'Phong trào Tây Sơn', prompt: 'Mùa xuân năm Kỷ Dậu (1789), vua Quang Trung lãnh đạo quân Tây Sơn đại phá 29 vạn quân Thanh tại trận:', options: ['Ngọc Hồi - Đống Đa', 'Rạch Gầm - Xoài Mút', 'Chi Lăng - Xương Giang', 'Tốt Động - Chúc Động'], answerIndex: 0, explanation: 'Chỉ trong 5 ngày Tết Kỷ Dậu 1789, nghĩa quân Tây Sơn quét sạch quân Thanh khỏi Thăng Long.' },
+  { topic: 'Cách mạng tháng Tám', prompt: 'Chủ tịch Hồ Chí Minh đọc bản "Tuyên ngôn Độc lập", khai sinh nước Việt Nam Dân chủ Cộng hòa vào ngày nào?', options: ['02/09/1945', '19/08/1945', '19/05/1941', '07/05/1954'], answerIndex: 0, explanation: 'Ngày 02/09/1945 tại Quảng trường Ba Đình (Hà Nội), Nước Việt Nam Dân chủ Cộng hòa chính thức ra đời.' },
+  { topic: 'Kháng chiến chống Pháp', prompt: 'Chiến thắng "lừng lẫy năm châu, chấn động địa cầu" tại Điện Biên Phủ diễn ra vào ngày nào?', options: ['07/05/1954', '30/04/1975', '27/01/1973', '21/07/1954'], answerIndex: 0, explanation: 'Sau 56 ngày đêm chiến đấu, ngày 07/05/1954 tướng De Castries cùng toàn bộ bộ tham mưu cứ điểm đầu hàng.' },
+  { topic: 'Thống nhất đất nước', prompt: 'Chiến dịch Hồ Chí Minh lịch sử giải phóng hoàn toàn miền Nam, thống nhất đất nước thắng lợi vào ngày:', options: ['30/04/1975', '02/09/1975', '19/05/1975', '26/03/1975'], answerIndex: 0, explanation: 'Trưa 30/04/1975, xe tăng quân giải phóng tiến vào Dinh Độc Lập kết thúc vẻ vang kháng chiến chống Mỹ.' },
+  { topic: 'Văn hóa cổ đại', prompt: 'Nền văn minh cổ đại Ai Cập hình thành và phát triển gắn liền với lưu vực con sông lớn nào?', options: ['Sông Nin', 'Sông Hoàng Hà', 'Sông Ấn - Hằng', 'Sông Tigris - Euphrates'], answerIndex: 0, explanation: 'Sử gia Herodotus từng viết "Ai Cập là tặng phẩm của sông Nin".' },
+  { topic: 'Lịch sử thế giới', prompt: 'Cuộc Cách mạng công nghiệp cuối thế kỷ XVIII — đầu thế kỷ XIX khởi phát đầu tiên từ quốc gia nào?', options: ['Nước Anh', 'Nước Pháp', 'Nước Đức', 'Hoa Kỳ'], answerIndex: 0, explanation: 'Cách mạng công nghiệp bùng nổ đầu tiên ở Anh với máy kéo sợi Jenny và máy hơi nước James Watt.' },
+  { topic: 'Lịch sử thế giới', prompt: 'Sự kiện tấn công pháo đài nhà ngục Bastille ngày 14/07/1789 mở đầu cho cuộc cách mạng nào?', options: ['Cách mạng tư sản Pháp', 'Cách mạng tháng Mười Nga', 'Chiến tranh giành độc lập Mỹ', 'Cải cách Minh Trị'], answerIndex: 0, explanation: 'Ngày 14/07 hàng năm trở thành ngày Quốc khánh của nước Cộng hòa Pháp.' },
+  { topic: 'Hội nghị quốc tế', prompt: 'Hiệp định đình chỉ chiến tranh, lập lại hòa bình ở Việt Nam được ký kết tại Paris vào ngày nào?', options: ['27/01/1973', '21/07/1954', '02/09/1969', '18/12/1972'], answerIndex: 0, explanation: 'Hiệp định Paris (27/01/1973) buộc Mỹ rút toàn bộ quân viễn chinh khỏi miền Nam Việt Nam.' },
+  { topic: 'Nhân vật lịch sử', prompt: 'Nữ anh hùng trẻ tuổi hy sinh anh dũng ở Côn Đảo năm 1952 tên là gì?', options: ['Võ Thị Sáu', 'Nguyễn Thị Minh Khai', 'Bùi Thị Xuân', 'Hai Bà Trưng'], answerIndex: 0, explanation: 'Chị Võ Thị Sáu (quê Đất Đỏ, Bà Rịa - Vũng Tàu) là biểu tượng bất khuất của thiếu nhi và thanh niên.' },
+  { topic: 'Đổi mới đất nước', prompt: 'Công cuộc Đổi mới toàn diện đất nước ở Việt Nam được Đại hội Đảng lần thứ VI khởi xướng vào năm nào?', options: ['Năm 1986', 'Năm 1976', 'Năm 1991', 'Năm 1995'], answerIndex: 0, explanation: 'Tháng 12/1986, Đại hội VI mở ra đường lối Đổi mới đưa kinh tế - xã hội phát triển vượt bậc.' }
+];
+
+const GEOGRAPHY_QUESTION_BANK = [
+  { topic: 'Địa hình Việt Nam', prompt: 'Đỉnh núi cao nhất Việt Nam ("Nóc nhà Đông Dương" 3.143 m) là Phanxipăng nằm trên dãy núi nào?', options: ['Hoàng Liên Sơn', 'Trường Sơn Bắc', 'Đông Triều', 'Bạch Mã'], answerIndex: 0, explanation: 'Phanxipăng nằm trên dãy Hoàng Liên Sơn ở vùng Tây Bắc (tỉnh Lào Cai - Lai Châu).' },
+  { topic: 'Đồng bằng Việt Nam', prompt: 'Vùng đồng bằng nào có diện tích lớn nhất và là vựa lúa số một của Việt Nam?', options: ['Đồng bằng sông Cửu Long', 'Đồng bằng sông Hồng', 'Đồng bằng Thanh - Nghệ - Tĩnh', 'Đồng bằng Nam Bộ'], answerIndex: 0, explanation: 'ĐBSCL rộng khoảng 40.000 km², đóng góp hơn một nửa sản lượng lúa và thủy sản xuất khẩu cả nước.' },
+  { topic: 'Biển đảo', prompt: 'Hai quần đảo Hoàng Sa và Trường Sa của Việt Nam lần lượt trực thuộc các tỉnh/thành phố nào?', options: ['TP. Đà Nẵng và tỉnh Khánh Hòa', 'TP. Hải Phòng và tỉnh Quảng Ninh', 'Tỉnh Quảng Ngãi và tỉnh Kiên Giang', 'TP. Hồ Chí Minh và tỉnh Cà Mau'], answerIndex: 0, explanation: 'Huyện đảo Hoàng Sa thuộc TP. Đà Nẵng; huyện đảo Trường Sa thuộc tỉnh Khánh Hòa.' },
+  { topic: 'Khí hậu Việt Nam', prompt: 'Gió mùa mùa đông từ áp cao Xi-bia thổi vào miền Bắc nước ta mang tính chất gì?', options: ['Lạnh và khô vào đầu mùa, lạnh ẩm cuối mùa', 'Nóng ẩm và gây mưa lớn trên toàn quốc', 'Nóng khô suốt cả năm như gió Lào', 'Thổi theo hướng Tây Nam từ Ấn Độ Dương'], answerIndex: 0, explanation: 'Gió mùa Đông Bắc tạo nên mùa đông lạnh ở miền Bắc (đặc biệt tháng 11–3).' },
+  { topic: 'Vùng kinh tế', prompt: 'Đất đỏ badan màu mỡ là tài nguyên nổi bật giúp vùng nào phát triển cây công nghiệp lâu năm (cà phê, cao su, hồ tiêu)?', options: ['Tây Nguyên', 'Đồng bằng sông Hồng', 'Trung du và miền núi Bắc Bộ', 'Duyên hải Nam Trung Bộ'], answerIndex: 0, explanation: 'Tây Nguyên sở hữu các cao nguyên xếp tầng phủ đất badan rất thích hợp trồng cà phê, hồ tiêu.' },
+  { topic: 'Địa lý tự nhiên', prompt: 'Đường kinh tuyến gốc 0° đi qua đài thiên văn Greenwich nằm ở quốc gia nào?', options: ['Vương quốc Anh', 'Pháp', 'Tây Ban Nha', 'Thụy Sĩ'], answerIndex: 0, explanation: 'Kinh tuyến 0° đi qua Greenwich (ngoại ô London, Anh), chia Trái Đất thành bán cầu Đông và Tây.' },
+  { topic: 'Châu lục & Đại dương', prompt: 'Châu lục có diện tích lớn nhất và đông dân nhất trên Trái Đất là:', options: ['Châu Á', 'Châu Phi', 'Châu Mỹ', 'Châu Âu'], answerIndex: 0, explanation: 'Châu Á chiếm khoảng 30% diện tích đất nổi và hơn một nửa dân số thế giới.' },
+  { topic: 'Châu lục & Đại dương', prompt: 'Đại dương rộng lớn nhất và sâu nhất hành tinh là đại dương nào?', options: ['Thái Bình Dương', 'Đại Tây Dương', 'Ấn Độ Dương', 'Bắc Băng Dương'], answerIndex: 0, explanation: 'Thái Bình Dương bao phủ gần 1/3 bề mặt Trái Đất và có rãnh Mariana sâu gần 11.000 m.' },
+  { topic: 'Địa hình thế giới', prompt: 'Trái Đất có dạng hình gì và quay tự quay quanh trục theo hướng nào?', options: ['Hình cầu, từ Tây sang Đông', 'Hình cầu, từ Đông sang Tây', 'Hình elip phẳng, đứng yên', 'Hình cầu, từ Bắc xuống Nam'], answerIndex: 0, explanation: 'Trái Đất tự quay từ Tây sang Đông khiến ta thấy Mặt Trời mọc ở hướng Đông, lặn hướng Tây.' },
+  { topic: 'Sông ngòi Việt Nam', prompt: 'Hệ thống sông Mê Kông chảy vào lãnh thổ Việt Nam tạo thành:', options: ['Sông Tiền và sông Hậu (Cửu Long)', 'Sông Hồng và sông Thái Bình', 'Sông Đồng Nai và sông Sài Gòn', 'Sông Mã và sông Lam'], answerIndex: 0, explanation: 'Vào Việt Nam, sông Mê Kông chia hai nhánh lớn Tiền Giang và Hậu Giang rồi đổ ra 9 cửa biển.' },
+  { topic: 'Địa lý dân cư', prompt: 'Việt Nam nằm ở múi giờ số mấy theo giờ chuẩn quốc tế (GMT/UTC)?', options: ['UTC+7', 'UTC+8', 'UTC+6', 'UTC+9'], answerIndex: 0, explanation: 'Giờ chuẩn Việt Nam đi trước giờ Greenwich đúng 7 tiếng (múi giờ số 7).' },
+  { topic: 'Khí hậu toàn cầu', prompt: 'Khu vực nào trên Trái Đất nhận được lượng bức xạ Mặt Trời lớn nhất quanh năm?', options: ['Đới nóng (vùng Nội chí tuyến quanh Xích đạo)', 'Đới ôn hòa', 'Đới lạnh vùng Cực Bắc', 'Vùng cực Nam Nam Cực'], answerIndex: 0, explanation: 'Vùng giữa chí tuyến Bắc (23°27\'B) và chí tuyến Nam (23°27\'N) có góc chiếu Mặt Trời lớn quanh năm.' },
+  { topic: 'Vị trí địa lý', prompt: 'Điểm cực Bắc của nước ta trên đất liền thuộc xã Lũng Cú, huyện Đồng Văn, tỉnh nào?', options: ['Tỉnh Hà Giang', 'Tỉnh Cao Bằng', 'Tỉnh Lạng Sơn', 'Tỉnh Điện Biên'], answerIndex: 0, explanation: 'Cột cờ Lũng Cú (Hà Giang) đánh dấu điểm cực Bắc phần đất liền Việt Nam.' },
+  { topic: 'Tài nguyên biển', prompt: 'Việt Nam có đường bờ biển hình chữ S kéo dài khoảng bao nhiêu km (từ Móng Cái đến Hà Tiên)?', options: ['Khoảng 3.260 km', 'Khoảng 1.200 km', 'Khoảng 5.800 km', 'Khoảng 850 km'], answerIndex: 0, explanation: 'Đường bờ biển Việt Nam dài khoảng 3.260 km qua 28 tỉnh, thành phố giáp biển.' },
+  { topic: 'Khoáng sản', prompt: 'Bể than đá lớn nhất của Việt Nam tập trung chủ yếu ở tỉnh nào?', options: ['Quảng Ninh', 'Thái Nguyên', 'Nghệ An', 'Bình Định'], answerIndex: 0, explanation: 'Quảng Ninh sở hữu nguồn than antraxit chất lượng cao chiếm trên 90% trữ lượng cả nước.' },
+  { topic: 'Mạng lưới tọa độ', prompt: 'Vĩ tuyến lớn nhất (0°) chia Trái Đất thành hai nửa Bắc bán cầu và Nam bán cầu gọi là:', options: ['Đường Xích đạo', 'Chí tuyến Bắc', 'Vòng cực Nam', 'Kinh tuyến đổi ngày'], answerIndex: 0, explanation: 'Xích đạo là vòng tròn vĩ tuyến dài nhất ở vĩ độ 0°.' }
+];
+
+const INFORMATICS_QUESTION_BANK = [
+  { topic: 'Hệ nhị phân', prompt: 'Máy tính xử lý và biểu diễn mọi thông tin (số, chữ, ảnh, âm thanh) dưới dạng các dãy ký hiệu nào?', options: ['Hai chữ số 0 và 1 (bit)', 'Thập phân từ 0 đến 9', 'Hệ chữ cái La Mã', 'Hệ 24 chữ cái Latinh'], answerIndex: 0, explanation: 'Hệ nhị phân chỉ gồm hai trạng thái tắt/bật ứng với bit 0 và bit 1.' },
+  { topic: 'Đơn vị dữ liệu', prompt: 'Theo chuẩn đơn vị lưu trữ tin học, 1 Byte (B) bằng bao nhiêu bit?', options: ['8 bit', '16 bit', '4 bit', '1024 bit'], answerIndex: 0, explanation: '1 Byte tiêu chuẩn gồm đúng 8 bit; còn 1 Kilobyte (KB) xấp xỉ 1024 Byte.' },
+  { topic: 'Phần cứng máy tính', prompt: 'Bộ phận nào được ví như "bộ não" xử lý và điều khiển mọi hoạt động của máy tính?', options: ['CPU (Bộ xử lý trung tâm)', 'RAM (Bộ nhớ trong)', 'Ổ cứng SSD', 'Màn hình & Chuột'], answerIndex: 0, explanation: 'CPU (Central Processing Unit) thực hiện giải mã và xử lý các lệnh chương trình.' },
+  { topic: 'Bộ nhớ', prompt: 'Sự khác biệt chính giữa RAM và ổ cứng (SSD/HDD) khi ngắt nguồn điện là gì?', options: ['Dữ liệu trong RAM sẽ bị mất khi tắt máy, ổ cứng vẫn lưu lại', 'Ổ cứng mất hết dữ liệu khi tắt máy', 'RAM lưu trữ phim ảnh vĩnh viễn không bao giờ mất', 'Cả hai đều có tốc độ y hệt nhau'], answerIndex: 0, explanation: 'RAM là bộ nhớ tạm thời (volatile memory), còn SSD/HDD lưu trữ lâu dài.' },
+  { topic: 'Bảng tính Excel', prompt: 'Trong Excel / Google Sheets, hàm nào dùng để tính giá trị TRUNG BÌNH CỘNG của vùng A1:A10?', options: ['=AVERAGE(A1:A10)', '=SUM(A1:A10)', '=MAX(A1:A10)', '=COUNT(A1:A10)'], answerIndex: 0, explanation: 'AVERAGE tính trung bình cộng; SUM tính tổng; MAX tìm giá trị lớn nhất; COUNT đếm ô chứa số.' },
+  { topic: 'Bảng tính Excel', prompt: 'Để cố định địa chỉ ô B2 khi sao chép công thức trong Excel (địa chỉ tuyệt đối), ta viết thế nào?', options: ['$B$2', '#B#2', '@B@2', '&B&2'], answerIndex: 0, explanation: 'Ký hiệu dấu đô la "$" trước tên cột và số hàng ($B$2) giữ nguyên tham chiếu khi kéo công thức.' },
+  { topic: 'Thuật toán', prompt: 'Thuật toán tìm kiếm nhị phân (Binary Search) chỉ hoạt động chính xác khi danh sách đầu vào thỏa điều kiện nào?', options: ['Đã được sắp xếp tăng dần hoặc giảm dần', 'Chỉ chứa toàn số chẵn', 'Có ít hơn 10 phần tử', 'Chứa các phần tử ngẫu nhiên lộn xộn'], answerIndex: 0, explanation: 'Tìm kiếm nhị phân chia đôi liên tiếp dựa vào thứ tự đã sắp xếp của danh sách.' },
+  { topic: 'Lập trình Python', prompt: 'Kết quả in ra màn hình của đoạn mã Python: `x = 7; print(x // 2, x % 2)` là gì?', options: ['3 1', '3.5 1', '3 3', '4 1'], answerIndex: 0, explanation: 'Toán tử "//" chia lấy phần nguyên (7 // 2 = 3), toán tử "%" chia lấy phần dư (7 % 2 = 1).' },
+  { topic: 'Lập trình Scratch', prompt: 'Trong Scratch, nhóm lệnh màu cam chứa "Nếu ... thì ...", "Lặp lại ... lần" thuộc nhóm nào?', options: ['Điều khiển (Control)', 'Chuyển động (Motion)', 'Cảm biến (Sensing)', 'Hiển thị (Looks)'], answerIndex: 0, explanation: 'Khối lệnh điều khiển luồng rẽ nhánh và vòng lặp nằm ở mục Control.' },
+  { topic: 'Web & HTML', prompt: 'Trong ngôn ngữ HTML, thẻ nào dùng để tạo một siêu liên kết (hyperlink) dẫn tới trang web khác?', options: ['<a href="...">', '<img src="...">', '<p>...</p>', '<br>'], answerIndex: 0, explanation: 'Thẻ <a> (anchor) kết hợp thuộc tính href xác định địa chỉ đích của liên kết.' },
+  { topic: 'Mạng & Internet', prompt: 'Giao thức HTTPS an toàn hơn HTTP ở điểm cốt lõi nào?', options: ['Mã hóa dữ liệu truyền đi giữa trình duyệt và máy chủ', 'Không cần kết nối Wi-Fi vẫn vào web được', 'Tự động tăng tốc độ CPU lên gấp đôi', 'Ẩn toàn bộ hình ảnh trên trang web'], answerIndex: 0, explanation: 'HTTPS dùng lớp mã hóa TLS/SSL giúp bảo mật mật khẩu và thông tin cá nhân trên đường truyền.' },
+  { topic: 'An toàn thông tin', prompt: 'Hành động nào sau đây giúp bảo vệ tài khoản học tập trực tuyến AN TOÀN nhất?', options: ['Đặt mật khẩu mạnh (chữ hoa, thường, số, ký tự) và không chia sẻ mã OTP', 'Dùng ngày sinh 123456 cho mọi tài khoản để dễ nhớ', 'Nhấn ngay vào link lạ trúng thưởng để nhận quà', 'Lưu mật khẩu trên máy tính công cộng ở quán net'], answerIndex: 0, explanation: 'Mật khẩu mạnh kết hợp bảo vệ OTP tránh nguy cơ bị chiếm đoạt tài khoản.' },
+  { topic: 'Phím tắt thông dụng', prompt: 'Tổ hợp phím Ctrl + Z (trên Windows) trong hầu hết phần mềm soạn thảo có tác dụng gì?', options: ['Hoàn tác thao tác vừa thực hiện (Undo)', 'Lưu tệp tin nhanh (Save)', 'Sao chép vùng đang chọn (Copy)', 'In văn bản (Print)'], answerIndex: 0, explanation: 'Ctrl+Z là Undo; Ctrl+S là Save; Ctrl+C là Copy; Ctrl+V là Paste.' },
+  { topic: 'Hệ điều hành', prompt: 'Phần mềm nào dưới đây là một Hệ điều hành mã nguồn mở phổ biến?', options: ['Linux (Ubuntu)', 'Microsoft Word', 'Google Chrome', 'Adobe Photoshop'], answerIndex: 0, explanation: 'Linux là hệ điều hành mã nguồn mở; Word, Chrome, Photoshop là phần mềm ứng dụng.' },
+  { topic: 'Đạo đức số', prompt: 'Khi sử dụng hình ảnh hoặc bài viết của người khác vào bài thuyết trình học tập, học sinh cần làm gì?', options: ['Ghi rõ nguồn trích dẫn và tôn trọng bản quyền tác giả', 'Xóa tên tác giả đi để nhận là của mình', 'Tùy ý chỉnh sửa sai sự thật rồi phát tán', 'Không cần hỏi hay ghi nguồn vì trên mạng là miễn phí'], answerIndex: 0, explanation: 'Ghi rõ nguồn trích dẫn thể hiện sự trung thực và tuân thủ Luật Sở hữu trí tuệ.' },
+  { topic: 'Thiết bị ngoại vi', prompt: 'Thiết bị nào sau đây vừa có chức năng nhập dữ liệu vừa có chức năng xuất dữ liệu?', options: ['Màn hình cảm ứng (Touchscreen)', 'Máy in (Printer)', 'Chuột máy tính (Mouse)', 'Bàn phím (Keyboard)'], answerIndex: 0, explanation: 'Màn hình cảm ứng vừa hiển thị hình ảnh ra ngoài vừa nhận thao tác chạm từ người dùng.' }
+];
+
+const CIVICS_QUESTION_BANK = [
+  { topic: 'Phẩm chất đạo đức', prompt: 'Đức tính tôn trọng sự thật, tôn trọng lẽ phải, không gian dối trong học tập và cuộc sống là biểu hiện của:', options: ['Trung thực', 'Khoan dung', 'Khiêm tốn', 'Chí công vô tư'], answerIndex: 0, explanation: 'Trung thực giúp xây dựng niềm tin, sự tự trọng và môi trường học đường lành mạnh.' },
+  { topic: 'Tình bạn & Đoàn kết', prompt: 'Khi bạn cùng lớp vô tình mắc lỗi với mình và đã thành thật xin lỗi, thái độ ứng xử nào thể hiện sự khoan dung?', options: ['Bỏ qua, góp ý nhẹ nhàng giúp bạn tiến bộ', 'Kể xấu bạn khắp lớp để trả đũa', 'Cắt đứt quan hệ và tẩy chay bạn vĩnh viễn', 'Ghi hận chờ cơ hội châm chọc lại'], answerIndex: 0, explanation: 'Khoan dung là rộng lòng tha thứ cho người khác khi họ biết hối cải và sửa chữa.' },
+  { topic: 'Kỷ luật & Pháp luật', prompt: 'Khi tham gia giao thông bằng xe đạp điện hoặc xe máy điện, học sinh bắt buộc phải thực hiện quy định nào?', options: ['Đội mũ bảo hiểm đạt chuẩn, cài quai đúng quy cách và đi đúng làn', 'Chở ba người miễn không vượt đèn đỏ', 'Đi hàng ba vừa đi vừa đùa giỡn cho vui', 'Chỉ cần đội mũ khi nhìn thấy cảnh sát giao thông'], answerIndex: 0, explanation: 'Đội mũ bảo hiểm cài quai đúng quy cách bảo vệ tính mạng và tuân thủ Luật Giao thông đường bộ.' },
+  { topic: 'Phòng chống bạo lực', prompt: 'Khi chứng kiến bạn học bị bắt nạt hoặc cô lập trên mạng xã hội, em nên làm gì?', options: ['Báo ngay cho GVCN/nhà trường/phụ huynh và động viên bạn', 'Quay video tung lên mạng để câu lượt xem', 'Làm ngơ coi như không liên quan đến mình', 'Hùa theo bình luận chế giễu bạn'], answerIndex: 0, explanation: 'Thông báo kịp thời tới thầy cô, gia đình giúp ngăn chặn bạo lực học đường và bảo vệ bạn.' },
+  { topic: 'Trách nhiệm công dân', prompt: 'Không phân biệt đối xử vì hoàn cảnh gia đình, công tâm giải quyết việc chung theo lợi ích tập thể là phẩm chất gì?', options: ['Chí công vô tư', 'Năng động sáng tạo', 'Tự lập', 'Lịch sự tế nhị'], answerIndex: 0, explanation: 'Chí công vô tư là đặt lợi ích chung lên trên lợi ích riêng, không thiên vị.' },
+  { topic: 'Quản lý thời gian', prompt: 'Cách nào giúp học sinh quản lý thời gian hiệu quả nhất trong tuần học?', options: ['Lập thời gian biểu rõ ràng, ưu tiên việc quan trọng làm trước', 'Chơi game hết buổi tối rồi gần sáng mới làm bài', 'Làm nhiều việc cùng lúc không cần kế hoạch', 'Đợi sát ngày kiểm tra mới học dồn'], answerIndex: 0, explanation: 'Sắp xếp thứ tự ưu tiên giúp học tập hiệu quả và vẫn có thời gian nghỉ ngơi hợp lý.' },
+  { topic: 'Bảo vệ môi trường', prompt: 'Hành động thiết thực nào của học sinh góp phần bảo vệ môi trường tại trường học?', options: ['Phân loại rác đúng nơi quy định, tiết kiệm điện nước', 'Vứt vỏ bánh kẹo xuống gầm bàn vì có bác lao công dọn', 'Bật điều hòa và quạt hết cỡ rồi bỏ đi chơi thể thao', 'Xả rác nhựa ra sân trường khi tan học'], answerIndex: 0, explanation: 'Giữ vệ sinh chung và tiết kiệm năng lượng là trách nhiệm công dân bảo vệ Trái Đất xanh.' },
+  { topic: 'Quyền trẻ em', prompt: 'Theo Luật Trẻ em Việt Nam, mọi trẻ em đều có nhóm quyền cơ bản nào sau đây?', options: ['Quyền được sống, bảo vệ, phát triển và tham gia', 'Chỉ có quyền vui chơi không cần học tập', 'Quyền tự ý bỏ học đi làm kiếm tiền dưới 14 tuổi', 'Quyền xâm phạm thư từ cá nhân của bạn bè'], answerIndex: 0, explanation: 'Công ước Quốc tế và Luật Trẻ em Việt Nam bảo đảm 4 nhóm quyền cốt lõi gắn với bổn phận học sinh.' },
+  { topic: 'Di sản văn hóa', prompt: 'Việc giữ gìn di tích lịch sử, trang phục truyền thống và tiếng nói dân tộc là thể hiện:', options: ['Bảo vệ và phát huy di sản văn hóa dân tộc', 'Tư tưởng bảo thủ lạc hậu', 'Chống lại hội nhập quốc tế', 'Chỉ là nhiệm vụ riêng của ngành du lịch'], answerIndex: 0, explanation: 'Mỗi học sinh có trách nhiệm trân trọng, gìn giữ bản sắc văn hóa Việt Nam.' },
+  { topic: 'Phòng chống tệ nạn', prompt: 'Trước lời rủ rê dùng thử thuốc lá điện tử hay chất kích thích lạ, học sinh cần ứng xử ra sao?', options: ['Kiên quyết từ chối dứt khoát và rời khỏi nơi đó ngay', 'Thử một lần cho biết vì sợ bạn chê nhát', 'Giấu giếm giữ hộ cho bạn mang vào trường', 'Mua giúp bạn để lấy lòng tin'], answerIndex: 0, explanation: 'Thuốc lá điện tử và chất gây nghiện gây hại nghiêm trọng tới não bộ và tương lai.' },
+  { topic: 'Sống tự lập', prompt: 'Biểu hiện nào chứng tỏ học sinh biết sống tự lập phù hợp lứa tuổi?', options: ['Tự giác học bài, sắp xếp góc học tập và làm việc nhà vừa sức', 'Mọi việc đều đợi bố mẹ làm giúp mới chịu', 'Tự ý rời nhà đi chơi xa không xin phép gia đình', 'Không nghe bất kỳ lời khuyên nào của thầy cô'], answerIndex: 0, explanation: 'Tự lập là chủ động tự làm những công việc của bản thân và tự tin vượt khó.' },
+  { topic: 'Dân chủ & Kỷ luật', prompt: 'Phát biểu ý kiến xây dựng lớp học trong giờ sinh hoạt cuối tuần là biểu hiện của:', options: ['Thực hiện quyền dân chủ trong tập thể', 'Gây rối mất trật tự lớp học', 'Vi phạm nội quy trường học', 'Thể hiện sự ích kỷ cá nhân'], answerIndex: 0, explanation: 'Dân chủ đúng đắn luôn đi đôi với kỷ luật và tinh thần xây dựng tập thể.' },
+  { topic: 'Gia đình văn hóa', prompt: 'Bổn phận quan trọng của con cháu đối với ông bà, cha mẹ là gì?', options: ['Hiếu thảo, kính trọng, lễ phép và chăm chỉ học tập', 'Chỉ đòi hỏi mua sắm đồ đắt tiền', 'Cãi lại khi bố mẹ góp ý sai sót', 'Phó mặc mọi việc gia đình cho người lớn'], answerIndex: 0, explanation: 'Hiếu thảo là truyền thống đạo lý tốt đẹp hàng đầu của gia đình Việt Nam.' },
+  { topic: 'Quyền & Nghĩa vụ lao động', prompt: 'Lao động của học sinh khi tham gia trực nhật lớp, lao động công ích trường học mang ý nghĩa gì?', options: ['Rèn luyện kỹ năng, ý thức tập thể và yêu quý thành quả lao động', 'Là hình phạt nặng nề đối với học sinh', 'Lãng phí thời gian học các môn văn hóa', 'Không có giá trị gì cho tương lai'], answerIndex: 0, explanation: 'Lao động vừa sức giúp học sinh trưởng thành, biết quý trọng sức lao động.' },
+  { topic: 'Hòa bình & Hợp tác', prompt: 'Thế hệ trẻ Việt Nam ngày nay đóng góp vào xây dựng hòa bình, hữu nghị bằng cách nào?', options: ['Chủ động học ngoại ngữ, tri thức và tôn trọng sự đa dạng văn hóa', 'Kỳ thị các dân tộc và văn hóa khác biệt', 'Khuyến khích xung đột trên không gian mạng', 'Từ chối giao lưu học hỏi bạn bè quốc tế'], answerIndex: 0, explanation: 'Tinh thần tôn trọng, hợp tác giúp cộng đồng thế giới phát triển bền vững.' },
+  { topic: 'Lý tưởng sống', prompt: 'Mục tiêu đúng đắn nhất trong lý tưởng sống của học sinh thời đại mới là gì?', options: ['Học tập tốt, rèn đạo đức và cống hiến cho gia đình, quê hương', 'Sống hưởng thụ không cần mục tiêu phấn đấu', 'Tìm mọi cách nổi tiếng bất chấp đúng sai', 'Đổ lỗi hoàn cảnh mỗi khi gặp thất bại'], answerIndex: 0, explanation: 'Lý tưởng cao đẹp giúp bạn trẻ định hướng hành động và sống có ích mỗi ngày.' }
+];
+
+const TECHNOLOGY_QUESTION_BANK = [
+  { topic: 'Vẽ kỹ thuật', prompt: 'Trong phép chiếu vuông góc trên bản vẽ kỹ thuật, ba hình chiếu cơ bản của vật thể gồm:', options: ['Hình chiếu đứng, hình chiếu bằng, hình chiếu cạnh', 'Hình chiếu trước, hình chiếu sau, hình chiếu chéo', 'Hình chiếu tròn, hình chiếu vuông, hình chiếu tâm', 'Hình chiếu phối cảnh và mặt cắt ngang'], answerIndex: 0, explanation: 'Hình chiếu đứng nhìn từ trước, hình chiếu bằng từ trên xuống và hình chiếu cạnh từ trái sang.' },
+  { topic: 'An toàn điện', prompt: 'Mạng điện sinh hoạt phổ biến trong các hộ gia đình ở Việt Nam hiện nay có điện áp định mức là:', options: ['220V — tần số 50Hz', '110V — tần số 60Hz', '380V — tần số 50Hz', '24V — dòng một chiều'], answerIndex: 0, explanation: 'Lưới điện sinh hoạt chuẩn Việt Nam dùng điện xoay chiều một pha 220V, tần số 50Hz.' },
+  { topic: 'Thiết bị điện', prompt: 'Thiết bị nào tự động ngắt mạch điện khi xảy ra hiện tượng quá tải hoặc ngắn mạch để bảo vệ an toàn?', options: ['Aptomat (CB)', 'Công tắc hai cực thường', 'Ổ cắm điện nhiều lỗ', 'Bóng đèn sợi đốt'], answerIndex: 0, explanation: 'Aptomat có khả năng tự ngắt tức thời khi dòng điện vượt mức cho phép.' },
+  { topic: 'An toàn điện', prompt: 'Khi thấy người thân bị điện giật chạm vào dây dẫn hở, việc đầu tiên bạn PHẢI làm là:', options: ['Ngắt ngay nguồn điện (cầu dao/aptomat) hoặc dùng vật cách điện khô gạt dây ra', 'Lập tức dùng tay không kéo mạnh nạn nhân ra', 'Tạt thẳng nước vào người nạn nhân', 'Chạm trực tiếp vào tay nạn nhân để xem mạch đập'], answerIndex: 0, explanation: 'Tuyệt đối không chạm tay trần vào người đang dính điện; phải ngắt nguồn điện trước tiên.' },
+  { topic: 'Trồng trọt', prompt: 'Đất trồng có cấu tạo ba thành phần cơ bản nào giúp cây sinh trưởng tốt?', options: ['Phần rắn (chất khoáng/mùn), phần lỏng (nước) và phần khí', 'Chỉ gồm cát và đá vôi', 'Chỉ gồm phân bón hóa học và nước mưa', 'Phần kim loại, nhựa và đất sét'], answerIndex: 0, explanation: 'Rễ cây cần chất dinh dưỡng khoáng trong đất, độ ẩm nước và oxy ở phần khí để hô hấp.' },
+  { topic: 'Cơ khí', prompt: 'Trong bộ truyền động ăn khớp bằng hai bánh răng, nếu bánh dẫn (Z1 = 20 răng) quay với tốc độ 100 vòng/phút truyền sang bánh bị dẫn (Z2 = 40 răng), tốc độ bánh bị dẫn là:', options: ['50 vòng/phút', '200 vòng/phút', '100 vòng/phút', '25 vòng/phút'], answerIndex: 0, explanation: 'Tỉ số truyền i = n1/n2 = Z2/Z1 = 40/20 = 2 ⇒ n2 = 100 : 2 = 50 vòng/phút.' },
+  { topic: 'Vật liệu cơ khí', prompt: 'Kim loại nào dẫn điện, dẫn nhiệt tốt và rất phổ biến dùng làm lõi dây dẫn điện dân dụng?', options: ['Đồng (Cu) và Nhôm (Al)', 'Gang xám và Thép không gỉ', 'Chì và Thủy ngân', 'Kẽm nguyên chất giòn'], answerIndex: 0, explanation: 'Đồng và nhôm có điện trở suất thấp, độ dẻo cao nên rất phù hợp làm dây dẫn.' },
+  { topic: 'Chế biến & Dinh dưỡng', prompt: 'Phương pháp nấu ăn nào giúp giữ lại nhiều Vitamin tan trong nước của rau củ hơn cả?', options: ['Hấp nhanh bằng hơi nước hoặc luộc nước sôi vừa đủ chín', 'Đun sôi kỹ thật lâu rồi đổ bỏ phần nước', 'Thái thật vụn và ngâm nước muối nhiều giờ trước khi nấu', 'Hâm đi hâm lại nhiều lần qua nhiều ngày'], answerIndex: 0, explanation: 'Vitamin C và nhóm B rất dễ phân hủy bởi nhiệt cao lâu dài và hòa tan mất vào nước.' },
+  { topic: 'Trồng trọt', prompt: 'Biện pháp nào thân thiện với môi trường nhất trong phòng trừ sâu bệnh hại cây trồng?', options: ['Áp dụng phòng trừ tổng hợp IPM (thiên địch, giống kháng bệnh)', 'Phun thuốc trừ sâu hóa học nồng độ thật đặc hàng ngày', 'Đốt sạch toàn bộ thảm thực vật quanh vườn', 'Bón gấp ba lần lượng phân đạm hóa học'], answerIndex: 0, explanation: 'IPM kết hợp biện pháp sinh học, canh tác hợp lý để hạn chế tồn dư hóa chất độc hại.' },
+  { topic: 'Năng lượng tái tạo', prompt: 'Nguồn năng lượng nào sau đây được xếp vào nhóm NĂNG LƯỢNG TÁI TẠO sạch?', options: ['Năng lượng Mặt Trời và Năng lượng Gió', 'Than đá khai thác hầm lò', 'Dầu mỏ hóa thạch', 'Khí đốt thiên nhiên không tái tạo'], answerIndex: 0, explanation: 'Năng lượng mặt trời, gió, thủy triều có khả năng tái tạo tự nhiên và ít phát thải CO₂.' },
+  { topic: 'Bản vẽ nhà', prompt: 'Bản vẽ thể hiện rõ kích thước chiều dài, chiều rộng các phòng, vị trí cửa đi và nội thất ngôi nhà nhìn từ trên xuống gọi là:', options: ['Mặt bằng', 'Mặt đứng', 'Mặt cắt dọc', 'Hình chiếu trục đo'], answerIndex: 0, explanation: 'Mặt bằng là hình cắt bằng quan trọng nhất giúp hình dung bố trí các phòng trong ngôi nhà.' },
+  { topic: 'Chi tiết máy', prompt: 'Bu lông và đai ốc ghép với nhau nhờ loại chi tiết nào dưới đây?', options: ['Mối ghép bằng ren (tháo lắp được)', 'Mối ghép bằng hàn (không tháo được)', 'Mối ghép bằng đinh tán cố định', 'Mối ghép dán keo nhiệt'], answerIndex: 0, explanation: 'Ren cho phép tháo lắp và siết chặt chi tiết máy dễ dàng nhiều lần.' },
+  { topic: 'Nuôi thủy sản', prompt: 'Yếu tố môi trường nước nào cực kỳ quan trọng giúp tôm cá hô hấp khỏe mạnh trong ao nuôi?', options: ['Hàm lượng Oxy hòa tan (DO) đầy đủ', 'Nước càng đục bùn càng tốt', 'Nhiệt độ nước thay đổi đột ngột 15°C mỗi giờ', 'Xả trực tiếp nước thải sinh hoạt vào ao'], answerIndex: 0, explanation: 'Quạt nước sục khí giúp bổ sung oxy hòa tan, tránh tình trạng cá nổi đầu do ngạt.' },
+  { topic: 'Tiết kiệm điện', prompt: 'Cách sử dụng tủ lạnh và điều hòa nào giúp tiết kiệm điện năng gia đình?', options: ['Đặt điều hòa 26–27°C, đóng kín cửa và vệ sinh lưới lọc định kỳ', 'Mở tủ lạnh liên tục để làm mát cả phòng bếp', 'Bật điều hòa 16°C ngay cả khi ngoài trời mát mẻ', 'Chọn thiết bị công suất quá lớn gấp 3 lần nhu cầu phòng'], answerIndex: 0, explanation: 'Mỗi độ tăng hợp lý trên máy lạnh và bảo dưỡng lưới lọc giúp giảm đáng kể điện năng tiêu thụ.' },
+  { topic: 'Bóng đèn chiếu sáng', prompt: 'Loại đèn nào hiện nay có hiệu suất phát sáng cao nhất và tiết kiệm điện vượt trội?', options: ['Đèn LED', 'Đèn sợi đốt (dây tóc vonfram)', 'Đèn dầu hỏa', 'Đèn halogen nhiệt cao'], answerIndex: 0, explanation: 'Đèn LED chuyển hóa điện thành quang năng rất hiệu quả, tuổi thọ cao và ít tỏa nhiệt.' },
+  { topic: 'Chăn nuôi', prompt: 'Biện pháp chủ động phòng bệnh truyền nhiễm hiệu quả nhất cho vật nuôi là gì?', options: ['Tiêm phòng vắc-xin đầy đủ kết hợp vệ sinh chuồng trại sạch sẽ', 'Chờ vật nuôi ốm nặng mới tìm thuốc chữa', 'Thả rông vật nuôi gần khu rác thải công cộng', 'Không cần cách ly con vật bị ốm khỏi đàn'], answerIndex: 0, explanation: 'Tiêm vắc-xin tạo miễn dịch chủ động giúp ngăn dịch bệnh lây lan trong đàn vật nuôi.' }
+];
+
+const ART_QUESTION_BANK = [
+  { topic: 'Màu sắc hội họa', prompt: 'Ba màu CƠ BẢN (màu gốc không thể pha từ các màu khác) trong hội họa gồm những màu nào?', options: ['Đỏ — Vàng — Xanh lam', 'Đỏ — Xanh lục — Tím', 'Đen — Trắng — Xám', 'Cam — Xanh lục — Vàng'], answerIndex: 0, explanation: 'Từ 3 màu gốc Đỏ, Vàng, Xanh lam ta có thể pha trộn ra vô số màu bậc hai và bậc ba.' },
+  { topic: 'Pha màu thứ cấp', prompt: 'Khi pha trộn hai màu gốc Đỏ và Vàng với tỉ lệ cân đối, ta thu được màu gì?', options: ['Màu Cam', 'Màu Tím', 'Màu Xanh lục', 'Màu Nâu đen'], answerIndex: 0, explanation: 'Đỏ + Vàng = Cam; Vàng + Xanh lam = Xanh lục; Đỏ + Xanh lam = Tím.' },
+  { topic: 'Màu sắc hội họa', prompt: 'Nhóm màu nào tạo cảm giác rực rỡ, ấm áp, sôi nổi (như ánh nắng, ngọn lửa)?', options: ['Gam màu nóng (Đỏ, Cam, Vàng)', 'Gam màu lạnh (Xanh lam, Xanh lục, Tím)', 'Gam màu trung tính (Đen, Trắng)', 'Chỉ duy nhất màu Xám bạc'], answerIndex: 0, explanation: 'Gam màu nóng gắn liền với mặt trời, lửa ấm; gam màu lạnh mang lại cảm giác dịu mát.' },
+  { topic: 'Màu bổ túc', prompt: 'Cặp màu bổ túc (đứng đối diện nhau trên vòng tròn màu, đặt cạnh nhau sẽ cực kỳ nổi bật) là cặp nào?', options: ['Đỏ và Xanh lục', 'Vàng và Cam', 'Xanh lam và Xanh lục', 'Tím và Đen'], answerIndex: 0, explanation: '3 cặp bổ túc chính là Đỏ – Xanh lục, Vàng – Tím và Cam – Xanh lam.' },
+  { topic: 'Tranh dân gian VN', prompt: 'Bức tranh "Đám cưới chuột" và "Gà đại cát" là kiệt tác nổi tiếng của dòng tranh dân gian nào?', options: ['Tranh dân gian Đông Hồ (Bắc Ninh)', 'Tranh sơn mài Bình Dương', 'Tranh lụa hiện đại Pháp', 'Tranh thủy mặc Nhật Bản'], answerIndex: 0, explanation: 'Tranh Đông Hồ in bằng ván khắc gỗ trên giấy dó phủ điệp óng ánh đầy nét dí dỏm dân gian.' },
+  { topic: 'Tranh dân gian VN', prompt: 'Vật liệu đặc trưng tạo nên mặt giấy lấp lánh ánh bạc tự nhiên trong tranh Đông Hồ là gì?', options: ['Giấy Dó quét lớp hồ điệp (từ vỏ con điệp biển giã nhỏ)', 'Giấy bạc công nghiệp tráng nhôm', 'Vải bạt ni-lông chống thấm', 'Tấm kính cường lực màu'], answerIndex: 0, explanation: 'Hồ điệp hòa trộn nước hồ nếp quét lên giấy dó tạo sắc sáng đặc trưng có một không hai.' },
+  { topic: 'Luật xa gần', prompt: 'Theo quy luật phối cảnh (luật xa gần) trong vẽ tranh phong cảnh, các vật ở xa người xem hơn sẽ:', options: ['Nhỏ dần lại, nhạt màu và chi tiết mờ dần về phía đường chân trời', 'To hơn và sắc nét hơn các vật ở sát trước mặt', 'Giữ nguyên kích thước y hệt vật đứng gần', 'Luôn bay lơ lửng phía dưới mép giấy'], answerIndex: 0, explanation: 'Hai đường song song đi ra xa có xu hướng hội tụ tại điểm tụ trên đường tầm mắt.' },
+  { topic: 'Danh họa Việt Nam', prompt: 'Họa sĩ nào nổi tiếng nhất Việt Nam với hàng loạt tác phẩm khắc họa "Phố cổ Hà Nội" trầm mặc?', options: ['Bùi Xuân Phái', 'Tô Ngọc Vân', 'Nguyễn Gia Trí', 'Trần Văn Cẩn'], answerIndex: 0, explanation: '"Phố Phái" là cách gọi trân trọng dành cho di sản tranh phố cổ của họa sĩ Bùi Xuân Phái.' },
+  { topic: 'Danh họa Việt Nam', prompt: 'Tác phẩm sơn dầu nổi tiếng "Thiếu nữ bên hoa huệ" (1943) là kiệt tác của họa sĩ nào?', options: ['Tô Ngọc Vân', 'Nguyễn Phan Chánh', 'Nguyễn Sáng', 'Diệp Minh Châu'], answerIndex: 0, explanation: 'Họa sĩ Tô Ngọc Vân nổi danh với nét bút tinh tế khắc họa vẻ đẹp thanh lịch Hà Nội.' },
+  { topic: 'Danh họa thế giới', prompt: 'Bức chân dung huyền thoại "Mona Lisa" (Nàng La Gioconda) do danh họa Phục Hưng nào vẽ?', options: ['Leonardo da Vinci', 'Pablo Picasso', 'Vincent van Gogh', 'Claude Monet'], answerIndex: 0, explanation: 'Leonardo da Vinci sáng tác Mona Lisa vào đầu thế kỷ XVI, hiện trưng bày tại bảo tàng Louvre (Pháp).' },
+  { topic: 'Danh họa thế giới', prompt: 'Bức tranh "Đêm đầy sao" (The Starry Night) với những nét xoáy rực rỡ là tác phẩm của danh họa nào?', options: ['Vincent van Gogh', 'Michelangelo', 'Salvador Dalí', 'Rembrandt'], answerIndex: 0, explanation: 'Van Gogh (Hà Lan) là bậc thầy trường phái Hậu Ấn tượng với nét cọ giàu cảm xúc mãnh liệt.' },
+  { topic: 'Chất liệu mỹ thuật', prompt: 'Loại tranh truyền thống Việt Nam sử dụng nhựa cây sơn ta kết hợp vỏ trứng, son, bạc, vàng mài dưới nước gọi là:', options: ['Tranh sơn mài', 'Tranh phấn tiên', 'Tranh sáp dầu học sinh', 'Tranh ký họa chì than'], answerIndex: 0, explanation: 'Sơn mài Việt Nam là chất liệu độc đáo đòi hỏi công phu mài nhiều lớp để lộ sắc màu ẩn sâu.' },
+  { topic: 'Bố cục tranh', prompt: 'Trong trang trí hình vuông hoặc hình tròn cơ bản, nguyên tắc nào giúp họa tiết hài hòa nhất?', options: ['Đối xứng trục, cân bằng mảng chính - mảng phụ', 'Nhét kín toàn bộ hình to bằng nhau không chừa khoảng thở', 'Chỉ vẽ một góc cực nhỏ bỏ trống 90% tờ giấy', 'Dùng toàn bộ chữ viết thay cho hình mảng'], answerIndex: 0, explanation: 'Bố cục trang trí cần sự cân đối, nhịp điệu và nhấn rõ họa tiết trung tâm.' },
+  { topic: 'Tỉ lệ cơ thể', prompt: 'Khi vẽ ký họa chân dung khuôn mặt người nhìn thẳng, vị trí đôi mắt nằm khoảng nào của chiều cao đầu?', options: ['Khoảng 1/2 (chính giữa chiều cao từ đỉnh đầu đến cằm)', 'Sát ngay sát mép tóc trên đỉnh trán', 'Nằm ở 1/5 sát dưới cằm', 'Trên hẳn đỉnh hộp sọ'], answerIndex: 0, explanation: 'Đôi mắt thường chia chiều cao đầu làm hai phần gần bằng nhau theo tỉ lệ chuẩn nhân trắc.' },
+  { topic: 'Kiến trúc & Điêu khắc', prompt: 'Tượng "Em Thúy" là tác phẩm nổi tiếng bằng đồng/thạch cao của danh họa Việt Nam nào?', options: ['Trần Văn Cẩn', 'Lương Xuân Nhị', 'Bùi Trang Chước', 'Lưu Công Nhân'], answerIndex: 0, explanation: '"Em Thúy" là bức sơn dầu nổi tiếng của họa sĩ Trần Văn Cẩn sáng tác năm 1943 (Bảo vật Quốc gia).' },
+  { topic: 'Mỹ thuật ứng dụng', prompt: 'Khi thiết kế áp-phích (poster) cổ động hoặc bìa sách, tiêu chí hàng đầu của chữ tiêu đề là:', options: ['Ngắn gọn, dễ đọc, nổi bật và ăn nhập màu sắc hình ảnh minh họa', 'Viết càng dài càng nhiều chữ siêu nhỏ càng tốt', 'Dùng màu chữ trùng hệt màu nền để ẩn đi', 'Đặt chồng nhiều phông chữ rối rắm lên nhau'], answerIndex: 0, explanation: 'Poster cần truyền tải thông điệp trực quan ngay từ ánh nhìn đầu tiên.' }
+];
+
+const MUSIC_QUESTION_BANK = [
+  { topic: 'Nhạc lý cơ bản', prompt: '7 bậc âm cơ bản trong âm nhạc Việt Nam và quốc tế đọc đúng thứ tự từ thấp đến cao là:', options: ['Đô - Rê - Mi - Pha - Son - La - Si', 'Đô - Mi - Rê - Son - Pha - La - Si', 'La - Si - Đô - Rê - Pha - Mi - Son', 'Si - La - Son - Pha - Mi - Rê - Đô'], answerIndex: 0, explanation: 'Tương ứng với hệ chữ cái Latinh là C - D - E - F - G - A - B.' },
+  { topic: 'Trường độ nốt nhạc', prompt: 'Trong nhịp 4/4 (hoặc 2/4 với phách là nốt đen), một hình NỐT TRẮNG có giá trị bằng bao nhiêu phách?', options: ['2 phách (bằng 2 nốt đen)', '1 phách', '4 phách', '1/2 phách'], answerIndex: 0, explanation: 'Tròn = 4 phách; Trắng = 2 phách; Đen = 1 phách; Móc đơn = 1/2 phách.' },
+  { topic: 'Trường độ nốt nhạc', prompt: 'Trong ô nhịp 2/4, tổng giá trị trường độ trong mỗi ô nhịp phải bằng:', options: ['2 phách (mỗi phách bằng một nốt đen)', '4 phách (mỗi phách bằng nốt trắng)', '3 phách (mỗi phách bằng nốt móc đơn)', '6 phách (mỗi phách bằng nốt tròn)'], answerIndex: 0, explanation: 'Số chỉ nhịp 2/4: tử số 2 chỉ 2 phách trong 1 ô nhịp, mẫu số 4 chỉ mỗi phách có trường độ 1 nốt đen.' },
+  { topic: 'Dấu hóa', prompt: 'Ký hiệu dấu Thăng (#) đặt trước nốt nhạc có tác dụng gì?', options: ['Nâng cao độ nốt nhạc đó lên 1/2 cung', 'Hạ cao độ nốt nhạc đó xuống 1/2 cung', 'Gấp đôi tốc độ bài hát', 'Hủy bỏ dấu lặng của ô nhịp trước'], answerIndex: 0, explanation: 'Dấu Thăng (#) nâng 1/2 cung; dấu Giáng (b) hạ 1/2 cung; dấu Bình trả về cao độ tự nhiên.' },
+  { topic: 'Quốc ca Việt Nam', prompt: 'Bài "Tiến quân ca" (Quốc ca nước Cộng hòa Xã hội Chủ nghĩa Việt Nam) do nhạc sĩ nào sáng tác?', options: ['Văn Cao', 'Phạm Tuyên', 'Đỗ Nhuận', 'Hoàng Vân'], answerIndex: 0, explanation: 'Nhạc sĩ Văn Cao sáng tác "Tiến quân ca" cuối năm 1944, trở thành Quốc ca thiêng liêng của dân tộc.' },
+  { topic: 'Bài hát học đường', prompt: 'Ca khúc bất hủ về thầy cô giáo "Bụi phấn" ("Khi thầy viết bảng...") là sáng tác của hai nhạc sĩ nào?', options: ['Vũ Hoàng (nhạc) và Lê Văn Lộc (thơ/lời)', 'Trịnh Công Sơn và Nguyễn Ánh 9', 'Phan Huỳnh Điểu và Xuân Quỳnh', 'Lưu Hữu Phước và Huy Cận'], answerIndex: 0, explanation: 'Bài "Bụi phấn" ra đời năm 1982, được chọn trong top ca khúc thiếu nhi và học đường hay nhất.' },
+  { topic: 'Âm nhạc cách mạng', prompt: 'Nhạc sĩ nào là tác giả bài hát hân hoan "Như có Bác trong ngày đại thắng" sáng tác đêm 28/4/1975?', options: ['Phạm Tuyên', 'Huy Du', 'Nguyễn Đức Toàn', 'Hoàng Hiệp'], answerIndex: 0, explanation: 'Phạm Tuyên viết ca khúc chỉ trong vài giờ đêm 28/4/1975 và được phát sóng chiều 30/4/1975.' },
+  { topic: 'Nhạc cụ dân tộc', prompt: 'Cây đàn truyền thống Việt Nam chỉ có MỘT dây nhưng tạo nên âm thanh da diết độc đáo là:', options: ['Đàn bầu (Độc huyền cầm)', 'Đàn tranh (16 dây)', 'Đàn tì bà (4 dây)', 'Đàn nguyệt (2 dây)'], answerIndex: 0, explanation: 'Đàn bầu sử dụng kỹ thuật nhấn cần rung kết hợp âm bồi để thể hiện đủ các cung bậc.' },
+  { topic: 'Di sản UNESCO', prompt: 'Loại hình dân ca nào của vùng quê Bắc Bộ (Bắc Ninh - Bắc Giang) nổi tiếng với lối hát giao duyên liền anh, liền chị?', options: ['Dân ca Quan họ Bắc Ninh', 'Nhã nhạc cung đình Huế', 'Đờn ca tài tử Nam Bộ', 'Bài chòi Trung Bộ'], answerIndex: 0, explanation: 'Quan họ Bắc Ninh được UNESCO vinh danh là Di sản văn hóa phi vật thể đại diện nhân loại (2009).' },
+  { topic: 'Âm nhạc Tây Nguyên', prompt: 'Nhạc cụ làm từ các ống tre nứa gõ bằng dùi đặc trưng của đồng bào các dân tộc Tây Nguyên tên là gì?', options: ['Đàn T\'rưng', 'Khèn Mông', 'Đàn Tính Tày', 'Sáo Mèo'], answerIndex: 0, explanation: 'Đàn T\'rưng mô phỏng tiếng suối reo thác đổ của núi rừng đại ngàn Tây Nguyên.' },
+  { topic: 'Ký hiệu âm nhạc', prompt: 'Trong bản nhạc, hai chữ viết tắt cường độ `p` (Piano) và `f` (Forte) lần lượt yêu cầu hát/chơi thế nào?', options: ['Hát nhẹ / êm dịu (`p`) và Hát mạnh / vang (`f`)', 'Hát cực nhanh (`p`) và Hát cực chậm (`f`)', 'Ngừng hát hoàn toàn (`p`) và Hát nhỏ dần (`f`)', 'Lặp lại từ đầu (`p`) và Kết thúc (`f`)'], answerIndex: 0, explanation: 'Ký hiệu cường độ dùng tiếng Ý: Piano (p = nhỏ/nhẹ), Forte (f = mạnh).' },
+  { topic: 'Giọng hát & Hợp xướng', prompt: 'Trong thanh nhạc kinh điển, giọng nữ cao và giọng nam cao lần lượt được gọi là:', options: ['Soprano (Nữ cao) và Tenor (Nam cao)', 'Alto (Nữ cao) và Bass (Nam cao)', 'Tenor (Nữ cao) và Soprano (Nam cao)', 'Bass (Nữ cao) và Baritone (Nam cao)'], answerIndex: 0, explanation: 'Thứ tự cao đến trầm: Nữ có Soprano → Mezzo-Soprano → Alto; Nam có Tenor → Baritone → Bass.' },
+  { topic: 'Âm nhạc cổ điển', prompt: 'Bản "Giao hưởng số 9" (Khúc ca Niềm vui - Ode to Joy) là kiệt tác bất hủ của thiên tài âm nhạc nào?', options: ['Ludwig van Beethoven', 'Wolfgang Amadeus Mozart', 'Johann Sebastian Bach', 'Frédéric Chopin'], answerIndex: 0, explanation: 'Beethoven sáng tác Giao hưởng số 9 khi đã mất gần như hoàn toàn thính giác.' },
+  { topic: 'Nhịp điệu', prompt: 'Nhịp 3/4 thường tạo cảm giác uyển chuyển, bồng bềnh đặc trưng của điệu nhảy cổ điển nào?', options: ['Điệu Valse (Waltz — nhịp 1 mạnh, 2-3 nhẹ)', 'Điệu hành khúc quân đội 2/4', 'Nhịp chèo sân đình tự do', 'Nhịp trống chầu 4/4 dồn dập'], answerIndex: 0, explanation: 'Nhịp 3/4 có phách 1 mạnh, phách 2 và 3 nhẹ tạo vòng xoay nhịp nhàng của điệu Valse.' },
+  { topic: 'Ký hiệu bản nhạc', prompt: 'Dấu nối (Slur/Tie nối hai nốt cùng cao độ) trong bản nhạc có công dụng gì?', options: ['Cộng dồn trường độ của hai nốt lại với nhau khi ngân vang', 'Bắt buộc đánh ngắt rời thật mạnh từng nốt', 'Tăng cao độ nốt thứ hai lên 1 quãng tám', 'Đảo ngược thứ tự hai ô nhịp'], answerIndex: 0, explanation: 'Dấu nối giúp ngân liền hơi xuyên suốt giá trị cả hai nốt (thậm chí nối qua vạch nhịp).' },
+  { topic: 'Khoá nhạc', prompt: 'Khóa nhạc phổ biến nhất đặt ở dòng kẻ thứ 2 từ dưới lên, dùng để đọc cao độ phổ thông (khóa G) là:', options: ['Khóa Sol', 'Khóa Pha', 'Khóa Đô trung', 'Khóa Si'], answerIndex: 0, explanation: 'Khóa Sol xác định nốt nằm trên dòng kẻ thứ 2 chính là nốt Sol.' }
+];
+
+const MINIGAME_BANKS = {
+  science: SCIENCE_QUESTION_BANK,
+  english: ENGLISH_QUESTION_BANK,
+  literature: LITERATURE_QUESTION_BANK,
+  history: HISTORY_QUESTION_BANK,
+  geography: GEOGRAPHY_QUESTION_BANK,
+  informatics: INFORMATICS_QUESTION_BANK,
+  civics: CIVICS_QUESTION_BANK,
+  technology: TECHNOLOGY_QUESTION_BANK,
+  art: ART_QUESTION_BANK,
+  music: MUSIC_QUESTION_BANK
+};
+
 function buildCuratedGameRound(bank, count = 8) {
   const shuffled = [...bank].sort(() => Math.random() - 0.5).slice(0, count);
   return shuffled.map(q => {
@@ -522,9 +688,17 @@ function buildCuratedGameRound(bank, count = 8) {
 }
 
 const VALID_GAMES = {
-  math: { id: 'math', name: 'Giải Toán Thần Tốc', subject: 'Toán học', icon: '🧮', questionCount: 8, timeLimitSec: 120 },
-  science: { id: 'science', name: 'Thử Thách Giải KHTN', subject: 'Khoa học tự nhiên', icon: '🔬', questionCount: 8, timeLimitSec: 120 },
-  english: { id: 'english', name: 'Đấu Trường Tiếng Anh', subject: 'Tiếng Anh', icon: '🌍', questionCount: 8, timeLimitSec: 120 }
+  math: { id: 'math', name: 'Giải Toán Thần Tốc', subject: 'Toán học', group: 'tn', iconName: 'math', questionCount: 8, timeLimitSec: 120 },
+  science: { id: 'science', name: 'Thử Thách Giải KHTN', subject: 'Khoa học tự nhiên', group: 'tn', iconName: 'science', questionCount: 8, timeLimitSec: 120 },
+  english: { id: 'english', name: 'Đấu Trường Tiếng Anh', subject: 'Tiếng Anh', group: 'tn', iconName: 'english', questionCount: 8, timeLimitSec: 120 },
+  literature: { id: 'literature', name: 'Chinh Phục Ngữ Văn', subject: 'Ngữ văn', group: 'xh', iconName: 'literature', questionCount: 8, timeLimitSec: 120 },
+  history: { id: 'history', name: 'Dòng Chảy Lịch Sử', subject: 'Lịch sử', group: 'xh', iconName: 'history', questionCount: 8, timeLimitSec: 120 },
+  geography: { id: 'geography', name: 'Khám Phá Địa Lý', subject: 'Địa lý', group: 'xh', iconName: 'geography', questionCount: 8, timeLimitSec: 120 },
+  civics: { id: 'civics', name: 'Công Dân Gương Mẫu', subject: 'GDCD', group: 'xh', iconName: 'civics', questionCount: 8, timeLimitSec: 120 },
+  informatics: { id: 'informatics', name: 'Đấu Trường Tin Học', subject: 'Tin học', group: 'tech', iconName: 'informatics', questionCount: 8, timeLimitSec: 120 },
+  technology: { id: 'technology', name: 'Sáng Tạo Công Nghệ', subject: 'Công nghệ', group: 'tech', iconName: 'technology', questionCount: 8, timeLimitSec: 120 },
+  art: { id: 'art', name: 'Sắc Màu Mĩ Thuật', subject: 'Vẽ (Mĩ thuật)', group: 'art', iconName: 'art', questionCount: 8, timeLimitSec: 120 },
+  music: { id: 'music', name: 'Giai Điệu Âm Nhạc', subject: 'Âm nhạc', group: 'art', iconName: 'music', questionCount: 8, timeLimitSec: 120 }
 };
 
 // ===== API TRUYỆN CƯỜI LONG MX (AUTO WEEKLY + XÓA SAU 30 NGÀY) =====
@@ -679,7 +853,7 @@ router.delete('/:id', requireAuth, validateParams('id'), async (req, res) => {
   }
 });
 
-// ===== API MINIGAME CUỐI TUẦN T7 & CN (TOÁN, KHTN, TIẾNG ANH) =====
+// ===== API MINIGAME CUỐI TUẦN T7 & CN (11 MÔN HỌC ĐẦY ĐỦ) =====
 router.get('/minigames/status', async (req, res) => {
   try {
     const db = getDB();
@@ -727,10 +901,9 @@ router.get('/minigames/:gameId/play', requireAuth, jokeLimiter, (req, res) => {
     });
   }
 
-  let questions = [];
-  if (gameId === 'math') questions = buildMathQuestions(gameMeta.questionCount);
-  else if (gameId === 'science') questions = buildCuratedGameRound(SCIENCE_QUESTION_BANK, gameMeta.questionCount);
-  else if (gameId === 'english') questions = buildCuratedGameRound(ENGLISH_QUESTION_BANK, gameMeta.questionCount);
+  const questions = gameId === 'math'
+    ? buildMathQuestions(gameMeta.questionCount)
+    : buildCuratedGameRound(MINIGAME_BANKS[gameId] || [], gameMeta.questionCount);
 
   const now = Date.now();
   const roundToken = sealRoundPayload({
@@ -877,70 +1050,7 @@ router.post('/minigames/:gameId/submit', requireAuth, jokeLimiter, async (req, r
   }
 });
 
-// ===== API NGHE NHẠC HỌC ĐƯỜNG (BUILTIN LOFI/FOCUS + PLAYLIST CHUNG LỚP) =====
-const BUILTIN_STUDY_TRACKS = [
-  {
-    id: 'synth_lofi_rain',
-    title: 'Lo-Fi Mưa Rơi Ôn Bài',
-    artist: 'RMClass Audio Studio',
-    category: '🎧 Nhạc Nền Học Bài',
-    kind: 'synth',
-    synthPreset: 'lofi_rain',
-    durationLabel: 'Vô hạn (Loop)',
-    builtin: true
-  },
-  {
-    id: 'synth_piano_study',
-    title: 'Piano Nhẹ Nhàng Giờ Tự Học',
-    artist: 'RMClass Audio Studio',
-    category: '🎧 Nhạc Nền Học Bài',
-    kind: 'synth',
-    synthPreset: 'piano_study',
-    durationLabel: 'Vô hạn (Loop)',
-    builtin: true
-  },
-  {
-    id: 'synth_cafe_chill',
-    title: 'Quán Cà Phê Tập Trung',
-    artist: 'RMClass Audio Studio',
-    category: '🎧 Nhạc Nền Học Bài',
-    kind: 'synth',
-    synthPreset: 'cafe_rhodes',
-    durationLabel: 'Vô hạn (Loop)',
-    builtin: true
-  },
-  {
-    id: 'synth_guitar_yard',
-    title: 'Guitar Mộc Sân Trường',
-    artist: 'RMClass Audio Studio',
-    category: '🎧 Nhạc Nền Học Bài',
-    kind: 'synth',
-    synthPreset: 'acoustic_pluck',
-    durationLabel: 'Vô hạn (Loop)',
-    builtin: true
-  },
-  {
-    id: 'synth_night_pad',
-    title: 'Thư Giãn Cuối Tuần',
-    artist: 'RMClass Audio Studio',
-    category: '🎧 Nhạc Nền Học Bài',
-    kind: 'synth',
-    synthPreset: 'dream_pad',
-    durationLabel: 'Vô hạn (Loop)',
-    builtin: true
-  },
-  {
-    id: 'synth_pomodoro',
-    title: 'Sóng Tập Trung Pomodoro',
-    artist: 'RMClass Audio Studio',
-    category: '🎧 Nhạc Nền Học Bài',
-    kind: 'synth',
-    synthPreset: 'deep_focus',
-    durationLabel: 'Vô hạn (Loop)',
-    builtin: true
-  }
-];
-
+// ===== API NGHE NHẠC HỌC ĐƯỜNG (PLAYLIST CHUNG LỚP TỪ LINK YOUTUBE / AUDIO) =====
 const VALID_MUSIC_CATEGORIES = new Set(['Lo-Fi / Học bài', 'Nhạc trẻ / Chill', 'Nhạc không lời', 'Khác']);
 
 function parseMusicUrl(rawUrl) {
@@ -969,25 +1079,24 @@ router.get('/music', async (req, res) => {
   try {
     const db = getDB();
     const [musicSnap, likesSnap] = await Promise.all([
-      db.ref('entertainmentMusic').limitToLast(80).once('value'),
+      db.ref('entertainmentMusic').limitToLast(100).once('value'),
       db.ref('entertainmentMusicLikes').once('value')
     ]);
-    const rawTracks = Object.values(musicSnap.val() || {}).filter(Boolean);
+    const rawTracks = Object.values(musicSnap.val() || {}).filter(t => t && t.kind !== 'synth');
     const likesRaw = likesSnap.val() || {};
     const myUid = req.session?.user?.uid || '';
 
-    const sharedTracks = rawTracks
+    const tracks = rawTracks
       .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
-      .map(t => ({ ...t, builtin: false }));
-
-    const tracks = [...BUILTIN_STUDY_TRACKS, ...sharedTracks].map(t => {
-      const lMap = likesRaw[t.id] || {};
-      return {
-        ...t,
-        likeCount: Object.keys(lMap).length,
-        hasLiked: Boolean(myUid && lMap[myUid])
-      };
-    });
+      .map(t => {
+        const lMap = likesRaw[t.id] || {};
+        return {
+          ...t,
+          builtin: false,
+          likeCount: Object.keys(lMap).length,
+          hasLiked: Boolean(myUid && lMap[myUid])
+        };
+      });
 
     res.json({ success: true, tracks });
   } catch (err) {

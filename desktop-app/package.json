@@ -1,16 +1,21 @@
 {
   "name": "rmclass-desktop",
-  "version": "1.4.3",
-  "description": "RMClass Manager Desktop App (vỏ Electron kiểu Discord đồng bộ trực tiếp với bản Web)",
+  "version": "1.5.0",
+  "description": "RMClass Manager Desktop App V.1.5.0 (Đóng gói sẵn giao diện chạy Offline + Tự cập nhật OTA qua .json & electron-updater)",
   "main": "main.js",
   "author": "Raumania Le^",
   "license": "MIT",
   "scripts": {
+    "sync-web": "node scripts/sync-web-bundle.js",
+    "prestart": "node scripts/sync-web-bundle.js",
     "start": "electron .",
-    "dist:win": "electron-builder --win",
-    "dist:portable": "electron-builder --win portable",
-    "dist:mac": "electron-builder --mac",
-    "dist:linux": "electron-builder --linux"
+    "dist:win": "node scripts/sync-web-bundle.js && electron-builder --win",
+    "dist:portable": "node scripts/sync-web-bundle.js && electron-builder --win portable",
+    "dist:mac": "node scripts/sync-web-bundle.js && electron-builder --mac",
+    "dist:linux": "node scripts/sync-web-bundle.js && electron-builder --linux"
+  },
+  "dependencies": {
+    "electron-updater": "^6.3.9"
   },
   "devDependencies": {
     "electron": "^33.2.0",
@@ -27,7 +32,16 @@
       "preload.js",
       "connect.html",
       "offline.html",
-      "assets/**"
+      "www/**",
+      "assets/**",
+      "package.json"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "raumaniale",
+        "repo": "rmclass-manager"
+      }
     ],
     "win": {
       "icon": "assets/icon.png",

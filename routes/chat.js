@@ -19,8 +19,11 @@ function requireAuth(req, res, next) {
 async function canAccessClassChat(db, sessionUser, classId) {
   if (!sessionUser) return false;
   if (['admin', 'modder', 'teacher'].includes(sessionUser.role)) return true;
-  const stuSnap = await db.ref(`classes/${classId}/students/${sessionUser.uid}`).once('value');
-  return stuSnap.exists();
+  const [stuSnap, uClassSnap] = await Promise.all([
+    db.ref(`classes/${classId}/students/${sessionUser.uid}`).once('value'),
+    db.ref(`users/${sessionUser.uid}/classId`).once('value')
+  ]);
+  return stuSnap.exists() || uClassSnap.val() === classId;
 }
 
 // Lấy tin nhắn của lớp

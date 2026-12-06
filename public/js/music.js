@@ -1,25 +1,20 @@
-// music.js — Tính năng Nghe Nhạc Học Đường & Trình phát Mini bền vững khi chuyển trang (Release 1.4.2)
+// music.js — Nghe Nhạc Học Đường (file cá nhân & link YouTube/Audio chia sẻ, không dùng nhạc AI tạo) — Release 1.4.4
 
 let serverMusicTracks = [];
-let localDeviceTracks = []; // { id, title, artist, category, kind:'local', url: blobUrl, fileName }
+let localDeviceTracks = []; // { id, title, artist, category, kind:'local', url: blobUrl }
 let activeTrackId = null;
 let isMusicPlaying = false;
 let musicVolume = Number(localStorage.getItem('rm_music_volume') || 0.55);
 let musicLoopMode = 'all'; // 'all' | 'one'
-let musicSourceFilter = ''; // '' | 'synth' | 'shared' | 'local'
+let musicSourceFilter = ''; // '' | 'shared' | 'local'
 let musicSleepTimer = null;
 let musicSleepEndsAt = null;
 let floatingMusicDismissed = false;
 
 let htmlAudioEl = null;
-let synthCtx = null;
-let synthMasterGain = null;
-let synthInterval = null;
-let synthRainNode = null;
-let synthStepIdx = 0;
 
 function getAllMusicTracks() {
-  return [...localDeviceTracks, ...serverMusicTracks];
+  return [...localDeviceTracks, ...serverMusicTracks.filter(t => t && t.kind !== 'synth')];
 }
 
 function getActiveMusicTrack() {
@@ -32,7 +27,7 @@ async function fetchMusicTracks(force = false) {
   try {
     const res = await apiCall('/api/entertainment/music');
     if (res.success && Array.isArray(res.tracks)) {
-      serverMusicTracks = res.tracks;
+      serverMusicTracks = res.tracks.filter(t => t && t.kind !== 'synth');
     }
   } catch (err) {
     console.error('fetchMusicTracks error:', err);
@@ -45,63 +40,9 @@ function openEntertainmentMusicTab() {
   navigateTo('entertainment');
 }
 
-// ===== WEB AUDIO SYNTH ENGINE (NHẠC NỀN HỌC BÀI TỰ ĐỘNG KHÔNG BAO GIỜ LỖI LINK) =====
-const SYNTH_CHORDS = {
-  lofi_rain: [
-    [261.63, 329.63, 392.00, 493.88], // Cmaj7
-    [220.00, 261.63, 329.63, 392.00], // Am7
-    [174.61, 220.00, 261.63, 329.63], // Fmaj7
-    [196.00, 246.94, 293.66, 349.23]  // G7sus
-  ],
-  piano_study: [
-    [261.63, 329.63, 392.00, 523.25],
-    [196.00, 246.94, 293.66, 392.00],
-    [220.00, 261.63, 329.63, 440.00],
-    [174.61, 220.00, 261.63, 349.23]
-  ],
-  cafe_rhodes: [
-    [293.66, 349.23, 440.00, 523.25], // Dm7
-    [196.00, 246.94, 329.63, 392.00], // G13
-    [261.63, 329.63, 392.00, 493.88], // Cmaj7
-    [220.00, 277.18, 329.63, 392.00]  // A7
-  ],
-  acoustic_pluck: [
-    [196.00, 246.94, 293.66, 392.00],
-    [220.00, 261.63, 329.63, 440.00],
-    [261.63, 329.63, 392.00, 523.25],
-    [293.66, 369.99, 440.00, 587.33]
-  ],
-  dream_pad: [
-    [174.61, 220.00, 261.63, 329.63],
-    [196.00, 246.94, 293.66, 392.00],
-    [220.00, 261.63, 329.63, 493.88],
-    [261.63, 329.63, 392.00, 493.88]
-  ],
-  deep_focus: [
-    [220.00, 261.63, 329.63, 392.00],
-    [246.94, 293.66, 349.23, 440.00],
-    [196.00, 246.94, 293.66, 392.00],
-    [220.00, 261.63, 329.63, 440.00]
-  ]
-};
-
 function stopAllPlaybackEngines() {
   if (htmlAudioEl) {
     htmlAudioEl.pause();
-  }
-  if (synthInterval) {
-    clearInterval(synthInterval);
-    synthInterval = null;
-  }
-  if (synthRainNode) {
-    try { synthRainNode.stop(); } catch {}
-    synthRainNode = null;
-  }
-  if (synthMasterGain && synthCtx) {
-    try {
-      synthMasterGain.gain.cancelScheduledValues(synthCtx.currentTime);
-      synthMasterGain.gain.setTargetAtTime(0.0001, synthCtx.currentTime, 0.08);
-    } catch {}
   }
 }
 
@@ -144,101 +85,6 @@ function fmtAudioSec(sec) {
   return `${m}:${String(s).padStart(2, '0')}`;
 }
 
-function playSynthNote(ctx, outNode, freq, startOffset, duration, waveType = 'triangle', peakGain = 0.07) {
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = waveType;
-  osc.frequency.setValueAtTime(freq, ctx.currentTime + startOffset);
-
-  gain.gain.setValueAtTime(0.0001, ctx.currentTime + startOffset);
-  gain.gain.linearRampToValueAtTime(peakGain, ctx.currentTime + startOffset + 0.06);
-  gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + startOffset + duration);
-
-  osc.connect(gain);
-  gain.connect(outNode);
-  osc.start(ctx.currentTime + startOffset);
-  osc.stop(ctx.currentTime + startOffset + duration + 0.05);
-}
-
-function startSynthRainNoise(ctx, dest) {
-  const bufferSize = ctx.sampleRate * 2;
-  const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
-  let lastOut = 0;
-  for (let i = 0; i < bufferSize; i++) {
-    const white = Math.random() * 2 - 1;
-    data[i] = (lastOut + 0.03 * white) / 1.03;
-    lastOut = data[i];
-    data[i] *= 0.28;
-  }
-  const src = ctx.createBufferSource();
-  src.buffer = buffer;
-  src.loop = true;
-
-  const filter = ctx.createBiquadFilter();
-  filter.type = 'bandpass';
-  filter.frequency.value = 1100;
-  filter.Q.value = 0.6;
-
-  const gain = ctx.createGain();
-  gain.gain.value = 0.055;
-
-  src.connect(filter);
-  filter.connect(gain);
-  gain.connect(dest);
-  src.start();
-  return src;
-}
-
-function startSynthEngine(preset) {
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) {
-    showToast('Trình duyệt không hỗ trợ Web Audio API!', 'warning');
-    return;
-  }
-  if (!synthCtx) synthCtx = new AudioCtx();
-  if (synthCtx.state === 'suspended') {
-    synthCtx.resume().catch(() => {});
-  }
-
-  const filter = synthCtx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.value = preset === 'dream_pad' ? 750 : 1200;
-
-  synthMasterGain = synthCtx.createGain();
-  synthMasterGain.gain.setValueAtTime(Math.max(0.05, musicVolume * 0.7), synthCtx.currentTime);
-  filter.connect(synthMasterGain);
-  synthMasterGain.connect(synthCtx.destination);
-
-  if (preset === 'lofi_rain') {
-    synthRainNode = startSynthRainNoise(synthCtx, synthMasterGain);
-  }
-
-  const chords = SYNTH_CHORDS[preset] || SYNTH_CHORDS.lofi_rain;
-  const tempoMs = preset === 'piano_study' ? 2400 : preset === 'acoustic_pluck' ? 2000 : 2800;
-
-  const triggerStep = () => {
-    if (!synthCtx || !isMusicPlaying) return;
-    const chord = chords[synthStepIdx % chords.length];
-    synthStepIdx++;
-    if (preset === 'piano_study' || preset === 'acoustic_pluck') {
-      chord.forEach((f, idx) => {
-        playSynthNote(synthCtx, filter, f, idx * 0.36, 1.9, preset === 'acoustic_pluck' ? 'triangle' : 'sine', 0.09);
-      });
-    } else if (preset === 'deep_focus') {
-      playSynthNote(synthCtx, filter, chord[0] / 2, 0, 2.5, 'sine', 0.11);
-      playSynthNote(synthCtx, filter, chord[2], 0.5, 1.8, 'sine', 0.05);
-    } else {
-      chord.forEach((f, idx) => {
-        playSynthNote(synthCtx, filter, f, idx * 0.08, 2.6, 'sine', 0.065);
-      });
-    }
-  };
-
-  triggerStep();
-  synthInterval = setInterval(triggerStep, tempoMs);
-}
-
 async function playMusicTrack(trackId) {
   await fetchMusicTracks(false);
   const track = getAllMusicTracks().find(t => t.id === trackId);
@@ -265,21 +111,16 @@ async function playMusicTrack(trackId) {
       syncMusicUI();
     });
     syncMusicUI();
-    return;
   }
-
-  // Default: Web Audio Synth Preset
-  isMusicPlaying = true;
-  startSynthEngine(track.synthPreset || 'lofi_rain');
-  syncMusicUI();
 }
 
 function togglePlayPauseMusic() {
   const track = getActiveMusicTrack();
   if (!track) {
-    fetchMusicTracks().then(() => {
+    fetchMusicTracks(true).then(() => {
       const first = getActiveMusicTrack();
       if (first) playMusicTrack(first.id);
+      else showToast('Hãy chọn nhạc từ máy hoặc chia sẻ link YouTube/MP3 trước!', 'info');
     });
     return;
   }
@@ -318,9 +159,6 @@ function setMusicVolume(val) {
   musicVolume = Math.max(0, Math.min(1, Number(val)));
   localStorage.setItem('rm_music_volume', String(musicVolume));
   if (htmlAudioEl) htmlAudioEl.volume = musicVolume;
-  if (synthMasterGain && synthCtx) {
-    synthMasterGain.gain.setTargetAtTime(Math.max(0.02, musicVolume * 0.7), synthCtx.currentTime, 0.05);
-  }
 }
 
 function seekMusicTrack(pct) {
@@ -427,20 +265,79 @@ function renderFloatingMusicBar() {
   `;
 }
 
-function renderEntertainmentMusicSection() {
+function getFilteredMusicTracks() {
   const allTracks = getAllMusicTracks();
   const q = (document.getElementById('music-search-input')?.value || '').trim().toLowerCase();
-  const filtered = allTracks.filter(t => {
-    if (musicSourceFilter === 'synth' && t.kind !== 'synth') return false;
+  return allTracks.filter(t => {
     if (musicSourceFilter === 'local' && t.kind !== 'local') return false;
-    if (musicSourceFilter === 'shared' && (t.kind === 'synth' || t.kind === 'local')) return false;
+    if (musicSourceFilter === 'shared' && t.kind === 'local') return false;
     if (q && !`${t.title || ''} ${t.artist || ''} ${t.category || ''}`.toLowerCase().includes(q)) return false;
     return true;
   });
+}
 
+function buildMusicTrackListHtml(filtered) {
   const active = getActiveMusicTrack();
   const staff = isStaff();
   const myUid = currentUser?.uid;
+
+  if (filtered.length === 0) {
+    return `<div class="empty-state">${rmIconBadge('music', 'teal', 26)}<p>Chưa có bài hát nào. Hãy bấm <strong>"Mở nhạc từ máy"</strong> (MP3/M4A) hoặc <strong>"Chia sẻ link nhạc"</strong> (YouTube/MP3 HTTPS) để phát nhạc thật!</p></div>`;
+  }
+
+  return `
+    <div class="music-track-list">
+      ${filtered.map(t => {
+        const isCurrent = active && active.id === t.id;
+        const canDelete = t.kind !== 'local' && currentUser && (staff || t.addedByUid === myUid);
+        const kindBadge = t.kind === 'local'
+          ? `<span class="badge badge-success">${rmIcon('folder', 12)} Thiết bị</span>`
+          : t.kind === 'youtube'
+            ? `<span class="badge badge-danger">${rmIcon('play', 12)} YouTube</span>`
+            : `<span class="badge badge-warning">${rmIcon('volume', 12)} Audio Link</span>`;
+        return `
+          <div class="music-track-row ${isCurrent ? 'active' : ''}">
+            <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">
+              <button type="button" class="music-row-play-btn" onclick="${isCurrent && isMusicPlaying ? 'togglePlayPauseMusic()' : `playMusicTrack('${t.id}')`}">
+                <i class="fas ${isCurrent && isMusicPlaying ? 'fa-pause' : 'fa-play'}"></i>
+              </button>
+              <div style="min-width:0;flex:1">
+                <div style="font-weight:800;font-size:14px;color:var(--primary-dark);display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                  <span>${escapeHtml(t.title)}</span>
+                  ${kindBadge}
+                </div>
+                <div class="text-muted" style="font-size:12px">
+                  ${escapeHtml(t.artist || '')} • ${escapeHtml(t.category || '')} ${t.addedByName ? `• Chia sẻ bởi ${escapeHtml(t.addedByName)}` : ''}
+                </div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
+              ${t.kind !== 'local' ? `
+                <button type="button" class="joke-react-btn ${t.hasLiked ? 'reacted' : ''}" onclick="toggleMusicLike('${t.id}')">
+                  ${rmIcon('heart', 13)} ${t.likeCount || 0}
+                </button>
+              ` : ''}
+              ${canDelete ? `<button type="button" class="btn-icon" title="Xóa bài hát" onclick="deleteSharedMusicTrack('${t.id}')"><i class="fas fa-trash" style="color:var(--danger);font-size:12px"></i></button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+}
+
+function filterMusicTracksUI() {
+  const wrap = document.getElementById('music-track-list-wrap');
+  if (!wrap) return;
+  wrap.innerHTML = buildMusicTrackListHtml(getFilteredMusicTracks());
+}
+
+function renderEntertainmentMusicSection() {
+  const allTracks = getAllMusicTracks();
+  const q = document.getElementById('music-search-input')?.value || '';
+  const filtered = getFilteredMusicTracks();
+
+  const active = getActiveMusicTrack();
   const volPct = Math.round(musicVolume * 100);
   const sleepMinLeft = musicSleepEndsAt ? Math.max(1, Math.ceil((musicSleepEndsAt - Date.now()) / 60000)) : 0;
 
@@ -448,15 +345,15 @@ function renderEntertainmentMusicSection() {
     <div class="music-studio-card">
       <div class="music-now-playing">
         <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">
-          <div class="music-disc ${isMusicPlaying ? 'spinning' : ''}">${rmIcon('music', 22)}</div>
+          <div class="music-disc ${isMusicPlaying ? 'spinning' : ''}">${rmIcon('music', 24)}</div>
           <div style="min-width:0;flex:1">
             <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;opacity:0.86">
               ${isMusicPlaying ? `${rmIcon('volume', 13)} Đang phát nhạc học đường` : `${rmIcon('music', 13)} Sẵn sàng phát nhạc`}
             </div>
             <div style="font-size:18px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-              ${escapeHtml(active?.title || 'Chọn một giai điệu bên dưới')}
+              ${escapeHtml(active?.title || 'Chọn file từ máy hoặc chia sẻ link YouTube/MP3')}
             </div>
-            <div style="font-size:12.5px;opacity:0.9">${escapeHtml(active?.artist || 'RMClass Audio Studio')}</div>
+            <div style="font-size:12.5px;opacity:0.9">${escapeHtml(active?.artist || 'Playlist Học Đường Cộng Đồng')}</div>
           </div>
         </div>
 
@@ -515,54 +412,13 @@ function renderEntertainmentMusicSection() {
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 12px">
       <div class="subject-pill-bar" style="margin-bottom:0">
         <button type="button" class="subject-pill ${musicSourceFilter === '' ? 'active' : ''}" onclick="musicSourceFilter=''; renderEntertainmentPage()">${rmIcon('music', 13)} Tất cả (${allTracks.length})</button>
-        <button type="button" class="subject-pill ${musicSourceFilter === 'synth' ? 'active' : ''}" onclick="musicSourceFilter='synth'; renderEntertainmentPage()">${rmIcon('sparkles', 13)} Nhạc Nền Học Bài</button>
         <button type="button" class="subject-pill ${musicSourceFilter === 'local' ? 'active' : ''}" onclick="musicSourceFilter='local'; renderEntertainmentPage()">${rmIcon('folder', 13)} Từ Máy Bạn (${localDeviceTracks.length})</button>
-        <button type="button" class="subject-pill ${musicSourceFilter === 'shared' ? 'active' : ''}" onclick="musicSourceFilter='shared'; renderEntertainmentPage()">${rmIcon('globe', 13)} Lớp Chia Sẻ</button>
+        <button type="button" class="subject-pill ${musicSourceFilter === 'shared' ? 'active' : ''}" onclick="musicSourceFilter='shared'; renderEntertainmentPage()">${rmIcon('globe', 13)} Playlist Cộng Đồng (${serverMusicTracks.length})</button>
       </div>
-      <input type="text" id="music-search-input" class="form-input" style="max-width:230px;padding:7px 12px" placeholder="Tìm tên bài, nghệ sĩ..." value="${escapeHtml(q)}" oninput="renderEntertainmentPage()"/>
+      <input type="text" id="music-search-input" class="form-input" style="max-width:230px;padding:7px 12px" placeholder="Tìm tên bài, nghệ sĩ..." value="${escapeHtml(q)}" oninput="filterMusicTracksUI()"/>
     </div>
 
-    ${filtered.length === 0 ? `<div class="empty-state">${rmIconBadge('music', 'teal', 26)}<p>Chưa có bài hát nào trong mục này. Bấm "Mở nhạc từ máy" hoặc "Chia sẻ link nhạc" nhé!</p></div>` : `
-      <div class="music-track-list">
-        ${filtered.map(t => {
-          const isCurrent = active && active.id === t.id;
-          const canDelete = !t.builtin && t.kind !== 'local' && currentUser && (staff || t.addedByUid === myUid);
-          const kindBadge = t.kind === 'synth'
-            ? `<span class="badge badge-primary">${rmIcon('music', 12)} Auto Focus</span>`
-            : t.kind === 'local'
-              ? `<span class="badge badge-success">${rmIcon('folder', 12)} Thiết bị</span>`
-              : t.kind === 'youtube'
-                ? `<span class="badge badge-danger">${rmIcon('play', 12)} YouTube</span>`
-                : `<span class="badge badge-warning">${rmIcon('volume', 12)} Audio Link</span>`;
-          return `
-            <div class="music-track-row ${isCurrent ? 'active' : ''}">
-              <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">
-                <button type="button" class="music-row-play-btn" onclick="${isCurrent && isMusicPlaying ? 'togglePlayPauseMusic()' : `playMusicTrack('${t.id}')`}">
-                  <i class="fas ${isCurrent && isMusicPlaying ? 'fa-pause' : 'fa-play'}"></i>
-                </button>
-                <div style="min-width:0;flex:1">
-                  <div style="font-weight:800;font-size:14px;color:var(--primary-dark);display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                    <span>${escapeHtml(t.title)}</span>
-                    ${kindBadge}
-                  </div>
-                  <div class="text-muted" style="font-size:12px">
-                    ${escapeHtml(t.artist || '')} • ${escapeHtml(t.category || '')} ${t.addedByName ? `• Chia sẻ bởi ${escapeHtml(t.addedByName)}` : ''}
-                  </div>
-                </div>
-              </div>
-              <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">
-                ${t.kind !== 'local' ? `
-                  <button type="button" class="joke-react-btn ${t.hasLiked ? 'reacted' : ''}" onclick="toggleMusicLike('${t.id}')">
-                    ${rmIcon('heart', 13)} ${t.likeCount || 0}
-                  </button>
-                ` : ''}
-                ${canDelete ? `<button type="button" class="btn-icon" title="Xóa bài hát" onclick="deleteSharedMusicTrack('${t.id}')"><i class="fas fa-trash" style="color:var(--danger);font-size:12px"></i></button>` : ''}
-              </div>
-            </div>
-          `;
-        }).join('')}
-      </div>
-    `}
+    <div id="music-track-list-wrap">${buildMusicTrackListHtml(filtered)}</div>
   `;
 }
 

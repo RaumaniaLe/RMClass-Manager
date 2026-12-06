@@ -104,7 +104,10 @@ async function canViewStudentGrades(db, sessionUser, classId, targetUid) {
   return false;
 }
 
-// Xếp hạng điểm theo tuần (dựa trên mỗi con điểm được nhập trong tuần)
+// Xếp hạng điểm theo tuần (Bayesian Weighted Score: tránh 1 con 10 thắng 24 con TB 9.3)
+const RANKING_PRIOR_WEIGHT = 5;
+const RANKING_PRIOR_MEAN = 7.0;
+
 router.get('/ranking/weekly', requireAuth, async (req, res) => {
   try {
     const db = getDB();
@@ -125,22 +128,30 @@ router.get('/ranking/weekly', requireAuth, async (req, res) => {
         if (entries.length === 0) continue;
         const sum = entries.reduce((acc, e) => acc + Number(e.value), 0);
         const avgScore = Math.round((sum / entries.length) * 100) / 100;
+        const fairScore = Math.round(((sum + RANKING_PRIOR_WEIGHT * RANKING_PRIOR_MEAN) / (entries.length + RANKING_PRIOR_WEIGHT)) * 100) / 100;
         rankings.push({
           uid,
           classId: cid,
           count: entries.length,
           avgScore,
+          fairScore,
           totalPoints: Math.round(sum * 10) / 10
         });
       }
     }
 
     rankings.sort((a, b) => {
+      if (b.fairScore !== a.fairScore) return b.fairScore - a.fairScore;
       if (b.avgScore !== a.avgScore) return b.avgScore - a.avgScore;
       return b.count - a.count;
     });
 
-    res.json({ success: true, weekInfo, rankings });
+    res.json({
+      success: true,
+      weekInfo,
+      formula: { priorWeight: RANKING_PRIOR_WEIGHT, priorMean: RANKING_PRIOR_MEAN },
+      rankings
+    });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

@@ -34,11 +34,28 @@ function renderForumPosts() {
   const container = document.getElementById('forum-content');
   if (!container) return;
 
+  const staff = isStaff();
+  const isLocked = typeof systemSettings !== 'undefined' && systemSettings.lockForum;
+  if (!staff && isLocked) {
+    container.innerHTML = renderLockedModuleHtml(
+      'lock',
+      'Diễn Đàn (Forum) Đang Tạm Khóa',
+      'Quản trị viên hiện đang tạm khóa hoạt động đăng bài & bình luận trên Diễn đàn. Vui lòng quay lại sau khi công tắc được mở lại!',
+      'Quay về Trang chủ',
+      "navigateTo('home')"
+    );
+    return;
+  }
+
   const catFilter = document.getElementById('forum-filter-cat')?.value || '';
   const list = cachedForumPosts.filter(p => !catFilter || p.category === catFilter);
 
+  const staffLockBanner = (staff && isLocked)
+    ? `<div class="admin-notice" style="background:#FFFBEB;border-color:#FCD34D;color:#92400E;margin-bottom:14px">${rmIcon('lock', 15)} <span><strong>Diễn đàn đang KHÓA đối với học sinh.</strong> Chỉ Giáo viên &amp; Admin mới có thể xem/đăng lúc này.</span></div>`
+    : '';
+
   if (list.length === 0) {
-    container.innerHTML = `
+    container.innerHTML = staffLockBanner + `
       <div class="empty-state">
         ${rmIconBadge('forum', 'cyan', 26)}
         <p>Chưa có bài viết nào trong mục này. Hãy bấm "Đăng bài viết" để chia sẻ cùng lớp!</p>
@@ -47,10 +64,9 @@ function renderForumPosts() {
     return;
   }
 
-  const staff = isStaff();
   const myUid = currentUser?.uid;
 
-  container.innerHTML = `<div class="forum-list">` + list.map(post => {
+  container.innerHTML = staffLockBanner + `<div class="forum-list">` + list.map(post => {
     const authorObj = allUsers[post.authorUid] || { avatar: post.authorAvatar, role: post.authorRole };
     const likesObj = post.likes || {};
     const likeCount = Object.keys(likesObj).length;
@@ -139,6 +155,10 @@ function renderForumPosts() {
 }
 
 function openCreateForumPostModal(defaultCategory = 'Hỏi bài') {
+  if (!isStaff() && typeof systemSettings !== 'undefined' && systemSettings.lockForum) {
+    showToast('Diễn đàn hiện đang bị Quản trị viên tạm khóa!', 'warning');
+    return;
+  }
   pendingForumImage = '';
   const placeholderHint = defaultCategory === 'Báo lỗi'
     ? 'VD: Lỗi không hiển thị nút X trên màn hình điện thoại...'

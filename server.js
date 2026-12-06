@@ -53,22 +53,24 @@ app.use('/api', async (req, res, next) => {
   if (
     req.path.startsWith('/auth/logout') ||
     req.path.startsWith('/auth/verify-token') ||
-    req.path.startsWith('/auth/register') ||
     req.path.startsWith('/firebase-config') ||
-    req.path.startsWith('/health') ||
-    (req.method === 'GET' && (req.path === '/entertainment' || req.path === '/entertainment/' || req.path === '/entertainment/minigames/status' || req.path === '/entertainment/music'))
+    req.path.startsWith('/public/settings') ||
+    req.path.startsWith('/ota/') ||
+    req.path.startsWith('/health')
   ) {
     return next();
   }
 
   try {
     const db = getDB();
+    const maintSnap = await db.ref('settings/maintenanceMode').once('value');
+    const isMaintenance = maintSnap.val() === true;
+
     if (req.session?.user?.uid) {
       const uid = req.session.user.uid;
-      const [disSnap, revSnap, maintSnap] = await Promise.all([
+      const [disSnap, revSnap] = await Promise.all([
         db.ref(`users/${uid}/disabled`).once('value'),
-        db.ref(`users/${uid}/tokensValidAfter`).once('value'),
-        db.ref('settings/maintenanceMode').once('value')
+        db.ref(`users/${uid}/tokensValidAfter`).once('value')
       ]);
 
       if (disSnap.val() === true) {
@@ -91,13 +93,19 @@ app.use('/api', async (req, res, next) => {
         });
       }
 
-      if (maintSnap.val() === true && req.session.user.role !== 'admin' && !req.path.startsWith('/auth/me')) {
+      if (isMaintenance && req.session.user.role !== 'admin' && !req.path.startsWith('/auth/me')) {
         return res.status(503).json({
           success: false,
           code: 'MAINTENANCE',
           message: 'Hệ thống đang bảo trì nâng cấp bởi Admin. Vui lòng quay lại sau ít phút!'
         });
       }
+    } else if (isMaintenance && !req.path.startsWith('/auth/me')) {
+      return res.status(503).json({
+        success: false,
+        code: 'MAINTENANCE',
+        message: 'Hệ thống đang bảo trì nâng cấp bởi Admin. Vui lòng quay lại sau ít phút!'
+      });
     }
   } catch {}
   next();
@@ -114,6 +122,8 @@ const announcementRoutes = require('./routes/announcements');
 const chatRoutes = require('./routes/chat');
 const forumRoutes = require('./routes/forum');
 const entertainmentRoutes = require('./routes/entertainment');
+const lectureRoutes = require('./routes/lectures');
+const appUpdateRoutes = require('./routes/appUpdate');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
@@ -125,6 +135,29 @@ app.use('/api/announcements', announcementRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/forum', forumRoutes);
 app.use('/api/entertainment', entertainmentRoutes);
+app.use('/api/lectures', lectureRoutes);
+app.use('/api/ota', appUpdateRoutes);
+app.use('/ota', appUpdateRoutes);
+
+// Trả về các cờ công tắc công khai (an toàn, chỉ boolean) cho UI Login/Khóa/Bảo trì
+app.get('/api/public/settings', async (req, res) => {
+  try {
+    const snap = await getDB().ref('settings').once('value');
+    const raw = snap.val() || {};
+    res.json({
+      success: true,
+      settings: {
+        allowStudentGradeInput: raw.allowStudentGradeInput !== false,
+        lockChat: raw.lockChat === true,
+        lockForum: raw.lockForum === true,
+        lockPrivilegedRegister: raw.lockPrivilegedRegister === true,
+        maintenanceMode: raw.maintenanceMode === true
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
 
 // Health check endpoint (dùng cho công cụ Sửa lỗi nhanh)
 app.get('/api/health', async (req, res) => {
@@ -137,7 +170,7 @@ app.get('/api/health', async (req, res) => {
     success: true,
     status: maintenanceMode ? 'maintenance' : 'ok',
     maintenanceMode,
-    version: 'Release 1.4.3',
+    version: 'V.1.5.0',
     timestamp: Date.now()
   });
 });

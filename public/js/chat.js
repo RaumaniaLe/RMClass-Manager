@@ -6,18 +6,69 @@ let renderedChatIds = new Set();
 
 function initChatPage() {
   const sel = document.getElementById('chat-class-select');
-  sel.innerHTML = '<option value="">-- Chọn lớp --</option>' +
-    Object.values(allClasses).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  const lockedBadge = document.getElementById('chat-locked-class-badge');
+  const chatContent = document.getElementById('chat-content');
+  const staff = isStaff();
 
-  const defaultClass = currentUser?.classId || Object.keys(allClasses)[0] || '';
-  if (defaultClass && allClasses[defaultClass]) {
+  if (chatListener) { chatListener(); chatListener = null; }
+  renderedChatIds.clear();
+
+  // Học sinh chỉ thấy & truy cập đúng lớp mình tham gia
+  const accessibleClasses = staff
+    ? Object.values(allClasses)
+    : Object.values(allClasses).filter(c => c.id === currentUser?.classId || Boolean(c.students?.[currentUser?.uid]));
+
+  if (!staff) {
+    if (accessibleClasses.length === 0) {
+      if (sel) { sel.innerHTML = ''; sel.style.display = 'none'; }
+      if (lockedBadge) lockedBadge.style.display = 'none';
+      if (chatContent) {
+        chatContent.innerHTML = `
+          <div class="module-locked-screen" style="background:linear-gradient(160deg,#EFF6FF,#DBEAFE);border-color:#93C5FD">
+            ${rmIconBadge('school', 'blue', 30)}
+            <h3 style="color:#1E3A8A">Bạn Chưa Tham Gia Lớp Học Nào</h3>
+            <p style="color:#1E40AF">Khung Chat hoạt động theo từng lớp: bạn cần tham gia lớp học trước để xem và trò chuyện cùng bạn bè trong lớp đó.</p>
+            <button type="button" class="btn-primary" onclick="openJoinClassByCodeModal()"><i class="fas fa-key"></i> Nhập mã vào lớp ngay</button>
+          </div>
+        `;
+      }
+      return;
+    }
+
+    if (accessibleClasses.length === 1) {
+      const onlyCls = accessibleClasses[0];
+      if (sel) {
+        sel.innerHTML = `<option value="${onlyCls.id}">${escapeHtml(onlyCls.name)}</option>`;
+        sel.value = onlyCls.id;
+        sel.style.display = 'none';
+      }
+      if (lockedBadge) {
+        lockedBadge.innerHTML = `${rmIcon('school', 13)} Lớp ${escapeHtml(onlyCls.name)}`;
+        lockedBadge.style.display = 'inline-flex';
+      }
+      loadClassChat();
+      return;
+    }
+  }
+
+  if (sel) {
+    sel.style.display = '';
+    sel.innerHTML = '<option value="">-- Chọn lớp --</option>' +
+      accessibleClasses.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  }
+  if (lockedBadge) lockedBadge.style.display = 'none';
+
+  const defaultClass = (currentUser?.classId && accessibleClasses.some(c => c.id === currentUser.classId))
+    ? currentUser.classId
+    : (accessibleClasses[0]?.id || '');
+  if (defaultClass && sel) {
     sel.value = defaultClass;
     loadClassChat();
   }
 }
 
 async function loadClassChat() {
-  const classId = document.getElementById('chat-class-select').value;
+  const classId = document.getElementById('chat-class-select')?.value;
   if (!classId) return;
   currentChatClassId = classId;
 
@@ -26,11 +77,34 @@ async function loadClassChat() {
 
   const cls = allClasses[classId] || {};
   const chatContent = document.getElementById('chat-content');
+  const staff = isStaff();
+
+  if (!staff && typeof systemSettings !== 'undefined' && systemSettings.lockChat) {
+    chatContent.innerHTML = renderLockedModuleHtml(
+      'lock',
+      'Khung Chat Lớp Đang Tạm Khóa',
+      'Quản trị viên hiện đang tạm tắt tính năng nhắn tin toàn hệ thống để bảo trì hoặc ổn định lớp học. Vui lòng quay lại sau khi công tắc được mở lại!',
+      'Quay về Trang chủ',
+      "navigateTo('home')"
+    );
+    return;
+  }
+
   chatContent.innerHTML = `<div class="empty-state">${rmIconBadge('refresh', 'blue', 26)}<p>Đang kết nối phòng chat lớp ${escapeHtml(cls.name || '')}...</p></div>`;
 
   const res = await apiCall(`/api/chat/${classId}`);
   if (!res.success) {
     chatContent.innerHTML = `<div class="empty-state">${rmIconBadge('lock', 'amber', 26)}<p>${escapeHtml(res.message || 'Bạn không thể truy cập chat lớp này!')}</p></div>`;
+    return;
+  }
+  if (!staff && res.lockChat) {
+    chatContent.innerHTML = renderLockedModuleHtml(
+      'lock',
+      'Khung Chat Lớp Đang Tạm Khóa',
+      'Quản trị viên hiện đang tạm khóa nhắn tin toàn hệ thống. Vui lòng quay lại sau!',
+      'Quay về Trang chủ',
+      "navigateTo('home')"
+    );
     return;
   }
 
@@ -62,6 +136,9 @@ async function loadClassChat() {
 
 function renderChatShell(cls, initialMessages) {
   const stuCount = Object.keys(cls.students || {}).length;
+  const chatLockedWarn = (typeof systemSettings !== 'undefined' && systemSettings.lockChat)
+    ? `<span class="badge badge-warning">${rmIcon('lock', 12)} Đang khóa với HS</span>`
+    : `<span class="badge badge-success">${rmIcon('wifi', 13)} Trực tuyến</span>`;
   document.getElementById('chat-content').innerHTML = `
     <div class="chat-container">
       <div class="chat-header-bar">
@@ -69,7 +146,7 @@ function renderChatShell(cls, initialMessages) {
           <strong style="color:var(--primary-dark);font-size:15px">${rmIcon('chat', 17)} Phòng Chat Lớp ${escapeHtml(cls.name || '')}</strong>
           <div style="font-size:12px;color:var(--text-secondary)">${stuCount} thành viên • Cập nhật tức thì</div>
         </div>
-        <span class="badge badge-success">${rmIcon('wifi', 13)} Trực tuyến</span>
+        ${chatLockedWarn}
       </div>
       <div class="chat-messages" id="chat-messages-box"></div>
       <div class="chat-input-bar">

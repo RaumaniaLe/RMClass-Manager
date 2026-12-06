@@ -3,104 +3,51 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kết nối Server Web — RMClass Desktop</title>
+  <title>RMClass Desktop V.1.5.0 — Cấu hình Server &amp; OTA</title>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
     body {
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: linear-gradient(135deg, #0D47A1 0%, #1565C0 55%, #00695C 100%);
-      padding: 20px;
-      color: #0F172A;
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #0D47A1 0%, #1565C0 55%, #1E88E5 100%);
+      padding: 24px; color: #1A233A;
     }
     .card {
-      width: 100%;
-      max-width: 480px;
-      background: #FFFFFF;
-      border-radius: 18px;
-      padding: 28px 26px;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
-      border-top: 5px solid #FFB300;
+      width: 100%; max-width: 560px; background: white; border-radius: 20px; padding: 28px 30px;
+      box-shadow: 0 22px 55px rgba(0, 0, 0, 0.25); border-top: 6px solid #FFB300;
     }
-    .top {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
+    .top { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
     .logo {
-      width: 52px;
-      height: 52px;
-      border-radius: 14px;
-      background: #0D47A1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-      flex-shrink: 0;
+      width: 56px; height: 56px; border-radius: 14px; background: #EFF6FF; border: 1.5px solid #BFDBFE;
+      display: flex; align-items: center; justify-content: center; overflow: hidden; flex-shrink: 0;
     }
     .logo img { width: 100%; height: 100%; object-fit: cover; }
-    h1 { font-size: 20px; color: #0D47A1; }
-    p.sub { font-size: 13px; color: #475569; margin-top: 3px; line-height: 1.45; }
-    label { display: block; font-size: 13px; font-weight: 700; color: #1E293B; margin: 16px 0 6px; }
-    input {
-      width: 100%;
-      padding: 11px 14px;
-      border-radius: 10px;
-      border: 1.5px solid #CBD5E1;
-      font-size: 14px;
-      outline: none;
-      transition: border-color 0.2s;
+    h1 { margin: 0; font-size: 20px; color: #0D47A1; }
+    .sub { margin: 4px 0 0; font-size: 13px; color: #475569; line-height: 1.45; }
+    label { display: block; font-size: 13px; font-weight: 700; margin: 14px 0 6px; color: #1E293B; }
+    input[type="url"] {
+      width: 100%; padding: 12px 14px; border: 1.5px solid #CBD5E1; border-radius: 10px;
+      font-size: 14px; outline: none; transition: border-color 0.2s;
     }
-    input:focus { border-color: #1565C0; }
+    input[type="url"]:focus { border-color: #1565C0; box-shadow: 0 0 0 3px rgba(21, 101, 192, 0.14); }
     .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
     .preset-btn {
-      background: #EFF6FF;
-      border: 1px solid #BFDBFE;
-      color: #1D4ED8;
-      border-radius: 999px;
-      padding: 5px 11px;
-      font-size: 12px;
-      font-weight: 600;
-      cursor: pointer;
+      padding: 6px 12px; border-radius: 8px; border: 1px solid #CBD5E1; background: #F8FAFC;
+      cursor: pointer; font-size: 12px; font-weight: 600; color: #334155;
     }
-    .preset-btn:hover { background: #DBEAFE; }
-    .err {
-      margin-top: 10px;
-      padding: 9px 12px;
-      border-radius: 8px;
-      background: #FEF2F2;
-      border: 1px solid #FECACA;
-      color: #B91C1C;
-      font-size: 12.5px;
-      display: none;
-    }
-    .actions { display: flex; gap: 10px; margin-top: 18px; }
+    .preset-btn:hover { background: #E3F2FD; border-color: #90CAF9; color: #0D47A1; }
+    .actions { display: flex; gap: 10px; margin-top: 20px; flex-wrap: wrap; }
     .btn-primary {
-      flex: 1;
-      border: none;
-      background: linear-gradient(135deg, #1565C0, #0D47A1);
-      color: white;
-      font-size: 14px;
-      font-weight: 700;
-      padding: 11px 16px;
-      border-radius: 10px;
-      cursor: pointer;
+      flex: 1; padding: 12px 16px; border: none; border-radius: 10px;
+      background: linear-gradient(135deg, #1565C0, #0D47A1); color: white;
+      font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    .btn-secondary {
+      padding: 12px 16px; border: 1.5px solid #93C5FD; border-radius: 10px;
+      background: #EFF6FF; color: #1E3A8A; font-size: 13.5px; font-weight: 700; cursor: pointer;
     }
     .btn-primary:hover { filter: brightness(1.06); }
-    .note {
-      margin-top: 14px;
-      font-size: 12px;
-      color: #64748B;
-      line-height: 1.5;
-      background: #F8FAFC;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid #E2E8F0;
-    }
+    .err { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: #FFF5F5; border: 1px solid #FFCDD2; color: #C62828; font-size: 13px; display: none; }
+    .note { margin-top: 16px; font-size: 12.5px; color: #64748B; background: #F8FAFC; padding: 10px 12px; border-radius: 10px; line-height: 1.55; }
   </style>
 </head>
 <body>
@@ -108,49 +55,60 @@
     <div class="top">
       <div class="logo"><img src="assets/icon.png" alt="RMClass"/></div>
       <div>
-        <h1>RMClass Desktop App <span style="font-size:12px;background:#EFF6FF;color:#1565C0;padding:2px 8px;border-radius:999px;vertical-align:middle">v1.4.3</span></h1>
-        <p class="sub">Kết nối trực tiếp tới máy chủ Web RMClass Manager (giống Discord Desktop — tự động cập nhật khi web đổi mới).</p>
+        <h1>RMClass Desktop App <span style="font-size:12px;background:#EFF6FF;color:#1565C0;padding:2px 8px;border-radius:999px;vertical-align:middle">V.1.5.0 OTA</span></h1>
+        <p class="sub">Gói sẵn giao diện chạy được khi Offline — khi có mạng tự kiểm tra <code>.json</code> &amp; cập nhật đè bản mới (<code>electron-updater</code> + OTA Bundle).</p>
       </div>
     </div>
 
-    <label for="server-url">Địa chỉ URL Web RMClass Manager (Railway hoặc Local)</label>
-    <input type="url" id="server-url" placeholder="https://rmclass-manager-production.up.railway.app" onkeydown="if(event.key==='Enter') submitUrl()"/>
+    <label for="server-url">1. Địa chỉ Máy chủ API / Web RMClass (Railway hoặc Local)</label>
+    <input type="url" id="server-url" placeholder="https://rmclass-manager-production.up.railway.app" onkeydown="if(event.key==='Enter') submitConfig()"/>
 
     <div class="presets">
       <button type="button" class="preset-btn" onclick="document.getElementById('server-url').value='http://localhost:3000'">🏠 Dùng Local (localhost:3000)</button>
     </div>
 
+    <label for="ota-url">2. Link file .json kiểm tra cập nhật OTA (tùy chọn — bỏ trống tự lấy /ota/version.json từ Server)</label>
+    <input type="url" id="ota-url" placeholder="https://.../ota/version.json (GitHub Releases / Cloudflare R2 / Railway)"/>
+
     <div class="err" id="err-box"></div>
 
     <div class="actions">
-      <button type="button" class="btn-primary" onclick="submitUrl()">🚀 Kết nối &amp; Mở Ứng dụng</button>
+      <button type="button" class="btn-primary" onclick="submitConfig()">💾 Lưu &amp; Mở Ứng dụng (Tự Check OTA)</button>
+      <button type="button" class="btn-secondary" onclick="window.rmclassDesktop?.openOfflineApp()">📶 Mở Bản Offline Ngay</button>
     </div>
 
     <div class="note">
-      💡 Bạn chỉ cần nhập 1 lần. Có thể đổi lại URL bất cứ lúc nào tại menu <strong>Ứng dụng → Đổi địa chỉ Server Web</strong> hoặc biểu tượng khay hệ thống (System Tray).
+      💡 <strong>Kiến trúc mới V.1.5.0:</strong> App đã đóng gói sẵn giao diện nội bộ bên trong. Mở app là chạy ngay lập tức kể cả khi mất mạng; khi có mạng sẽ tự đọc tệp <code>.json</code> để tải giao diện mới nhất đè lên bản cũ.
     </div>
   </div>
 
   <script>
     (async () => {
-      if (window.rmclassDesktop?.getServerUrl) {
-        const cur = await window.rmclassDesktop.getServerUrl();
-        if (cur) document.getElementById('server-url').value = cur;
+      if (window.rmclassDesktop?.getOtaConfig) {
+        const cfg = await window.rmclassDesktop.getOtaConfig();
+        if (cfg?.serverUrl) document.getElementById('server-url').value = cfg.serverUrl;
+        if (cfg?.otaManifestUrl) document.getElementById('ota-url').value = cfg.otaManifestUrl;
       }
     })();
 
-    async function submitUrl() {
-      const val = document.getElementById('server-url').value.trim();
+    async function submitConfig() {
+      const serverUrl = document.getElementById('server-url').value.trim();
+      const otaManifestUrl = document.getElementById('ota-url').value.trim();
       const errBox = document.getElementById('err-box');
       errBox.style.display = 'none';
-      if (!val || (!val.startsWith('https://') && !val.startsWith('http://'))) {
-        errBox.textContent = '⚠️ Vui lòng nhập URL hợp lệ bắt đầu bằng https:// hoặc http://';
+      if (serverUrl && !serverUrl.startsWith('https://') && !serverUrl.startsWith('http://')) {
+        errBox.textContent = '⚠️ URL Server phải bắt đầu bằng https:// hoặc http://';
         errBox.style.display = 'block';
         return;
       }
-      const res = await window.rmclassDesktop.saveServerUrl(val);
+      if (otaManifestUrl && !otaManifestUrl.startsWith('https://') && !otaManifestUrl.startsWith('http://')) {
+        errBox.textContent = '⚠️ Link file .json OTA phải bắt đầu bằng https:// hoặc http://';
+        errBox.style.display = 'block';
+        return;
+      }
+      const res = await window.rmclassDesktop.saveServerUrl({ serverUrl, otaManifestUrl });
       if (!res?.ok) {
-        errBox.textContent = '❌ ' + (res?.message || 'URL không hợp lệ!');
+        errBox.textContent = '❌ ' + (res?.message || 'Cấu hình URL không hợp lệ!');
         errBox.style.display = 'block';
       }
     }

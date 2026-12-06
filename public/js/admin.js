@@ -311,11 +311,41 @@ async function deleteClass(classId) {
 }
 
 // ===== QUẢN LÝ HỌC SINH =====
-function renderAdminStudents() {
+function buildAdminStudentsRowsHtml(filtered) {
+  if (filtered.length === 0) {
+    return `<div class="empty-state">${rmIconBadge('student', 'blue', 26)}<p>Không tìm thấy học sinh phù hợp bộ lọc</p></div>`;
+  }
+  return `
+    <div class="table-responsive">
+      <table class="data-table">
+        <thead><tr><th>Học sinh</th><th>Mã HS</th><th>Email</th><th>Lớp</th><th>Chức vụ</th><th>Biệt danh</th><th style="text-align:right">Thao tác</th></tr></thead>
+        <tbody>
+          ${filtered.map(u => `
+            <tr>
+              <td><strong>${rmIcon('student', 13)} ${escapeHtml(u.fullName || '—')}</strong></td>
+              <td>${escapeHtml(u.studentCode || '—')}</td>
+              <td><small>${escapeHtml(u.email)}</small></td>
+              <td>${u.classId && allClasses[u.classId] ? `<span class="badge badge-primary">${rmIcon('school', 12)} ${escapeHtml(allClasses[u.classId].name)}</span>` : '<span class="badge badge-warning">Chưa có lớp</span>'}</td>
+              <td>${u.classRole ? getClassRoleBadge(u.classRole) : '<span class="text-muted">Thành viên</span>'}</td>
+              <td>${u.nickname ? `<span class="nickname-badge">${rmIcon('tag', 11)} ${escapeHtml(u.nickname)}</span>` : '—'}</td>
+              <td class="actions">
+                <button class="btn-secondary btn-sm" title="Xem nhanh bảng điểm" onclick="jumpToStudentGrades('${u.classId || ''}','${u.uid}')" ${!u.classId ? 'disabled style="opacity:0.4"' : ''}><i class="fas fa-table"></i></button>
+                ${isModOrAdmin() ? `<button class="btn-secondary btn-sm" title="Phân quyền ban cán sự" onclick="openSetClassRole('${u.uid}')"><i class="fas fa-user-tie"></i></button>` : ''}
+                <button class="btn-secondary btn-sm" title="Đặt biệt danh" onclick="openSetNickname('${u.uid}')"><i class="fas fa-tag"></i></button>
+                <button class="btn-secondary btn-sm" title="Sửa thông tin" onclick="openEditStudent('${u.uid}')"><i class="fas fa-edit"></i></button>
+                ${u.classId ? `<button class="btn-danger btn-sm" onclick="removeStudentFromClass('${u.uid}', '${u.classId}')"><i class="fas fa-sign-out-alt"></i> Xóa khỏi lớp</button>` : ''}
+              </td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function getFilteredAdminStudents() {
   const allStudents = Object.values(allUsers).filter(u => u.role === 'student');
   const q = (document.getElementById('stu-search')?.value || '').trim().toLowerCase();
   const classFilter = adminStudentClassFilter;
-
   const filtered = allStudents.filter(u => {
     if (classFilter === '__none__' && u.classId) return false;
     if (classFilter && classFilter !== '__none__' && u.classId !== classFilter) return false;
@@ -326,7 +356,25 @@ function renderAdminStudents() {
     }
     return true;
   });
+  return { allStudents, filtered };
+}
 
+function filterAdminStudentsTable() {
+  const wrap = document.getElementById('admin-students-table-wrap');
+  if (!wrap) {
+    renderAdminStudents();
+    return;
+  }
+  const { allStudents, filtered } = getFilteredAdminStudents();
+  const countEl = document.getElementById('stu-filter-count');
+  if (countEl) countEl.textContent = `${filtered.length}/${allStudents.length}`;
+  wrap.innerHTML = buildAdminStudentsRowsHtml(filtered);
+}
+
+function renderAdminStudents() {
+  const prevQ = document.getElementById('stu-search')?.value || '';
+  const allStudents = Object.values(allUsers).filter(u => u.role === 'student');
+  const classFilter = adminStudentClassFilter;
   const assignedCount = allStudents.filter(u => u.classId && allClasses[u.classId]).length;
   const unassignedCount = allStudents.length - assignedCount;
 
@@ -340,10 +388,10 @@ function renderAdminStudents() {
 
       <div class="admin-section">
         <div class="admin-section-header">
-          <div class="admin-section-title"><i class="fas fa-users"></i> Danh sách học sinh (${filtered.length}/${allStudents.length})</div>
+          <div class="admin-section-title"><i class="fas fa-users"></i> Danh sách học sinh (<span id="stu-filter-count">${allStudents.length}/${allStudents.length}</span>)</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input type="text" id="stu-search" class="form-input" style="width:185px;padding:7px 11px" placeholder="Tìm tên, mã HS, biệt danh..." value="${escapeHtml(q)}" oninput="renderAdminStudents()"/>
-            <select id="filter-class-students" class="form-select" onchange="adminStudentClassFilter=this.value; renderAdminStudents()">
+            <input type="text" id="stu-search" class="form-input" style="width:205px;padding:7px 11px" placeholder="Tìm tên, mã HS, biệt danh..." value="${escapeHtml(prevQ)}" oninput="filterAdminStudentsTable()"/>
+            <select id="filter-class-students" class="form-select" onchange="adminStudentClassFilter=this.value; filterAdminStudentsTable()">
               <option value="">Tất cả lớp</option>
               <option value="__none__" ${classFilter === '__none__' ? 'selected' : ''}>Chưa xếp lớp (${unassignedCount})</option>
               ${Object.values(allClasses).map(c => `<option value="${c.id}" ${classFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
@@ -366,33 +414,12 @@ function renderAdminStudents() {
           </div>
         </div>
         
-        ${filtered.length === 0 ? `<div class="empty-state">${rmIconBadge('student', 'blue', 26)}<p>Không tìm thấy học sinh phù hợp bộ lọc</p></div>` : `
-        <div class="table-responsive">
-          <table class="data-table">
-            <thead><tr><th>Học sinh</th><th>Mã HS</th><th>Email</th><th>Lớp</th><th>Chức vụ</th><th>Biệt danh</th><th style="text-align:right">Thao tác</th></tr></thead>
-            <tbody>
-              ${filtered.map(u => `
-                <tr>
-                  <td><strong>${rmIcon('student', 13)} ${escapeHtml(u.fullName || '—')}</strong></td>
-                  <td>${escapeHtml(u.studentCode || '—')}</td>
-                  <td><small>${escapeHtml(u.email)}</small></td>
-                  <td>${u.classId && allClasses[u.classId] ? `<span class="badge badge-primary">${rmIcon('school', 12)} ${escapeHtml(allClasses[u.classId].name)}</span>` : '<span class="badge badge-warning">Chưa có lớp</span>'}</td>
-                  <td>${u.classRole ? getClassRoleBadge(u.classRole) : '<span class="text-muted">Thành viên</span>'}</td>
-                  <td>${u.nickname ? `<span class="nickname-badge">${rmIcon('tag', 11)} ${escapeHtml(u.nickname)}</span>` : '—'}</td>
-                  <td class="actions">
-                    <button class="btn-secondary btn-sm" title="Xem nhanh bảng điểm" onclick="jumpToStudentGrades('${u.classId || ''}','${u.uid}')" ${!u.classId ? 'disabled style="opacity:0.4"' : ''}><i class="fas fa-table"></i></button>
-                    ${isModOrAdmin() ? `<button class="btn-secondary btn-sm" title="Phân quyền ban cán sự" onclick="openSetClassRole('${u.uid}')"><i class="fas fa-user-tie"></i></button>` : ''}
-                    <button class="btn-secondary btn-sm" title="Đặt biệt danh" onclick="openSetNickname('${u.uid}')"><i class="fas fa-tag"></i></button>
-                    <button class="btn-secondary btn-sm" title="Sửa thông tin" onclick="openEditStudent('${u.uid}')"><i class="fas fa-edit"></i></button>
-                    ${u.classId ? `<button class="btn-danger btn-sm" onclick="removeStudentFromClass('${u.uid}', '${u.classId}')"><i class="fas fa-sign-out-alt"></i> Xóa khỏi lớp</button>` : ''}
-                  </td>
-                </tr>`).join('')}
-            </tbody>
-          </table>
-        </div>`}
+        <div id="admin-students-table-wrap"></div>
       </div>
     </div>
   `;
+
+  filterAdminStudentsTable();
 }
 
 function jumpToStudentGrades(classId, uid) {
@@ -2120,6 +2147,10 @@ async function toggleAdminSetting(key, val) {
     const res = await apiCall('/api/admin/settings', 'PUT', { [key]: val });
     if (res.success) {
       cachedAdminSettingsSnapshot = res.settings || { ...(cachedAdminSettingsSnapshot || {}), [key]: val };
+      if (typeof systemSettings !== 'undefined') {
+        systemSettings = { ...systemSettings, ...cachedAdminSettingsSnapshot };
+        if (typeof applySystemSettingsUI === 'function') applySystemSettingsUI();
+      }
       showToast('Đã cập nhật cấu hình hệ thống!', 'success');
       renderStaffCommandBanner();
       renderAdminTools();

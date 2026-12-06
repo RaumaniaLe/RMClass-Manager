@@ -146,6 +146,7 @@ async function loadStudentGrades() {
   const user = allUsers[uid] || {};
   const cls = allClasses[currentGradesClassId] || {};
   const isSelfStudent = currentUser?.role === 'student' && currentUser?.uid === uid;
+  const allowSelfInput = typeof systemSettings === 'undefined' || systemSettings.allowStudentGradeInput !== false;
   const reportPerm = canReportTargetGrade(currentGradesClassId, uid);
 
   const infoBar = `
@@ -153,6 +154,15 @@ async function loadStudentGrades() {
       <i class="fas fa-exclamation-triangle" style="font-size:18px;flex-shrink:0"></i>
       <span>${SMAS_DISCLAIMER}</span>
     </div>
+    ${isSelfStudent && !allowSelfInput ? `
+      <div class="module-locked-screen" style="margin:0 0 14px;padding:16px 18px;max-width:none;text-align:left;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+        ${rmIconBadge('lock', 'amber', 22)}
+        <div style="flex:1;min-width:220px">
+          <div style="font-weight:800;font-size:14.5px;color:#92400E">Chức Năng Học Sinh Tự Nhập Điểm Đang Tạm Tắt</div>
+          <div style="font-size:12.5px;color:#78350F;margin-top:2px">Quản trị viên đã tắt công tắc học sinh tự điền ô điểm trống. Bạn vẫn có thể xem, xuất Excel/Word bảng điểm hiện tại; nếu cần cập nhật hãy liên hệ Giáo viên hoặc Ban cán sự.</div>
+        </div>
+      </div>
+    ` : ''}
     ${reportPerm.isGroupLeader && !isSelfStudent ? `
       <div class="admin-notice" style="background:linear-gradient(135deg,#FFF8E1,#FFF3E0);border-color:#FFB74D;color:#BF360C;margin-bottom:14px">
         <i class="fas fa-flag"></i>
@@ -168,10 +178,10 @@ async function loadStudentGrades() {
           <i class="fas fa-chalkboard"></i> Lớp: ${escapeHtml(cls.name || '')}
           ${user.nickname ? `&nbsp;|&nbsp;<span class="nickname-badge">${rmIcon('tag', 11)} ${escapeHtml(user.nickname)}</span>` : ''}
         </p>
-        ${isSelfStudent ? `<p style="margin-top:6px;color:var(--info);font-size:12px"><i class="fas fa-info-circle"></i> Bạn có thể nhập điểm vào các ô trống và nhấn <strong>Enter</strong> (hoặc nút Lưu). Sau khi lưu, chỉ Admin/Giáo viên mới có quyền sửa.</p>` : ''}
+        ${(isSelfStudent && allowSelfInput) ? `<p style="margin-top:6px;color:var(--info);font-size:12px"><i class="fas fa-info-circle"></i> Bạn có thể nhập điểm vào các ô trống và nhấn <strong>Enter</strong> (hoặc nút Lưu). Sau khi lưu, chỉ Admin/Giáo viên mới có quyền sửa.</p>` : ''}
       </div>
       <div class="no-print" style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
-        ${isSelfStudent ? `<button class="btn-success btn-sm" onclick="saveAllPendingStudentGrades()"><i class="fas fa-save"></i> Lưu điểm đã nhập</button>` : ''}
+        ${(isSelfStudent && allowSelfInput) ? `<button class="btn-success btn-sm" onclick="saveAllPendingStudentGrades()"><i class="fas fa-save"></i> Lưu điểm đã nhập</button>` : ''}
         ${reportPerm.allowed ? `<button class="btn-danger btn-sm" onclick="openGradeReportModal('${currentGradesClassId}', '${uid}')" title="Báo cáo sai điểm gửi Lớp trưởng trở lên"><i class="fas fa-flag"></i> Báo cáo sai điểm</button>` : ''}
         ${(isStaff() || currentUser?.uid === uid) ? `<button class="btn-secondary btn-sm" onclick="openSetNickname('${uid}')"><i class="fas fa-tag"></i> Biệt danh</button>` : ''}
         <button class="btn-secondary btn-sm" onclick="exportGradesExcel()" title="Xuất ra Excel"><i class="fas fa-file-excel" style="color:#2E7D32"></i> Excel</button>
@@ -450,9 +460,10 @@ function buildYearSummaryCard(scoreSubjects, gradesData) {
 function renderScoreCell(subjectId, semester, colType, colIndex, value, uid, staff, isSelfStudent, cssClass = 'grade-input', maxVal = 10) {
   const hasValue = value !== '' && value !== null && value !== undefined;
 
-  // Học sinh: chỉ được nhập khi ô đang trống; đã có điểm -> khóa
+  // Học sinh: chỉ được nhập khi ô đang trống & công tắc cho phép; đã có điểm -> khóa
+  const allowSelfInput = typeof systemSettings === 'undefined' || systemSettings.allowStudentGradeInput !== false;
   if (!staff) {
-    if (isSelfStudent && !hasValue) {
+    if (isSelfStudent && allowSelfInput && !hasValue) {
       const indexAttr = colIndex !== null ? `data-idx="${colIndex}"` : '';
       return `<input type="number" class="${cssClass} student-pending-input"
         min="0" max="${maxVal}" step="0.1"
@@ -480,9 +491,10 @@ function renderScoreCell(subjectId, semester, colType, colIndex, value, uid, sta
 
 function renderPassFailCell(subjectId, semester, colType, colIndex, value, uid, staff, isSelfStudent) {
   const hasValue = value !== '' && value !== null && value !== undefined;
+  const allowSelfInput = typeof systemSettings === 'undefined' || systemSettings.allowStudentGradeInput !== false;
 
   if (!staff) {
-    if (isSelfStudent && !hasValue) {
+    if (isSelfStudent && allowSelfInput && !hasValue) {
       const indexAttr = colIndex !== null ? `data-idx="${colIndex}"` : '';
       return `<select class="pass-fail-select student-pending-input"
         data-uid="${uid}" data-subject="${subjectId}" data-sem="${semester}"
