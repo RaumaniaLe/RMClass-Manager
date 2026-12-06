@@ -67,8 +67,97 @@ function renderAvatarHtml(user, defaultEmoji = '🎓') {
   return defaultEmoji;
 }
 
-// ===== KHỞI ĐỘNG =====
+// ===== KHỞI ĐỘNG & PWA APP SHELL (Release 1.4.0 - App Update) =====
+let deferredInstallPrompt = null;
+
+function isRunningAsApp() {
+  if (window.rmclassDesktop?.isDesktopApp) return true;
+  return window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+}
+
+function updateInstallAppButton() {
+  const btn = document.getElementById('btn-install-pwa');
+  if (!btn) return;
+  if (isRunningAsApp()) {
+    btn.style.display = 'none';
+    return;
+  }
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  btn.style.display = (deferredInstallPrompt || isIOS) ? 'flex' : 'none';
+}
+
+async function triggerInstallApp() {
+  if (deferredInstallPrompt) {
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    updateInstallAppButton();
+    if (outcome === 'accepted') {
+      showToast('Đã cài đặt RMClass thành Ứng dụng trên thiết bị! 🎉', 'success');
+    }
+    return;
+  }
+  openInstallGuideModal();
+}
+
+function openInstallGuideModal() {
+  const isDesktop = Boolean(window.rmclassDesktop?.isDesktopApp);
+  const canOneClick = Boolean(deferredInstallPrompt);
+  openModal(`
+    <div class="modal-title"><i class="fas fa-rocket"></i> Cài RMClass Thành Ứng Dụng (Kiểu Discord)</div>
+    ${isDesktop ? `<div class="success-msg">✅ Bạn đang chạy trên ứng dụng <strong>RMClass Desktop App</strong>!</div>` : ''}
+    <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.55">
+      <div style="background:var(--card-surface);border:1.5px solid #BBDEFB;border-radius:10px;padding:12px 14px">
+        <strong style="color:var(--primary-dark);font-size:14px">📲 Cách 1: Cài App Trực Tiếp Từ Trình Duyệt (PWA — PC &amp; Điện thoại)</strong>
+        <p class="text-muted" style="margin:6px 0 8px">Giữ nguyên 100% web, tự động cập nhật, không mất dung lượng store và có icon riêng trên màn hình chính.</p>
+        ${canOneClick ? `
+          <button type="button" class="btn-primary btn-sm" onclick="closeModal(); triggerInstallApp()"><i class="fas fa-download"></i> Bấm Cài App Ngay (1 chạm)</button>
+        ` : `
+          <ul style="padding-left:18px;margin:0">
+            <li><strong>Android / PC (Chrome / Edge):</strong> Bấm biểu tượng <strong>Cài đặt (⊕ / 📲)</strong> trên thanh địa chỉ hoặc menu ⋮ → <em>Cài đặt RMClass</em>.</li>
+            <li><strong>iPhone / iPad (Safari):</strong> Bấm nút <strong>Chia sẻ (⬆️)</strong> → chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>.</li>
+          </ul>
+        `}
+      </div>
+      <div style="background:linear-gradient(155deg,#FFFDF5,#FFF4D4);border:1.5px solid #FFE082;border-radius:10px;padding:12px 14px">
+        <strong style="color:#BF360C;font-size:14px">💻 Cách 2: Bản Desktop App Độc Lập (Electron kiểu Discord)</strong>
+        <p class="text-muted" style="margin:6px 0 0">Mã nguồn vỏ Desktop nằm trong thư mục <code>desktop-app/</code> (hỗ trợ System Tray thu nhỏ khay hệ thống, lưu file Excel/Word mượt mà và tự động cập nhật giao diện theo server web).</p>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn-primary" onclick="closeModal()">Đã hiểu</button>
+    </div>
+  `);
+}
+
+if ('serviceWorker' in navigator && !window.rmclassDesktop?.isDesktopApp) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  updateInstallAppButton();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  updateInstallAppButton();
+  showToast('Cài ứng dụng RMClass thành công! 🚀', 'success');
+});
+
+window.addEventListener('offline', () => {
+  showToast('Mất kết nối mạng! Vui lòng kiểm tra Wi-Fi/4G.', 'warning', 5000);
+});
+
+window.addEventListener('online', () => {
+  showToast('Đã khôi phục kết nối mạng! 🌐', 'success');
+});
+
 window.addEventListener('load', async () => {
+  updateInstallAppButton();
   // Chờ Firebase init
   await new Promise(r => setTimeout(r, 1200));
   
@@ -80,11 +169,16 @@ window.addEventListener('load', async () => {
   setTimeout(() => ls.style.display = 'none', 500);
   document.getElementById('app').style.display = 'block';
 
+  const urlPage = new URLSearchParams(window.location.search).get('page');
+
   if (user) {
     await onUserLoggedIn(user);
+    if (urlPage && VALID_PAGES.has(urlPage) && urlPage !== 'auth') {
+      navigateTo(urlPage);
+    }
   } else {
     updateNavbar(null);
-    navigateTo('auth');
+    navigateTo(urlPage && PUBLIC_PAGES.has(urlPage) ? urlPage : 'auth');
   }
 
   // Nút đăng xuất
@@ -249,6 +343,7 @@ function openMobileMoreSheet() {
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">ℹ️</span><span>Dev Team</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">🔧</span><span>Sửa lỗi nhanh</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal('all')"><span class="tile-emoji">📜</span><span>Chính sách &amp; ĐK</span></button>
+      ${!isRunningAsApp() ? `<button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); triggerInstallApp()"><span class="tile-emoji">📲</span><span>Cài App</span></button>` : ''}
       <button type="button" class="mobile-sheet-tile" style="background:#FFF1F2;border-color:#FFCDD2;color:#C62828" onclick="closeMobileMoreSheet(); handleLogout()"><span class="tile-emoji">🚪</span><span>Đăng xuất</span></button>
     </div>
   `;
@@ -400,26 +495,34 @@ function renderHome() {
 function renderReleaseBanner() {
   const el = document.getElementById('release-announcement-banner');
   if (!el || !currentUser) return;
-  if (localStorage.getItem('release_1_3_2_banner_hidden') === '1') {
+  if (localStorage.getItem('release_1_4_1_banner_hidden') === '1') {
     el.innerHTML = '';
     return;
   }
+  const appBadge = window.rmclassDesktop?.isDesktopApp
+    ? '💻 Đang chạy trên RMClass Desktop App 1.4.1'
+    : isRunningAsApp()
+      ? '📲 Đang chạy ở chế độ Ứng dụng PWA độc lập'
+      : '🎨 BRAND PATCH • RELEASE 1.4.1';
+
   el.innerHTML = `
     <div class="release-banner-card">
       <div class="release-banner-top">
-        <span class="release-banner-badge">📜 TERM PATCH &amp; RELEASE 1.3.2</span>
+        <span class="release-banner-badge">${appBadge}</span>
         <button type="button" class="release-banner-dismiss" onclick="dismissReleaseBanner()"><i class="fas fa-times"></i> Ẩn thông báo</button>
       </div>
-      <h3>⚖️ Cập Nhật 1.3.2 — Chính Sách Riêng Tư, Điều Khoản Dịch Vụ &amp; Cảnh Báo SMAS Mới!</h3>
+      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Phiên Bản 1.4.1 — Đồng Bộ Logo Web Chính Thức Toàn Hệ Thống!</h3>
       <p>
-        Hệ thống đã thay thế mục Điều khoản &amp; Cam kết cũ bằng bộ <strong>Chính sách Riêng tư</strong> và <strong>Điều khoản Dịch vụ</strong> đầy đủ, đồng thời cập nhật thông báo minh bạch SMAS mới trên toàn bộ bảng điểm và tệp Excel/Word xuất ra.
+        Thay thế toàn bộ biểu tượng mặc định trên thanh điều hướng, màn hình tải, trang đăng nhập, giới thiệu, chân trang và 404 bằng <strong>Logo RMClass chính thức</strong>; đồng bộ trọn bộ cho cả Web, PWA và <strong>Desktop App kiểu Discord</strong>!
       </p>
       <div class="release-banner-actions">
-        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openTermsModal('privacy')">
-          <i class="fas fa-user-shield"></i> Chính sách Riêng tư
-        </button>
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openTermsModal('terms')">
-          <i class="fas fa-file-contract"></i> Điều khoản Dịch vụ
+        ${!isRunningAsApp() ? `
+          <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="triggerInstallApp()">
+            <i class="fas fa-download"></i> Cài RMClass Thành App Ngay
+          </button>
+        ` : ''}
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openInstallGuideModal()">
+          <i class="fas fa-desktop"></i> Hướng dẫn App Desktop &amp; Mobile
         </button>
         <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.18);color:white;font-weight:600;border:1px solid rgba(255,255,255,0.35);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="navigateTo('entertainment')">
           <i class="fas fa-gamepad"></i> Giải trí &amp; Minigame
@@ -430,7 +533,7 @@ function renderReleaseBanner() {
 }
 
 function dismissReleaseBanner() {
-  localStorage.setItem('release_1_3_2_banner_hidden', '1');
+  localStorage.setItem('release_1_4_1_banner_hidden', '1');
   const el = document.getElementById('release-announcement-banner');
   if (el) el.innerHTML = '';
 }
@@ -1518,9 +1621,9 @@ function openTermsModal(section = 'all') {
 
 function openAboutPreviewModal() {
   openModal(`
-    <div class="modal-title"><i class="fas fa-graduation-cap"></i> Giới thiệu RMClass Manager</div>
+    <div class="modal-title"><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm"/> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Release 1.3.2</span> là hệ thống quản lý lớp học theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Release 1.4.1</span> là hệ thống quản lý lớp học đa nền tảng (Web, PWA Mobile &amp; Desktop App kiểu Discord) dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
       <div style="background:var(--card-surface);border:1.5px solid #C8DDF4;padding:10px 12px;border-radius:8px;margin-bottom:10px">
         <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">👨‍💻 Dev Team:</div>
         <div>• Leader Dev and Tester: <strong>Raumania Le^</strong></div>
@@ -1697,6 +1800,18 @@ function quickFixHardReset() {
 
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
+  {
+    version: 'Release 1.4.1',
+    topic: '🎨 Đồng bộ Logo RMClass chính thức thay toàn bộ biểu tượng mặc định trên Web & App',
+    date: '06/12/2026',
+    changes: '• Thay thế biểu tượng emoji mặc định (🎓, 🏫) bằng Logo RMClass Manager đồ họa sắc nét trên thanh điều hướng (Navbar), màn hình tải, thẻ đăng nhập, trang Giới thiệu, chân trang Footer, trang 404 và màn hình dự phòng mất mạng.'
+  },
+  {
+    version: 'Release 1.4.0 (App Update)',
+    topic: '📲 Giữ Web & Biến thành App đa nền tảng (PWA cài trực tiếp PC/Mobile + Desktop App Electron kiểu Discord)',
+    date: '06/12/2026',
+    changes: '• Ra mắt chế độ Ứng dụng PWA (manifest.json, Service Worker network-first không cache API, bộ icon RM 192px/512px/SVG, màn hình offline dự phòng & nút Cài App ngay trên Web/Mobile Drawer).\n• Bổ sung vỏ Desktop App kiểu Discord trong thư mục desktop-app/ (Electron + electron-builder): tải trực tiếp URL Web Railway để tự động cập nhật như Discord, System Tray thu gọn khay hệ thống, lưu Excel/Word qua hộp thoại native OS, hỗ trợ đóng gói file .exe.\n• Hỗ trợ Deep Link shortcut mở nhanh Bảng điểm, Sơ đồ lớp, Giải trí Long MX ngay từ icon ứng dụng.'
+  },
   {
     version: 'Release 1.3.2 (Term Patch)',
     topic: '⚖️ Chính sách Riêng tư & Điều khoản Dịch vụ đầy đủ, cập nhật cảnh báo SMAS mới',
@@ -1880,7 +1995,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="Release 1.3.2" placeholder="VD: Release 1.3.2"/>
+        <input type="text" id="ul-version" class="form-input" value="Release 1.4.1" placeholder="VD: Release 1.4.1"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>

@@ -1,6 +1,6 @@
 {
   "name": "diem-lop-hoc",
-  "version": "1.3.2",
+  "version": "1.4.1",
   "description": "Web quản lý điểm lớp học",
   "main": "server.js",
   "scripts": {

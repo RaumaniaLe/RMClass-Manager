@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kết nối Server Web — RMClass Desktop</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(135deg, #0D47A1 0%, #1565C0 55%, #00695C 100%);
+      padding: 20px;
+      color: #0F172A;
+    }
+    .card {
+      width: 100%;
+      max-width: 480px;
+      background: #FFFFFF;
+      border-radius: 18px;
+      padding: 28px 26px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+      border-top: 5px solid #FFB300;
+    }
+    .top {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .logo {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: #0D47A1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .logo img { width: 100%; height: 100%; object-fit: cover; }
+    h1 { font-size: 20px; color: #0D47A1; }
+    p.sub { font-size: 13px; color: #475569; margin-top: 3px; line-height: 1.45; }
+    label { display: block; font-size: 13px; font-weight: 700; color: #1E293B; margin: 16px 0 6px; }
+    input {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1.5px solid #CBD5E1;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input:focus { border-color: #1565C0; }
+    .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .preset-btn {
+      background: #EFF6FF;
+      border: 1px solid #BFDBFE;
+      color: #1D4ED8;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .preset-btn:hover { background: #DBEAFE; }
+    .err {
+      margin-top: 10px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: #FEF2F2;
+      border: 1px solid #FECACA;
+      color: #B91C1C;
+      font-size: 12.5px;
+      display: none;
+    }
+    .actions { display: flex; gap: 10px; margin-top: 18px; }
+    .btn-primary {
+      flex: 1;
+      border: none;
+      background: linear-gradient(135deg, #1565C0, #0D47A1);
+      color: white;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 11px 16px;
+      border-radius: 10px;
+      cursor: pointer;
+    }
+    .btn-primary:hover { filter: brightness(1.06); }
+    .note {
+      margin-top: 14px;
+      font-size: 12px;
+      color: #64748B;
+      line-height: 1.5;
+      background: #F8FAFC;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #E2E8F0;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <div class="logo"><img src="assets/icon.png" alt="RMClass"/></div>
+      <div>
+        <h1>RMClass Desktop App <span style="font-size:12px;background:#EFF6FF;color:#1565C0;padding:2px 8px;border-radius:999px;vertical-align:middle">v1.4.1</span></h1>
+        <p class="sub">Kết nối trực tiếp tới máy chủ Web RMClass Manager (giống Discord Desktop — tự động cập nhật khi web đổi mới).</p>
+      </div>
+    </div>
+
+    <label for="server-url">Địa chỉ URL Web RMClass Manager (Railway hoặc Local)</label>
+    <input type="url" id="server-url" placeholder="https://rmclass-manager-production.up.railway.app" onkeydown="if(event.key==='Enter') submitUrl()"/>
+
+    <div class="presets">
+      <button type="button" class="preset-btn" onclick="document.getElementById('server-url').value='http://localhost:3000'">🏠 Dùng Local (localhost:3000)</button>
+    </div>
+
+    <div class="err" id="err-box"></div>
+
+    <div class="actions">
+      <button type="button" class="btn-primary" onclick="submitUrl()">🚀 Kết nối &amp; Mở Ứng dụng</button>
+    </div>
+
+    <div class="note">
+      💡 Bạn chỉ cần nhập 1 lần. Có thể đổi lại URL bất cứ lúc nào tại menu <strong>Ứng dụng → Đổi địa chỉ Server Web</strong> hoặc biểu tượng khay hệ thống (System Tray).
+    </div>
+  </div>
+
+  <script>
+    (async () => {
+      if (window.rmclassDesktop?.getServerUrl) {
+        const cur = await window.rmclassDesktop.getServerUrl();
+        if (cur) document.getElementById('server-url').value = cur;
+      }
+    })();
+
+    async function submitUrl() {
+      const val = document.getElementById('server-url').value.trim();
+      const errBox = document.getElementById('err-box');
+      errBox.style.display = 'none';
+      if (!val || (!val.startsWith('https://') && !val.startsWith('http://'))) {
+        errBox.textContent = '⚠️ Vui lòng nhập URL hợp lệ bắt đầu bằng https:// hoặc http://';
+        errBox.style.display = 'block';
+        return;
+      }
+      const res = await window.rmclassDesktop.saveServerUrl(val);
+      if (!res?.ok) {
+        errBox.textContent = '❌ ' + (res?.message || 'URL không hợp lệ!');
+        errBox.style.display = 'block';
+      }
+    }
+  </script>
+</body>
+</html>

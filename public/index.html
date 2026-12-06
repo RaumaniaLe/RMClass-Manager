@@ -2,8 +2,16 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>🎓 RMClass Manager — Raumania Class Manager</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+  <title>RMClass Manager — Raumania Class Manager</title>
+  <link rel="manifest" href="/manifest.json"/>
+  <meta name="theme-color" content="#1565C0"/>
+  <meta name="mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="RMClass"/>
+  <link rel="icon" type="image/png" href="/icons/icon-192.png"/>
+  <link rel="apple-touch-icon" href="/icons/icon-192.png"/>
   <link rel="stylesheet" href="/css/main.css"/>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
@@ -13,10 +21,10 @@
   <!-- Loading Screen -->
   <div id="loading-screen" class="loading-screen">
     <div class="loading-content">
-      <div class="school-logo">🏫</div>
+      <div class="school-logo"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-splash"/></div>
       <h2>RMClass Manager</h2>
       <p style="font-size:13px;opacity:0.85;margin-bottom:6px">Raumania Class Manager</p>
-      <span class="version-pill" style="margin-bottom:16px">Release 1.3.2</span>
+      <span class="version-pill" style="margin-bottom:16px">Release 1.4.1</span>
       <div class="loading-bar"><div class="loading-fill"></div></div>
     </div>
   </div>
@@ -26,9 +34,9 @@
     <!-- Navbar -->
     <nav class="navbar" id="navbar">
       <div class="navbar-brand" onclick="navigateTo(currentUser ? 'home' : 'auth')" style="cursor:pointer">
-        <span class="brand-icon">🎓</span>
+        <img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-nav"/>
         <span class="brand-text">RMClass Manager</span>
-        <span class="version-pill-nav">Release 1.3.2</span>
+        <span class="version-pill-nav">Release 1.4.1</span>
       </div>
       <div class="navbar-menu" id="navbar-menu">
         <a href="#" class="nav-link auth-required-nav" data-page="home"><i class="fas fa-home"></i> <span>Trang chủ</span></a>
@@ -50,6 +58,7 @@
           <i class="fas fa-bell"></i>
           <span class="report-bell-count" id="report-bell-count" style="display:none">0</span>
         </button>
+        <button class="btn-logout" id="btn-install-pwa" onclick="triggerInstallApp()" style="display:none;background:rgba(255,213,79,0.22);border-color:rgba(255,213,79,0.65);color:#FFF8E1" title="Cài RMClass thành Ứng dụng trên thiết bị"><i class="fas fa-mobile-alt"></i></button>
         <button class="btn-logout" id="btn-quick-fix" onclick="openQuickFixModal()" title="Sửa lỗi nhanh nếu bị lỗi vặt"><i class="fas fa-wrench"></i></button>
         <div class="user-avatar" id="user-avatar" onclick="openAccountSettings()" style="display:none" title="Cài đặt tài khoản">👤</div>
         <span id="user-name-nav" onclick="openAccountSettings()" style="cursor:pointer;display:none" title="Cài đặt tài khoản"></span>
@@ -65,14 +74,14 @@
         <div class="auth-container">
           <!-- Tên trang web nổi bật ngay trên giữa trang đăng nhập -->
           <div class="auth-hero-title">
-            <div class="auth-hero-badge">🏫 HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • Release 1.3.2</div>
+            <div class="auth-hero-badge"><img src="/icons/icon-192.png" alt="" class="rm-logo-img rm-logo-xs"/> HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • Release 1.4.1</div>
             <h1>RMClass Manager</h1>
             <p class="auth-hero-sub">Raumania Class Manager — Kết nối Giáo viên, Ban cán sự &amp; Học sinh</p>
           </div>
 
           <div class="auth-card">
             <div class="auth-header">
-              <div class="school-emblem">🎓</div>
+              <div class="school-emblem"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-emblem"/></div>
               <h2>Chào mừng trở lại!</h2>
               <p>Đăng nhập hoặc tạo tài khoản để bắt đầu</p>
             </div>
@@ -420,7 +429,8 @@
       <div id="page-about" class="page hidden">
         <div class="page-container">
           <div class="about-hero">
-            <div class="about-badge">🏫 GIỚI THIỆU HỆ THỐNG • Release 1.3.2</div>
+            <div><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-hero"/></div>
+            <div class="about-badge"><img src="/icons/icon-192.png" alt="" class="rm-logo-img rm-logo-xs"/> GIỚI THIỆU HỆ THỐNG • Release 1.4.1</div>
             <h1>RMClass Manager</h1>
             <p class="about-subtitle">Raumania Class Manager — Nền tảng quản lý điểm số, sơ đồ lớp, diễn đàn học sinh và nề nếp học đường theo thời gian thực</p>
             <div class="author-chip">
@@ -469,7 +479,7 @@
                 <strong class="devlog-val">Antigravity models</strong>
               </div>
               <p class="text-muted" style="margin-top:10px;line-height:1.5">
-                Phiên bản hiện tại: <span class="version-pill-dark">Release 1.3.2</span> — Chính sách Riêng tư &amp; Điều khoản Dịch vụ đầy đủ, Truyện Cười Long MX hàng tuần (xóa sau 30 ngày), 3 Minigame T7–CN &amp; Xuất Excel/Word mới.
+                Phiên bản hiện tại: <span class="version-pill-dark">Release 1.4.1</span> — Đồng bộ Logo Web chính thức toàn hệ thống, PWA cài trực tiếp &amp; Desktop App kiểu Discord.
               </p>
               <div style="margin-top:12px">
                 <button type="button" class="btn-secondary btn-sm" style="border-color:#E53935;color:#C62828;background:#FFF5F5" onclick="openSpecialThanksModal()">
@@ -525,8 +535,8 @@
       <div id="page-404" class="page hidden">
         <div class="page-container">
           <div class="error-404-card" style="margin:24px auto">
+            <div style="margin-bottom:10px"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-emblem"/></div>
             <div class="error-404-code">404</div>
-            <div style="font-size:48px;margin-bottom:8px">🎒📄❓</div>
             <h1>Không tìm thấy trang hoặc tính năng yêu cầu</h1>
             <p id="spa-404-msg">Trang bạn vừa truy cập không tồn tại hoặc đã phát sinh lỗi điều hướng.</p>
             <div class="error-404-actions">
@@ -541,8 +551,10 @@
     <!-- Footer -->
     <footer class="app-footer no-print">
       <div class="footer-inner">
-        <span>🎓 <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">Release 1.3.2</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
+        <span class="footer-brand-wrap"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-sm"/> <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">Release 1.4.1</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
         <div class="footer-links">
+          <a href="#" onclick="openInstallGuideModal(); return false;"><i class="fas fa-download"></i> Cài App (PC &amp; Mobile)</a>
+          <span>•</span>
           <a href="#" onclick="openQuickFixModal(); return false;"><i class="fas fa-wrench"></i> Sửa lỗi nhanh</a>
           <span>•</span>
           <a href="#" onclick="openTermsModal('privacy'); return false;">Chính sách Riêng tư</a>
