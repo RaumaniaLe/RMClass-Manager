@@ -50,6 +50,13 @@ router.post('/', requireAuth, postLimiter, async (req, res) => {
 
   try {
     const db = getDB();
+    const isStaff = ['admin', 'modder', 'teacher'].includes(req.session.user.role);
+    if (!isStaff) {
+      const lockSnap = await db.ref('settings/lockForum').once('value');
+      if (lockSnap.val() === true) {
+        return res.status(403).json({ success: false, message: 'Diễn đàn (Forum) hiện đang được Admin tạm khóa đăng bài!' });
+      }
+    }
     const uSnap = await db.ref(`users/${req.session.user.uid}`).once('value');
     const uData = uSnap.val() || {};
 
@@ -106,6 +113,13 @@ router.post('/:postId/comments', requireAuth, postLimiter, validateParams('postI
 
   try {
     const db = getDB();
+    const isStaff = ['admin', 'modder', 'teacher'].includes(req.session.user.role);
+    if (!isStaff) {
+      const lockSnap = await db.ref('settings/lockForum').once('value');
+      if (lockSnap.val() === true) {
+        return res.status(403).json({ success: false, message: 'Diễn đàn (Forum) hiện đang được Admin tạm khóa bình luận!' });
+      }
+    }
     const postSnap = await db.ref(`forum/${req.params.postId}`).once('value');
     if (!postSnap.exists()) {
       return res.status(404).json({ success: false, message: 'Bài viết không tồn tại!' });

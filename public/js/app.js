@@ -83,6 +83,7 @@ window.addEventListener('load', async () => {
   if (user) {
     await onUserLoggedIn(user);
   } else {
+    updateNavbar(null);
     navigateTo('auth');
   }
 
@@ -127,10 +128,18 @@ async function loadGlobalData() {
   } catch (err) { console.error('loadGlobalData error:', err); }
 }
 
-// ===== NAVBAR =====
+// ===== NAVBAR & MOBILE APP NAVIGATION (1.3.0) =====
+function openQuickAuthTab(tabName = 'login') {
+  navigateTo('auth');
+  const tabBtn = document.querySelector(`.auth-tab[data-tab="${tabName}"]`);
+  if (tabBtn) tabBtn.click();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 function updateNavbar(user) {
   const nameEl = document.getElementById('user-name-nav');
   const avatarEl = document.getElementById('user-avatar');
+  const guestBox = document.getElementById('guest-auth-actions');
   const logoutBtn = document.getElementById('btn-logout');
   const settingsBtn = document.getElementById('btn-settings');
   const bellBtn = document.getElementById('btn-grade-reports-alert');
@@ -138,22 +147,30 @@ function updateNavbar(user) {
   const adminLinks = document.querySelectorAll('.admin-only');
   const modOrAdminLinks = document.querySelectorAll('.mod-or-admin-only');
   const staffLinks = document.querySelectorAll('.staff-only');
+  const authReqLinks = document.querySelectorAll('.auth-required-nav');
 
   if (user) {
     const nick = user.nickname || allUsers[user.uid]?.nickname || '';
     nameEl.textContent = (user.fullName || user.email) + (nick ? ` (${nick})` : '');
+    nameEl.style.display = 'inline-block';
     avatarEl.innerHTML = renderAvatarHtml(user, '🎓');
+    avatarEl.style.display = 'flex';
+    if (guestBox) guestBox.style.display = 'none';
     logoutBtn.style.display = 'flex';
     if (settingsBtn) settingsBtn.style.display = 'flex';
     if (bellBtn) {
       bellBtn.style.display = (isStaff() || isLopTruong() || isToTruong()) ? 'flex' : 'none';
     }
+    authReqLinks.forEach(el => el.style.display = 'flex');
     adminLinks.forEach(el => el.style.display = user.role === 'admin' ? 'flex' : 'none');
     modOrAdminLinks.forEach(el => el.style.display = ['admin', 'modder'].includes(user.role) ? 'flex' : 'none');
     staffLinks.forEach(el => el.style.display = ['admin', 'modder', 'teacher'].includes(user.role) ? 'flex' : 'none');
   } else {
-    nameEl.textContent = 'Chưa đăng nhập';
+    nameEl.textContent = '';
+    nameEl.style.display = 'none';
     avatarEl.innerHTML = '👤';
+    avatarEl.style.display = 'none';
+    if (guestBox) guestBox.style.display = 'flex';
     logoutBtn.style.display = 'none';
     if (settingsBtn) settingsBtn.style.display = 'none';
     if (bellBtn) bellBtn.style.display = 'none';
@@ -162,18 +179,101 @@ function updateNavbar(user) {
     lastKnownPendingReportCount = null;
     const grBoard = document.getElementById('grade-reports-board');
     if (grBoard) { grBoard.style.display = 'none'; grBoard.innerHTML = ''; }
+    authReqLinks.forEach(el => el.style.display = 'none');
     adminLinks.forEach(el => el.style.display = 'none');
     modOrAdminLinks.forEach(el => el.style.display = 'none');
     staffLinks.forEach(el => el.style.display = 'none');
   }
+  renderMobileBottomNav();
+}
+
+function renderMobileBottomNav() {
+  const nav = document.getElementById('mobile-bottom-nav');
+  if (!nav) return;
+
+  if (!currentUser) {
+    nav.innerHTML = `
+      <button type="button" class="mobile-nav-item ${currentPageName === 'auth' ? 'active' : ''}" onclick="openQuickAuthTab('login')">
+        <i class="fas fa-sign-in-alt"></i><span>Đăng nhập</span>
+      </button>
+      <button type="button" class="mobile-nav-item" onclick="openQuickAuthTab('register')">
+        <i class="fas fa-user-plus"></i><span>Tạo TK</span>
+      </button>
+      <button type="button" class="mobile-nav-item ${currentPageName === 'entertainment' ? 'active' : ''}" onclick="navigateTo('entertainment')">
+        <i class="fas fa-laugh-squint"></i><span>Long MX</span>
+      </button>
+      <button type="button" class="mobile-nav-item ${currentPageName === 'about' ? 'active' : ''}" onclick="navigateTo('about')">
+        <i class="fas fa-info-circle"></i><span>Giới thiệu</span>
+      </button>
+    `;
+    return;
+  }
+
+  const inMore = ['conduct', 'seating', 'entertainment', 'admin', 'about'].includes(currentPageName);
+  nav.innerHTML = `
+    <button type="button" class="mobile-nav-item ${currentPageName === 'home' ? 'active' : ''}" onclick="navigateTo('home')">
+      <i class="fas fa-home"></i><span>Trang chủ</span>
+    </button>
+    <button type="button" class="mobile-nav-item ${currentPageName === 'grades' ? 'active' : ''}" onclick="navigateTo('grades')">
+      <i class="fas fa-table"></i><span>Bảng điểm</span>
+    </button>
+    <button type="button" class="mobile-nav-item ${currentPageName === 'chat' ? 'active' : ''}" onclick="navigateTo('chat')">
+      <i class="fas fa-comments"></i><span>Chat lớp</span>
+    </button>
+    <button type="button" class="mobile-nav-item ${currentPageName === 'forum' ? 'active' : ''}" onclick="navigateTo('forum')">
+      <i class="fas fa-newspaper"></i><span>Forum</span>
+    </button>
+    <button type="button" class="mobile-nav-item ${inMore ? 'active' : ''}" onclick="openMobileMoreSheet()">
+      <i class="fas fa-th-large"></i><span>Thêm</span>
+    </button>
+  `;
+}
+
+function openMobileMoreSheet() {
+  const overlay = document.getElementById('mobile-more-sheet-overlay');
+  const body = document.getElementById('mobile-more-sheet-body');
+  if (!overlay || !body) return;
+
+  const staff = isStaff();
+  body.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+      <strong style="font-size:15px;color:var(--primary-dark)">📱 Menu Ứng Dụng Mobile</strong>
+      <button type="button" class="btn-icon" onclick="closeMobileMoreSheet()"><i class="fas fa-times"></i></button>
+    </div>
+    <div class="mobile-sheet-grid">
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('conduct')"><span class="tile-emoji">⭐</span><span>Điểm Trật tự</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('seating')"><span class="tile-emoji">🗺️</span><span>Sơ đồ lớp</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('entertainment')"><span class="tile-emoji">😂</span><span>Long MX</span></button>
+      ${staff ? `<button type="button" class="mobile-sheet-tile" style="background:#FFF8E1;border-color:#FFE082;color:#E65100" onclick="closeMobileMoreSheet(); navigateTo('admin')"><span class="tile-emoji">⚙️</span><span>Quản lý</span></button>` : ''}
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openAccountSettings()"><span class="tile-emoji">🔐</span><span>TK &amp; Bảo mật</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">ℹ️</span><span>Dev Team</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">🔧</span><span>Sửa lỗi nhanh</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal()"><span class="tile-emoji">📜</span><span>Chính sách</span></button>
+      <button type="button" class="mobile-sheet-tile" style="background:#FFF1F2;border-color:#FFCDD2;color:#C62828" onclick="closeMobileMoreSheet(); handleLogout()"><span class="tile-emoji">🚪</span><span>Đăng xuất</span></button>
+    </div>
+  `;
+  overlay.classList.remove('hidden');
+}
+
+function closeMobileMoreSheet(e) {
+  const overlay = document.getElementById('mobile-more-sheet-overlay');
+  if (!overlay) return;
+  if (!e || e.target === overlay) {
+    overlay.classList.add('hidden');
+  }
 }
 
 // ===== ĐIỀU HƯỚNG =====
-const VALID_PAGES = new Set(['auth', 'home', 'grades', 'conduct', 'seating', 'chat', 'forum', 'admin', 'about', '404']);
+const VALID_PAGES = new Set(['auth', 'home', 'grades', 'conduct', 'seating', 'chat', 'forum', 'entertainment', 'admin', 'about', '404']);
+const PUBLIC_PAGES = new Set(['auth', 'entertainment', 'about', '404']);
 let currentPageName = 'auth';
 
 function navigateTo(pageName) {
-  const targetPage = VALID_PAGES.has(pageName) ? pageName : '404';
+  let targetPage = VALID_PAGES.has(pageName) ? pageName : '404';
+  if (!currentUser && !PUBLIC_PAGES.has(targetPage)) {
+    showToast('Vui lòng đăng nhập để sử dụng tính năng lớp học!', 'info');
+    targetPage = 'auth';
+  }
   currentPageName = targetPage;
 
   document.querySelectorAll('.page').forEach(p => {
@@ -197,6 +297,7 @@ function navigateTo(pageName) {
 
   const navLink = document.querySelector(`.nav-link[data-page="${targetPage}"]`);
   if (navLink) navLink.classList.add('active');
+  renderMobileBottomNav();
 
   if (targetPage === '404') {
     const msgEl = document.getElementById('spa-404-msg');
@@ -212,6 +313,7 @@ function navigateTo(pageName) {
     if (targetPage === 'seating') initSeatingPage();
     if (targetPage === 'chat') initChatPage();
     if (targetPage === 'forum') initForumPage();
+    if (targetPage === 'entertainment' && typeof initEntertainmentPage === 'function') initEntertainmentPage();
     if (targetPage === 'admin') initAdminPage();
     if (targetPage === 'about') renderUpdateLogs();
   } catch (err) {
@@ -289,37 +391,38 @@ function renderHome() {
     }).join('');
   }
 
-  // Render banner phát hành chính thức, bảng thông báo & bảng xếp hạng + ghim vinh danh theo tuần
+  // Render banner phát hành chính thức, khung giải trí mini, bảng thông báo & bảng xếp hạng
   renderReleaseBanner();
+  if (typeof renderEntertainmentMiniWidget === 'function') renderEntertainmentMiniWidget();
   renderAnnouncementAndHonorBoards();
 }
 
 function renderReleaseBanner() {
   const el = document.getElementById('release-announcement-banner');
   if (!el || !currentUser) return;
-  if (localStorage.getItem('release_1_2_1_banner_hidden') === '1') {
+  if (localStorage.getItem('release_1_3_0_banner_hidden') === '1') {
     el.innerHTML = '';
     return;
   }
   el.innerHTML = `
     <div class="release-banner-card">
       <div class="release-banner-top">
-        <span class="release-banner-badge">🚀 RELEASE 1.2.1 • THANKS PATCH &amp; PAPER PATCH</span>
+        <span class="release-banner-badge">🎨 WEB NEW DESIGN 1.3.0</span>
         <button type="button" class="release-banner-dismiss" onclick="dismissReleaseBanner()"><i class="fas fa-times"></i> Ẩn thông báo</button>
       </div>
-      <h3>🎉 Phát Hành Release 1.2.1 — Tri Ân Đặc Biệt &amp; Cập Nhật Chính Sách Mới!</h3>
+      <h3>🏫 Chào Mừng Đến Với Giao Diện Học Đường Mới 1.3.0!</h3>
       <p>
-        Bản cập nhật <strong>Thanks Patch &amp; Paper Patch (Release 1.2.1)</strong> đã hoàn tất: bổ sung mục tri ân <strong>Special Thanks To</strong> và cập nhật đầy đủ <strong>18 điều khoản chính sách sử dụng</strong>, cùng toàn bộ các bản vá trước đó. Mọi người hãy xem qua chính sách mới và báo cáo bugs ngay tại Forum nếu phát sinh!
+        Trang web đã được trang trí rực rỡ nhiều sắc màu học đường hơn, bổ sung giao diện <strong>Mobile App tiện tay</strong> (thanh điều hướng dưới màn hình), <strong>Trung tâm Bảo mật Tài khoản &amp; Quản trị Admin toàn diện</strong>, tóm gọn Update Log/Dev Team và góc giải trí <strong>😂 Truyện Cười Long MX</strong>!
       </p>
       <div class="release-banner-actions">
-        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#BF360C;font-weight:700;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openTermsModal()">
-          <i class="fas fa-file-contract"></i> Đọc Chính sách mới (18 điều)
+        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#BF360C;font-weight:700;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="navigateTo('entertainment')">
+          <i class="fas fa-laugh-squint"></i> Truyện Cười Long MX
         </button>
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openBugReportOnForum()">
-          <i class="fas fa-bug"></i> Báo cáo Bugs trên Forum
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openAccountSettings()">
+          <i class="fas fa-shield-alt"></i> Bảo mật tài khoản
         </button>
         <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.18);color:white;font-weight:600;border:1px solid rgba(255,255,255,0.35);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="navigateTo('about')">
-          <i class="fas fa-heart"></i> Special Thanks &amp; Update Log
+          <i class="fas fa-users-cog"></i> Dev Team &amp; Update Log
         </button>
       </div>
     </div>
@@ -327,7 +430,7 @@ function renderReleaseBanner() {
 }
 
 function dismissReleaseBanner() {
-  localStorage.setItem('release_1_2_1_banner_hidden', '1');
+  localStorage.setItem('release_1_3_0_banner_hidden', '1');
   const el = document.getElementById('release-announcement-banner');
   if (el) el.innerHTML = '';
 }
@@ -1077,7 +1180,7 @@ async function openAccountSettings() {
     </div>
 
     <div class="divider"></div>
-    <div style="background:#F4F8FB;padding:14px;border-radius:10px;border:1px solid var(--border-light)">
+    <div style="background:linear-gradient(155deg,#EFF6FF,#F1FAF2);padding:14px;border-radius:12px;border:1.5px solid #C8DDF4;margin-bottom:14px">
       <div style="font-weight:700;font-size:14px;color:var(--primary-dark);margin-bottom:10px">
         <i class="fas fa-key"></i> Đổi mật khẩu tài khoản
       </div>
@@ -1088,7 +1191,8 @@ async function openAccountSettings() {
       <div class="form-row">
         <div class="form-group">
           <label>Mật khẩu mới (≥ 6 ký tự) *</label>
-          <input type="password" id="settings-new-pass" class="form-input" placeholder="Nhập mật khẩu mới..."/>
+          <input type="password" id="settings-new-pass" class="form-input" placeholder="Nhập mật khẩu mới..." oninput="updatePasswordStrengthUI('settings-new-pass', 'settings-pwd-strength')"/>
+          <div id="settings-pwd-strength" class="pwd-strength-wrap"></div>
         </div>
         <div class="form-group">
           <label>Nhập lại mật khẩu mới *</label>
@@ -1100,7 +1204,109 @@ async function openAccountSettings() {
         <i class="fas fa-lock"></i> Cập nhật mật khẩu mới
       </button>
     </div>
+
+    <div style="background:linear-gradient(155deg,#FFF5F5,#FFFDF5);padding:14px;border-radius:12px;border:1.5px solid #FFCDD2">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <div style="font-weight:700;font-size:14px;color:#B71C1C"><i class="fas fa-shield-alt"></i> Trung Tâm Bảo Mật Tài Khoản</div>
+        <button type="button" class="btn-danger btn-sm" onclick="revokeAllMySessions()">
+          <i class="fas fa-sign-out-alt"></i> Đăng xuất mọi thiết bị
+        </button>
+      </div>
+      <div id="settings-security-activity">
+        <p class="text-muted">⏳ Đang tải lịch sử đăng nhập &amp; trạng thái bảo mật...</p>
+      </div>
+    </div>
   `);
+  loadAccountSecurityActivity();
+}
+
+function updatePasswordStrengthUI(inputId, targetId) {
+  const val = document.getElementById(inputId)?.value || '';
+  const el = document.getElementById(targetId);
+  if (!el) return;
+  if (!val) { el.innerHTML = ''; return; }
+
+  let score = 0;
+  if (val.length >= 6) score += 1;
+  if (val.length >= 10) score += 1;
+  if (/[A-Z]/.test(val) && /[a-z]/.test(val)) score += 1;
+  if (/\d/.test(val)) score += 1;
+  if (/[^A-Za-z0-9]/.test(val)) score += 1;
+
+  const levels = [
+    { pct: '20%', color: '#E53935', text: 'Quá yếu (cần ít nhất 6 ký tự)' },
+    { pct: '40%', color: '#FB8C00', text: 'Trung bình — nên thêm chữ hoa và số' },
+    { pct: '65%', color: '#FBC02D', text: 'Khá ổn — nên thêm ký tự đặc biệt' },
+    { pct: '85%', color: '#43A047', text: 'Mạnh' },
+    { pct: '100%', color: '#1B5E20', text: 'Rất mạnh' }
+  ];
+  const lvl = levels[Math.min(Math.max(score - 1, 0), levels.length - 1)];
+  el.innerHTML = `
+    <div class="pwd-strength-bar"><div class="pwd-strength-fill" style="width:${lvl.pct};background:${lvl.color}"></div></div>
+    <small style="color:${lvl.color};font-weight:600">Độ mạnh mật khẩu: ${lvl.text}</small>
+  `;
+}
+
+async function loadAccountSecurityActivity() {
+  const box = document.getElementById('settings-security-activity');
+  if (!box) return;
+  try {
+    const res = await apiCall('/api/user/security-activity');
+    if (!res.success || !res.security) {
+      box.innerHTML = `<p class="text-muted">Không tải được thông tin bảo mật.</p>`;
+      return;
+    }
+    const sec = res.security;
+    const hist = sec.history || [];
+    box.innerHTML = `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <span class="badge badge-primary">🕒 Đăng nhập gần nhất: ${sec.lastLoginAt ? new Date(sec.lastLoginAt).toLocaleString('vi-VN') : 'Chưa ghi nhận'}</span>
+        ${sec.tokensValidAfter ? `<span class="badge badge-warning">🔑 Đã thu hồi phiên cũ lúc ${new Date(sec.tokensValidAfter).toLocaleTimeString('vi-VN')}</span>` : ''}
+      </div>
+      <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">Nhật ký bảo mật gần đây:</div>
+      ${hist.length === 0 ? `<p class="text-muted">Chưa có lịch sử hoạt động.</p>` : `
+        <div style="max-height:150px;overflow-y:auto">
+          ${hist.slice(0, 8).map(h => `
+            <div class="security-hist-item">
+              <div>
+                <strong>${escapeHtml(h.action || 'Hoạt động')}</strong>
+                ${h.ip ? `<small class="text-muted"> • IP: ${escapeHtml(h.ip)}</small>` : ''}
+              </div>
+              <small class="text-muted">${h.timestamp ? new Date(h.timestamp).toLocaleString('vi-VN') : ''}</small>
+            </div>
+          `).join('')}
+        </div>
+      `}
+    `;
+  } catch {
+    box.innerHTML = `<p class="text-muted">Lỗi tải nhật ký bảo mật.</p>`;
+  }
+}
+
+async function revokeAllMySessions() {
+  const ok = await confirmDialog({
+    title: 'Đăng xuất khỏi tất cả thiết bị',
+    icon: 'fa-shield-alt',
+    tone: 'danger',
+    message: 'Toàn bộ phiên đăng nhập hiện có trên điện thoại và máy tính khác (bao gồm thiết bị hiện tại) sẽ bị đăng xuất ngay lập tức.',
+    confirmText: 'Đăng xuất tất cả'
+  });
+  if (!ok) return;
+  try {
+    const res = await apiCall('/api/auth/revoke-sessions', 'POST');
+    if (res.success) {
+      closeModal();
+      if (firebaseAuth) await firebaseAuth.signOut();
+      currentUser = null;
+      updateNavbar(null);
+      navigateTo('auth');
+      showToast('Đã thu hồi toàn bộ phiên đăng nhập trên mọi thiết bị!', 'success');
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
 }
 
 async function changeMyPassword() {
@@ -1278,24 +1484,50 @@ function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><i class="fas fa-graduation-cap"></i> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Release 1.2.1</span> là hệ thống quản lý lớp học theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
-      <div style="background:#F4F8FB;border:1px solid var(--border-light);padding:10px 12px;border-radius:8px;margin-bottom:10px">
-        <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">👨‍💻 Devlog đội ngũ:</div>
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Release 1.3.0</span> là hệ thống quản lý lớp học theo thời gian thực dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <div style="background:var(--card-surface);border:1.5px solid #C8DDF4;padding:10px 12px;border-radius:8px;margin-bottom:10px">
+        <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">👨‍💻 Dev Team:</div>
         <div>• Leader Dev and Tester: <strong>Raumania Le^</strong></div>
         <div>• Tester: <strong>Nguyễn Kim Đức Huy</strong></div>
         <div>• Script and Fix Bug: <strong>Antigravity models</strong></div>
       </div>
-      <div style="background:#FFF8E1;border:1px solid #FFE082;padding:10px 12px;border-radius:8px;margin-bottom:10px;color:#5D4037;font-size:12.5px">
-        <div style="font-weight:700;color:#BF360C;margin-bottom:4px">❤️ Special Thanks To:</div>
-        <div>• <strong>Cô Trịnh Thị Thu Thủy</strong> (GVCN 9/6, Góp ý tưởng)</div>
-        <div>• <strong>Cô Phan Thị Hải Yến</strong> (Người truyền cảm hứng)</div>
-      </div>
-      <div style="background:#E8F5E9;border:1px solid #C8E6C9;padding:10px 12px;border-radius:8px;color:#1B5E20;font-size:12.5px">
+      <div style="background:#E8F5E9;border:1px solid #C8E6C9;padding:10px 12px;border-radius:8px;color:#1B5E20;font-size:12.5px;margin-bottom:10px">
         <strong>🤝 Cam kết:</strong> Bảo vệ quyền riêng tư, minh bạch điểm tham khảo (không thay thế SMAS) và liên tục sửa lỗi phục vụ lớp học.
       </div>
+      <button type="button" class="btn-secondary btn-sm w-full" style="justify-content:center;border-color:#E53935;color:#C62828;background:#FFF5F5" onclick="openSpecialThanksModal()">
+        <i class="fas fa-heart"></i> Xem Lời Tri Ân (Special Thanks To)
+      </button>
     </div>
     <div class="form-actions">
       <button class="btn-primary" onclick="closeModal()">Đóng</button>
+    </div>
+  `);
+}
+
+function openSpecialThanksModal() {
+  openModal(`
+    <div class="modal-title" style="color:#BF360C"><i class="fas fa-heart" style="color:#E53935"></i> Special Thanks To — Lời Cảm Ơn Đặc Biệt</div>
+    <p class="text-muted" style="margin-bottom:14px">
+      Xin trân trọng gửi lời tri ân sâu sắc tới những thầy cô đã đồng hành, góp ý tưởng và truyền cảm hứng cho sự ra đời của <strong>RMClass Manager</strong>:
+    </p>
+    <div class="thanks-grid" style="grid-template-columns:1fr">
+      <div class="thanks-item">
+        <div class="thanks-avatar">💐</div>
+        <div>
+          <div class="thanks-name">Cô Trịnh Thị Thu Thủy</div>
+          <div class="thanks-role">GVCN 9/6 • Góp ý tưởng</div>
+        </div>
+      </div>
+      <div class="thanks-item thanks-inspire">
+        <div class="thanks-avatar">🌟</div>
+        <div>
+          <div class="thanks-name">Cô Phan Thị Hải Yến</div>
+          <div class="thanks-role">Người truyền cảm hứng</div>
+        </div>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn-primary" onclick="closeModal()"><i class="fas fa-check"></i> Đóng</button>
     </div>
   `);
 }
@@ -1426,6 +1658,12 @@ function quickFixHardReset() {
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
   {
+    version: 'Release 1.3.0 (Web New Design)',
+    topic: '🎨 Giao diện học đường mới sắc màu, Mobile App riêng, Bảo mật toàn diện & Truyện Cười Long MX',
+    date: '06/12/2026',
+    changes: '• Điều chỉnh toàn bộ tông màu học đường rực rỡ hơn (hạn chế nền trắng đơn điệu), họa tiết vở ô ly & dụng cụ học tập.\n• Thêm nút Đăng nhập / Tạo tài khoản ngay góc trên bên phải thanh điều hướng khi chưa đăng nhập.\n• Thiết kế giao diện Mobile App riêng biệt (Bottom Navigation Bar 5 nút, Drawer "Thêm" & Grid lối tắt trên Trang chủ).\n• Nâng cấp Bảo mật Tài khoản toàn diện (lịch sử đăng nhập, đo độ mạnh mật khẩu, thu hồi phiên / đăng xuất mọi thiết bị) và Quản trị Admin (tạo nhanh TK, bộ lọc trạng thái, khóa kèm lý do, khóa Chat/Forum, Chế độ bảo trì, Nhật ký thao tác quản trị).\n• Tóm gọn Update Log, đổi tên Devlog thành Dev Team, ẩn Special Thanks To vào nút bấm riêng.\n• Thêm góc Giải Trí ở Trang chủ kèm trang Truyện Cười Long MX (truyện có sẵn, kể ngẫu nhiên, thả Haha & đóng góp truyện).'
+  },
+  {
     version: 'Release 1.2.2 (Class Patch)',
     topic: '🗺️ Tối ưu Sơ đồ lớp 2 dãy & Bảng đen trực quan trên Mobile',
     date: '04/12/2026',
@@ -1529,36 +1767,59 @@ const DEFAULT_UPDATE_LOGS = [
   }
 ];
 
+let updateLogShowAll = false;
+
+function toggleAllUpdateLogs() {
+  updateLogShowAll = !updateLogShowAll;
+  renderUpdateLogs();
+}
+
+function toggleCompactLogDetail(idx) {
+  const el = document.getElementById(`ul-detail-${idx}`);
+  if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
+}
+
 async function renderUpdateLogs() {
   const container = document.getElementById('update-log-list');
   if (!container) return;
 
   let serverLogs = [];
-  try {
-    const res = await apiCall('/api/admin/update-logs');
-    if (res.success && Array.isArray(res.logs)) {
-      serverLogs = res.logs.map(l => ({
-        version: l.version,
-        topic: l.topic,
-        date: l.createdAt ? new Date(l.createdAt).toLocaleDateString('vi-VN') : '',
-        changes: l.changes
-      }));
-    }
-  } catch {}
+  if (currentUser) {
+    try {
+      const res = await apiCall('/api/admin/update-logs');
+      if (res.success && Array.isArray(res.logs)) {
+        serverLogs = res.logs.map(l => ({
+          version: l.version,
+          topic: l.topic,
+          date: l.createdAt ? new Date(l.createdAt).toLocaleDateString('vi-VN') : '',
+          changes: l.changes
+        }));
+      }
+    } catch {}
+  }
 
   const allLogs = [...serverLogs, ...DEFAULT_UPDATE_LOGS];
-  container.innerHTML = allLogs.map(log => `
-    <div class="update-log-item">
-      <div class="update-log-head">
-        <span class="update-log-topic">📝 ${escapeHtml(log.topic)}</span>
-        <div style="display:flex;gap:8px;align-items:center">
+  const visibleLogs = updateLogShowAll ? allLogs : allLogs.slice(0, 3);
+  const toggleBtn = document.getElementById('btn-toggle-all-logs');
+  if (toggleBtn) {
+    toggleBtn.innerHTML = updateLogShowAll
+      ? '<i class="fas fa-compress-alt"></i> Thu gọn'
+      : `<i class="fas fa-expand-alt"></i> Xem tất cả (${allLogs.length} bản)`;
+  }
+
+  container.innerHTML = `<div class="update-log-compact-list">` + visibleLogs.map((log, idx) => `
+    <div class="update-log-compact-item">
+      <div class="update-log-summary-row" onclick="toggleCompactLogDetail(${idx})">
+        <span style="font-weight:700;font-size:13.5px;color:var(--primary-dark)">📝 ${escapeHtml(log.topic)}</span>
+        <div style="display:flex;gap:6px;align-items:center">
           <span class="version-pill-dark">${escapeHtml(log.version)}</span>
           ${log.date ? `<small class="text-muted">${escapeHtml(log.date)}</small>` : ''}
+          <i class="fas fa-chevron-down text-muted" style="font-size:11px"></i>
         </div>
       </div>
-      <div class="update-log-changes">${escapeHtml(log.changes)}</div>
+      <div class="update-log-details" id="ul-detail-${idx}" style="display:${idx === 0 ? 'block' : 'none'}">${escapeHtml(log.changes)}</div>
     </div>
-  `).join('');
+  `).join('') + `</div>`;
 }
 
 function openAddUpdateLogModal() {
@@ -1567,7 +1828,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="Release 1.2.2" placeholder="VD: v1.2.2"/>
+        <input type="text" id="ul-version" class="form-input" value="Release 1.3.0" placeholder="VD: v1.3.0"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>
@@ -1768,7 +2029,17 @@ function getScoreColor(score) {
 function apiCall(url, method = 'GET', body = null) {
   const opts = { method, headers: { 'Content-Type': 'application/json' } };
   if (body) opts.body = JSON.stringify(body);
-  return fetch(url, opts).then(r => r.json());
+  return fetch(url, opts).then(async r => {
+    const data = await r.json();
+    if (data && (data.code === 'SESSION_REVOKED' || data.code === 'ACCOUNT_DISABLED')) {
+      if (firebaseAuth) firebaseAuth.signOut().catch(() => {});
+      currentUser = null;
+      updateNavbar(null);
+      navigateTo('auth');
+      showToast(data.message || 'Phiên đăng nhập đã kết thúc!', 'error', 5000);
+    }
+    return data;
+  });
 }
 
 // Real-time listener cho lớp học

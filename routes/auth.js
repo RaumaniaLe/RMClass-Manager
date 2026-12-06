@@ -140,8 +140,37 @@ router.post('/verify-token', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Người dùng không tồn tại trong hệ thống' });
     }
     if (userData.disabled) {
-      return res.status(403).json({ success: false, message: 'Tài khoản này đã bị Admin tạm khóa!' });
+      const reasonStr = userData.lockReason ? ` (Lý do: ${userData.lockReason})` : '';
+      return res.status(403).json({ success: false, message: `Tài khoản này đã bị Admin tạm khóa!${reasonStr}` });
     }
+
+    const maintSnap = await db.ref('settings/maintenanceMode').once('value');
+    if (maintSnap.val() === true && userData.role !== 'admin') {
+      return res.status(503).json({ success: false, message: 'Hệ thống đang bảo trì bởi Admin. Vui lòng thử đăng nhập lại sau!' });
+    }
+
+    const nowTs = Date.now();
+    const userAgent = (req.headers['user-agent'] || 'Unknown').toString().slice(0, 120);
+    const ip = req.ip || req.connection?.remoteAddress || '';
+
+    // Ghi nhật ký đăng nhập vào hồ sơ bảo mật cá nhân (giữ 15 lần gần nhất)
+    try {
+      const histSnap = await db.ref(`users/${decoded.uid}/securityHistory`).once('value');
+      const existing = Object.entries(histSnap.val() || {})
+        .map(([k, v]) => ({ k, ...v }))
+        .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+      if (existing.length >= 14) {
+        const toDel = existing.slice(14);
+        await Promise.all(toDel.map(x => db.ref(`users/${decoded.uid}/securityHistory/${x.k}`).remove()));
+      }
+      await db.ref(`users/${decoded.uid}/securityHistory`).push({
+        action: 'Đăng nhập thành công',
+        ip,
+        device: userAgent,
+        timestamp: nowTs
+      });
+      await db.ref(`users/${decoded.uid}/lastLoginAt`).set(nowTs);
+    } catch {}
 
     req.session.user = {
       uid: decoded.uid,
@@ -153,7 +182,8 @@ router.post('/verify-token', async (req, res) => {
       classId: userData.classId || '',
       avatar: userData.avatar || '',
       bio: userData.bio || '',
-      themeColor: userData.themeColor || ''
+      themeColor: userData.themeColor || '',
+      sessionIssuedAt: nowTs
     };
 
     if (rememberMe) {
@@ -181,6 +211,31 @@ router.get('/me', (req, res) => {
 router.post('/logout', (req, res) => {
   req.session.destroy();
   res.json({ success: true });
+});
+
+// Thu hồi toàn bộ phiên đăng nhập trên mọi thiết bị (Bảo mật tài khoản 1.3.0)
+router.post('/revoke-sessions', async (req, res) => {
+  if (!req.session.user) {
+    return res.status(401).json({ success: false, message: 'Chưa đăng nhập!' });
+  }
+  const uid = req.session.user.uid;
+  try {
+    const auth = getAuth();
+    const db = getDB();
+    const nowTs = Date.now();
+    await auth.revokeRefreshTokens(uid);
+    await db.ref(`users/${uid}/tokensValidAfter`).set(nowTs);
+    await db.ref(`users/${uid}/securityHistory`).push({
+      action: 'Đăng xuất khỏi tất cả thiết bị',
+      ip: req.ip || '',
+      device: (req.headers['user-agent'] || '').toString().slice(0, 120),
+      timestamp: nowTs
+    });
+    req.session.destroy(() => {});
+    res.json({ success: true, message: 'Đã thu hồi toàn bộ phiên đăng nhập trên mọi thiết bị!' });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
 });
 
 module.exports = router;

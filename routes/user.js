@@ -95,6 +95,35 @@ router.put('/profile', requireAuth, async (req, res) => {
   }
 });
 
+// Lấy lịch sử bảo mật & trạng thái xác thực tài khoản cá nhân (1.3.0)
+router.get('/security-activity', requireAuth, async (req, res) => {
+  const uid = req.session.user.uid;
+  try {
+    const db = getDB();
+    const auth = getAuth();
+    const [uSnap, fbUser] = await Promise.all([
+      db.ref(`users/${uid}`).once('value'),
+      auth.getUser(uid).catch(() => null)
+    ]);
+    const uData = uSnap.val() || {};
+    const history = Object.values(uData.securityHistory || {})
+      .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+      .slice(0, 15);
+    res.json({
+      success: true,
+      security: {
+        emailVerified: Boolean(fbUser?.emailVerified),
+        lastLoginAt: uData.lastLoginAt || null,
+        createdAt: uData.createdAt || null,
+        tokensValidAfter: uData.tokensValidAfter || null,
+        history
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // Lấy thông tin user bất kỳ theo uid
 router.get('/:uid', requireAuth, async (req, res) => {
   try {

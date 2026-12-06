@@ -20,6 +20,23 @@ function requireModOrAdmin(req, res, next) {
   next();
 }
 
+async function logAdminAudit(db, sessionUser, action, targetUid = '', detail = '') {
+  try {
+    if (!db || !sessionUser) return;
+    const ref = db.ref('adminAuditLogs').push();
+    await ref.set({
+      id: ref.key,
+      actorUid: sessionUser.uid,
+      actorName: sessionUser.fullName || sessionUser.email || 'Admin',
+      actorRole: sessionUser.role,
+      action,
+      targetUid: targetUid || '',
+      detail: String(detail || '').slice(0, 300),
+      timestamp: Date.now()
+    });
+  } catch {}
+}
+
 // Middleware kiểm tra admin, modder hoặc giáo viên
 function requireStaff(req, res, next) {
   if (!req.session.user || !['admin', 'modder', 'teacher'].includes(req.session.user.role)) {
@@ -49,6 +66,9 @@ router.get('/users', requireStaff, async (req, res) => {
         avatar: u.avatar || '',
         bio: u.bio || '',
         disabled: Boolean(u.disabled),
+        lockReason: u.lockReason || '',
+        lastLoginAt: u.lastLoginAt || null,
+        tokensValidAfter: u.tokensValidAfter || null,
         createdAt: u.createdAt || null,
         // Chỉ Admin thấy email của các Admin; Modder/Giáo viên không thấy email Admin
         email: isCurrentAdmin ? (u.email || '') : (u.role === 'admin' ? '***' : (u.email || ''))
@@ -142,8 +162,122 @@ router.put('/users/:uid/name', requireAdmin, validateParams('uid'), async (req, 
     if (req.session.user.uid === uid) {
       req.session.user.fullName = cleanName;
     }
+    await logAdminAudit(db, req.session.user, 'RENAME_USER', uid, `Đổi tên thành "${cleanName}"`);
 
     res.json({ success: true, fullName: cleanName });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Tạo nhanh tài khoản từ trang Quản lý Admin (CHỈ ADMIN — 1.3.0)
+router.post('/users/create', requireAdmin, async (req, res) => {
+  const { email, password, fullName, studentCode, role, classId } = req.body || {};
+  const cleanEmail = (email || '').toString().trim();
+  const cleanName = (fullName || '').toString().trim().slice(0, 80);
+  const targetRole = ['student', 'teacher', 'modder'].includes(role) ? role : 'student';
+
+  if (!cleanEmail || !cleanName || !password || String(password).length < 6) {
+    return res.status(400).json({ success: false, message: 'Nhập đầy đủ Họ tên, Email và Mật khẩu (>= 6 ký tự)!' });
+  }
+
+  try {
+    const auth = getAuth();
+    const db = getDB();
+    const userRecord = await auth.createUser({
+      email: cleanEmail,
+      password: String(password),
+      displayName: cleanName
+    });
+    if (targetRole !== 'student') {
+      await auth.setCustomUserClaims(userRecord.uid, { role: targetRole });
+    }
+
+    const userObj = {
+      uid: userRecord.uid,
+      email: cleanEmail,
+      fullName: cleanName,
+      studentCode: (studentCode || '').toString().trim().slice(0, 30),
+      role: targetRole,
+      nickname: '',
+      classId: '',
+      createdAt: Date.now()
+    };
+
+    if (classId && typeof classId === 'string') {
+      const clsSnap = await db.ref(`classes/${classId}/id`).once('value');
+      if (clsSnap.exists()) {
+        userObj.classId = classId;
+        await db.ref(`classes/${classId}/students/${userRecord.uid}`).set({
+          uid: userRecord.uid,
+          joinedAt: Date.now(),
+          groupId: null
+        });
+      }
+    }
+
+    await db.ref(`users/${userRecord.uid}`).set(userObj);
+    await logAdminAudit(db, req.session.user, 'CREATE_USER', userRecord.uid, `Tạo TK ${targetRole}: ${cleanName} (${cleanEmail})`);
+
+    res.json({ success: true, user: userObj });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// Xem thông tin bảo mật & nhật ký đăng nhập của 1 tài khoản (Admin/Modder)
+router.get('/users/:uid/security', requireModOrAdmin, validateParams('uid'), async (req, res) => {
+  const { uid } = req.params;
+  try {
+    const db = getDB();
+    const auth = getAuth();
+    const uSnap = await db.ref(`users/${uid}`).once('value');
+    if (!uSnap.exists()) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy tài khoản!' });
+    }
+    const uData = uSnap.val();
+    if (req.session.user.role !== 'admin' && ['admin', 'modder'].includes(uData.role)) {
+      return res.status(403).json({ success: false, message: 'Modder không được xem chi tiết bảo mật của Admin hoặc Modder!' });
+    }
+    const fbUser = await auth.getUser(uid).catch(() => null);
+    const history = Object.values(uData.securityHistory || {})
+      .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+      .slice(0, 15);
+    res.json({
+      success: true,
+      security: {
+        emailVerified: Boolean(fbUser?.emailVerified),
+        lastLoginAt: uData.lastLoginAt || null,
+        tokensValidAfter: uData.tokensValidAfter || null,
+        lockReason: uData.lockReason || '',
+        history
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Thu hồi phiên đăng nhập / ép đăng xuất mọi thiết bị của 1 user (Admin & Modder)
+router.post('/users/:uid/revoke-sessions', requireModOrAdmin, validateParams('uid'), async (req, res) => {
+  const { uid } = req.params;
+  try {
+    const db = getDB();
+    const auth = getAuth();
+    const targetSnap = await db.ref(`users/${uid}/role`).once('value');
+    const targetRole = targetSnap.val() || 'student';
+    if (req.session.user.role !== 'admin' && ['admin', 'modder'].includes(targetRole)) {
+      return res.status(403).json({ success: false, message: 'Modder không được thu hồi phiên của Admin hoặc Modder!' });
+    }
+    const nowTs = Date.now();
+    await auth.revokeRefreshTokens(uid);
+    await db.ref(`users/${uid}/tokensValidAfter`).set(nowTs);
+    await db.ref(`users/${uid}/securityHistory`).push({
+      action: `Quản trị viên (${req.session.user.fullName || 'Admin'}) thu hồi phiên đăng nhập`,
+      timestamp: nowTs
+    });
+    await logAdminAudit(db, req.session.user, 'REVOKE_SESSIONS', uid, 'Ép đăng xuất toàn bộ thiết bị');
+    res.json({ success: true, tokensValidAfter: nowTs });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -165,6 +299,7 @@ router.delete('/users/:uid', requireModOrAdmin, async (req, res) => {
     }
     await auth.deleteUser(uid);
     await db.ref(`users/${uid}`).remove();
+    await logAdminAudit(db, req.session.user, 'DELETE_USER', uid, `Xóa tài khoản (role: ${targetRole})`);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -187,6 +322,7 @@ router.put('/users/:uid/password', requireModOrAdmin, async (req, res) => {
     }
     const auth = getAuth();
     await auth.updateUser(uid, { password: newPassword });
+    await logAdminAudit(db, req.session.user, 'RESET_PASSWORD', uid, 'Đặt lại mật khẩu tài khoản');
     res.json({ success: true, message: 'Đã đặt lại mật khẩu thành công!' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -196,7 +332,7 @@ router.put('/users/:uid/password', requireModOrAdmin, async (req, res) => {
 // Khóa / Mở khóa tài khoản (Admin mọi user trừ chính mình; Modder chỉ student/teacher)
 router.put('/users/:uid/status', requireModOrAdmin, async (req, res) => {
   const { uid } = req.params;
-  const { disabled } = req.body;
+  const { disabled, lockReason } = req.body;
   if (uid === req.session.user.uid) {
     return res.status(400).json({ success: false, message: 'Không thể tự khóa tài khoản của chính mình!' });
   }
@@ -208,9 +344,12 @@ router.put('/users/:uid/status', requireModOrAdmin, async (req, res) => {
     if (req.session.user.role !== 'admin' && ['admin', 'modder'].includes(targetRole)) {
       return res.status(403).json({ success: false, message: 'Modder không thể khóa tài khoản Admin hoặc Modder!' });
     }
-    await auth.updateUser(uid, { disabled: Boolean(disabled) });
-    await db.ref(`users/${uid}/disabled`).set(Boolean(disabled));
-    res.json({ success: true });
+    const isDisabled = Boolean(disabled);
+    const reason = isDisabled && typeof lockReason === 'string' ? lockReason.trim().slice(0, 160) : '';
+    await auth.updateUser(uid, { disabled: isDisabled });
+    await db.ref(`users/${uid}`).update({ disabled: isDisabled, lockReason: reason });
+    await logAdminAudit(db, req.session.user, isDisabled ? 'LOCK_USER' : 'UNLOCK_USER', uid, reason || (isDisabled ? 'Khóa tài khoản' : 'Mở khóa tài khoản'));
+    res.json({ success: true, lockReason: reason });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -235,6 +374,7 @@ router.put('/users/:uid/role', requireAdmin, async (req, res) => {
     }
     await auth.setCustomUserClaims(uid, { role });
     await db.ref(`users/${uid}/role`).set(role);
+    await logAdminAudit(db, req.session.user, 'ASSIGN_ROLE', uid, `Gán vai trò: ${role}`);
     res.json({ success: true });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -358,7 +498,14 @@ router.get('/settings', async (req, res) => {
   try {
     const db = getDB();
     const snap = await db.ref('settings').once('value');
-    const settings = snap.val() || { allowStudentGradeInput: true, lockChat: false };
+    const settings = {
+      allowStudentGradeInput: true,
+      lockChat: false,
+      lockForum: false,
+      lockPrivilegedRegister: false,
+      maintenanceMode: false,
+      ...(snap.val() || {})
+    };
     res.json({ success: true, settings });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -371,6 +518,7 @@ router.put('/settings', requireAdmin, async (req, res) => {
     const db = getDB();
     await db.ref('settings').update(req.body);
     const snap = await db.ref('settings').once('value');
+    await logAdminAudit(db, req.session.user, 'UPDATE_SETTINGS', '', JSON.stringify(req.body));
     res.json({ success: true, settings: snap.val() });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -442,7 +590,31 @@ router.get('/update-logs', async (req, res) => {
 router.get('/security-logs', requireModOrAdmin, async (req, res) => {
   try {
     const db = getDB();
-    const snap = await db.ref('securityLogs').limitToLast(50).once('value');
+    const snap = await db.ref('securityLogs').limitToLast(60).once('value');
+    const logs = Object.values(snap.val() || {}).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    res.json({ success: true, logs });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Xóa nhật ký cảnh báo bảo mật cũ (chỉ Admin)
+router.delete('/security-logs', requireAdmin, async (req, res) => {
+  try {
+    const db = getDB();
+    await db.ref('securityLogs').remove();
+    await logAdminAudit(db, req.session.user, 'CLEAR_SECURITY_LOGS', '', 'Dọn nhật ký cảnh báo bảo mật');
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Xem nhật ký thao tác quản trị (chỉ Admin - 1.3.0)
+router.get('/audit-logs', requireAdmin, async (req, res) => {
+  try {
+    const db = getDB();
+    const snap = await db.ref('adminAuditLogs').limitToLast(80).once('value');
     const logs = Object.values(snap.val() || {}).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
     res.json({ success: true, logs });
   } catch (err) {

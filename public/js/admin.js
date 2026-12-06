@@ -784,7 +784,7 @@ async function loadQuickSubjectGradeTable() {
   }
 }
 
-// ===== QUẢN LÝ TÀI KHOẢN (MODDER & ADMIN — KHÔNG GÁN QUYỀN TẠI ĐÂY) =====
+// ===== QUẢN LÝ TÀI KHOẢN TOÀN DIỆN (MODDER & ADMIN — 1.3.0) =====
 function renderAdminAccounts() {
   if (!isModOrAdmin()) {
     document.getElementById('admin-content').innerHTML = `<div class="empty-state"><span>🔒</span><p>Chỉ Modder hoặc Admin mới có quyền quản lý tài khoản!</p></div>`;
@@ -792,13 +792,28 @@ function renderAdminAccounts() {
   }
 
   const users = Object.values(allUsers);
+  const stuCount = users.filter(u => u.role === 'student').length;
+  const teacherCount = users.filter(u => u.role === 'teacher').length;
+  const modCount = users.filter(u => u.role === 'modder').length;
+  const adminCount = users.filter(u => u.role === 'admin').length;
+  const lockedCount = users.filter(u => u.disabled).length;
+
   document.getElementById('admin-content').innerHTML = `
     <div class="admin-panel">
+      <div class="admin-kpi-bar">
+        <div class="admin-kpi-pill"><strong>${users.length}</strong><span>Tổng tài khoản</span></div>
+        <div class="admin-kpi-pill"><strong style="color:#0277BD">${stuCount}</strong><span>🎓 Học sinh</span></div>
+        <div class="admin-kpi-pill"><strong style="color:#00796B">${teacherCount}</strong><span>👩‍🏫 Giáo viên</span></div>
+        <div class="admin-kpi-pill"><strong style="color:#E65100">${modCount}</strong><span>🛡️ Modder</span></div>
+        <div class="admin-kpi-pill"><strong style="color:#4A148C">${adminCount}</strong><span>👑 Admin</span></div>
+        <div class="admin-kpi-pill"><strong style="color:${lockedCount ? 'var(--danger)' : 'var(--success)'}">${lockedCount}</strong><span>🔒 Đang bị khóa</span></div>
+      </div>
+
       <div class="admin-section">
         <div class="admin-section-header">
-          <div class="admin-section-title"><i class="fas fa-user-shield"></i> Quản lý tài khoản (${users.length})</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <input type="text" id="acc-search" class="form-input" style="width:200px;padding:7px 12px" placeholder="Tìm tên hoặc email..." oninput="filterAccountsTable()"/>
+          <div class="admin-section-title"><i class="fas fa-user-shield"></i> Quản lý &amp; Bảo mật tài khoản</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input type="text" id="acc-search" class="form-input" style="width:190px;padding:7px 12px" placeholder="Tìm tên, biệt danh, email..." oninput="filterAccountsTable()"/>
             <select id="acc-role-filter" class="form-select" onchange="filterAccountsTable()">
               <option value="">Tất cả vai trò</option>
               <option value="student">Học sinh</option>
@@ -806,18 +821,24 @@ function renderAdminAccounts() {
               <option value="modder">Modder</option>
               <option value="admin">Admin</option>
             </select>
+            <select id="acc-status-filter" class="form-select" onchange="filterAccountsTable()">
+              <option value="">Tất cả trạng thái</option>
+              <option value="active">✅ Đang hoạt động</option>
+              <option value="locked">🔒 Đã khóa</option>
+            </select>
+            ${isAdmin() ? `<button class="btn-success btn-sm" onclick="openAdminCreateUserModal()"><i class="fas fa-user-plus"></i> Tạo TK mới</button>` : ''}
           </div>
         </div>
-        ${isAdmin() ? `<p class="text-muted" style="margin-bottom:12px">💡 Quyền Admin: bạn có thể <strong>Đổi tên</strong> bất kỳ tài khoản nào tại đây; chức năng <strong>Gán quyền / Thay đổi vai trò</strong> (Học sinh, Giáo viên, Modder) nằm trong mục <strong>Tools Admin</strong>.</p>` : `<p class="text-muted" style="margin-bottom:12px">🛡️ Quyền Modder: quản lý khóa, đặt lại mật khẩu và xóa tài khoản Học sinh / Giáo viên (không can thiệp vào Admin hoặc Modder khác).</p>`}
-        <div style="overflow-x:auto">
+        ${isAdmin() ? `<p class="text-muted" style="margin-bottom:12px">💡 Quyền Admin toàn diện: tạo tài khoản, xem hồ sơ &amp; lịch sử đăng nhập, đổi tên, thu hồi phiên trên mọi thiết bị, khóa có lý do hoặc gán quyền (Học sinh / GV / Modder) trong <strong>Tools Admin</strong>.</p>` : `<p class="text-muted" style="margin-bottom:12px">🛡️ Quyền Modder: quản lý bảo mật, thu hồi phiên, đặt lại mật khẩu, khóa và xóa tài khoản Học sinh / Giáo viên (không can thiệp Admin hoặc Modder).</p>`}
+        <div class="table-responsive">
           <table class="data-table">
             <thead>
               <tr>
-                <th>Tài khoản</th>
-                <th>Email</th>
+                <th>Tài khoản &amp; Lớp</th>
+                <th>Email &amp; Hoạt động</th>
                 <th>Vai trò</th>
                 <th>Trạng thái</th>
-                <th style="text-align:right">Thao tác quản trị</th>
+                <th style="text-align:right">Thao tác bảo mật &amp; quản trị</th>
               </tr>
             </thead>
             <tbody id="acc-table-body"></tbody>
@@ -832,13 +853,17 @@ function renderAdminAccounts() {
 function filterAccountsTable() {
   const q = (document.getElementById('acc-search')?.value || '').trim().toLowerCase();
   const roleFilter = document.getElementById('acc-role-filter')?.value || '';
+  const statusFilter = document.getElementById('acc-status-filter')?.value || '';
   const tbody = document.getElementById('acc-table-body');
   if (!tbody) return;
 
   const filtered = Object.values(allUsers).filter(u => {
     if (roleFilter && u.role !== roleFilter) return false;
+    if (statusFilter === 'active' && u.disabled) return false;
+    if (statusFilter === 'locked' && !u.disabled) return false;
     if (q) {
-      const hay = `${u.fullName || ''} ${u.nickname || ''} ${u.email || ''} ${u.studentCode || ''}`.toLowerCase();
+      const clsName = u.classId && allClasses[u.classId]?.name ? allClasses[u.classId].name : '';
+      const hay = `${u.fullName || ''} ${u.nickname || ''} ${u.email || ''} ${u.studentCode || ''} ${clsName}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -854,6 +879,9 @@ function filterAccountsTable() {
   tbody.innerHTML = filtered.map(u => {
     const isSelf = u.uid === currentUser?.uid;
     const targetProtected = !currentIsAdmin && (u.role === 'admin' || u.role === 'modder');
+    const clsName = u.classId && allClasses[u.classId]?.name ? allClasses[u.classId].name : '';
+    const lastLoginStr = u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('vi-VN') : 'Chưa ghi nhận';
+
     const roleBadge = u.role === 'admin'
       ? '<span class="role-badge role-admin">👑 Admin</span>'
       : u.role === 'modder'
@@ -866,30 +894,243 @@ function filterAccountsTable() {
       <tr>
         <td>
           <div style="display:flex;align-items:center;gap:8px">
-            <span style="width:30px;height:30px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(u, '🎓')}</span>
+            <span style="width:32px;height:32px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${renderAvatarHtml(u, '🎓')}</span>
             <div>
               <strong>${escapeHtml(u.fullName || '—')}</strong> ${isSelf ? '<span class="badge badge-primary">Bạn</span>' : ''}
               ${u.nickname ? `<span class="nickname-badge" style="margin-left:4px">🏷️ ${escapeHtml(u.nickname)}</span>` : ''}
-              ${u.classRole ? `<div>${getClassRoleBadge(u.classRole)}</div>` : ''}
+              <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:2px">
+                ${clsName ? `<span class="badge badge-primary" style="font-size:10px">🏫 ${escapeHtml(clsName)}</span>` : ''}
+                ${u.classRole ? getClassRoleBadge(u.classRole) : ''}
+              </div>
             </div>
           </div>
         </td>
-        <td><small>${escapeHtml(u.email || '—')}</small></td>
+        <td>
+          <small style="display:block">${escapeHtml(u.email || '—')}</small>
+          <small class="text-muted" style="font-size:11px">🕒 ${lastLoginStr}</small>
+        </td>
         <td>${roleBadge}</td>
-        <td>${u.disabled ? '<span class="badge badge-danger">🔒 Đã khóa</span>' : '<span class="badge badge-success">✅ Hoạt động</span>'}</td>
-        <td class="actions">
+        <td>
+          ${u.disabled
+            ? `<span class="badge badge-danger" title="${escapeHtml(u.lockReason || '')}">🔒 Đã khóa</span>${u.lockReason ? `<div style="font-size:10.5px;color:var(--danger);margin-top:2px">${escapeHtml(u.lockReason)}</div>` : ''}`
+            : '<span class="badge badge-success">✅ Hoạt động</span>'}
+        </td>
+        <td class="actions" style="flex-wrap:wrap">
+          ${!targetProtected ? `<button class="btn-secondary btn-sm" title="Chi tiết bảo mật &amp; phiên" onclick="openAdminAccountDetailModal('${u.uid}')"><i class="fas fa-shield-alt"></i></button>` : ''}
           ${currentIsAdmin ? `<button class="btn-secondary btn-sm" title="Đổi tên tài khoản" onclick="openAdminRenameModal('${u.uid}')"><i class="fas fa-pen"></i> Đổi tên</button>` : ''}
           ${(!isSelf && !targetProtected) ? `
             <button class="btn-secondary btn-sm" title="Đặt lại mật khẩu" onclick="openResetPasswordModal('${u.uid}')"><i class="fas fa-key"></i></button>
-            <button class="btn-secondary btn-sm" title="${u.disabled ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}" onclick="toggleAccountLock('${u.uid}', ${!u.disabled})">
+            <button class="btn-secondary btn-sm" title="Thu hồi phiên / Đăng xuất mọi thiết bị" onclick="adminRevokeUserSessions('${u.uid}')"><i class="fas fa-sign-out-alt"></i></button>
+            <button class="btn-secondary btn-sm" title="${u.disabled ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}" onclick="${u.disabled ? `toggleAccountLock('${u.uid}', false)` : `openLockAccountModal('${u.uid}')`}">
               <i class="fas ${u.disabled ? 'fa-unlock' : 'fa-lock'}"></i>
             </button>
             <button class="btn-danger btn-sm" title="Xóa tài khoản" onclick="deleteAccount('${u.uid}')"><i class="fas fa-trash"></i></button>
-          ` : (!currentIsAdmin ? `<span class="text-muted">${isSelf ? 'Tài khoản hiện tại' : 'Được bảo vệ'}</span>` : '')}
+          ` : (!currentIsAdmin && targetProtected ? `<span class="text-muted">Được bảo vệ</span>` : '')}
         </td>
       </tr>
     `;
   }).join('');
+}
+
+async function openAdminAccountDetailModal(uid) {
+  const u = allUsers[uid];
+  if (!u) return;
+  const clsName = u.classId && allClasses[u.classId]?.name ? allClasses[u.classId].name : 'Chưa vào lớp';
+  openModal(`
+    <div class="modal-title"><i class="fas fa-user-shield"></i> Hồ Sơ &amp; Bảo Mật Tài Khoản</div>
+    <div style="display:flex;align-items:center;gap:12px;background:var(--card-surface);padding:12px;border-radius:10px;border:1.5px solid #CFE2F7;margin-bottom:14px">
+      <div class="podium-avatar" style="width:52px;height:52px;font-size:24px">${renderAvatarHtml(u, '🎓')}</div>
+      <div style="min-width:0;flex:1">
+        <div style="font-weight:800;font-size:16px;color:var(--primary-dark)">${escapeHtml(u.fullName || u.email)}</div>
+        <div class="text-muted" style="font-size:12px">${escapeHtml(u.email || '—')} • Lớp: <strong>${escapeHtml(clsName)}</strong></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
+          <span class="badge badge-primary">${escapeHtml(u.role)}</span>
+          ${u.nickname ? `<span class="nickname-badge" style="margin:0">🏷️ ${escapeHtml(u.nickname)}</span>` : ''}
+          ${u.disabled ? `<span class="badge badge-danger">🔒 Đã khóa</span>` : `<span class="badge badge-success">✅ Hoạt động</span>`}
+        </div>
+      </div>
+    </div>
+    <div id="admin-user-sec-box" style="margin-bottom:14px"><p class="text-muted">⏳ Đang tải thông tin bảo mật...</p></div>
+    <div class="form-actions" style="flex-wrap:wrap">
+      ${isAdmin() ? `<button class="btn-secondary btn-sm" onclick="openAdminRenameModal('${uid}')"><i class="fas fa-pen"></i> Đổi tên</button>` : ''}
+      ${uid !== currentUser?.uid ? `
+        <button class="btn-secondary btn-sm" onclick="openResetPasswordModal('${uid}')"><i class="fas fa-key"></i> Đặt lại MK</button>
+        <button class="btn-secondary btn-sm" onclick="adminRevokeUserSessions('${uid}')"><i class="fas fa-sign-out-alt"></i> Thu hồi phiên</button>
+        <button class="btn-danger btn-sm" onclick="${u.disabled ? `toggleAccountLock('${uid}', false)` : `openLockAccountModal('${uid}')`}">
+          <i class="fas ${u.disabled ? 'fa-unlock' : 'fa-lock'}"></i> ${u.disabled ? 'Mở khóa' : 'Khóa TK'}
+        </button>
+      ` : ''}
+      <button class="btn-primary btn-sm" style="margin-left:auto" onclick="closeModal()">Đóng</button>
+    </div>
+  `);
+
+  try {
+    const res = await apiCall(`/api/admin/users/${uid}/security`);
+    const box = document.getElementById('admin-user-sec-box');
+    if (!box) return;
+    if (!res.success || !res.security) {
+      box.innerHTML = `<p class="text-muted">Không tải được chi tiết bảo mật.</p>`;
+      return;
+    }
+    const sec = res.security;
+    const hist = sec.history || [];
+    box.innerHTML = `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <span class="badge ${sec.emailVerified ? 'badge-success' : 'badge-warning'}">${sec.emailVerified ? '✅ Email đã xác minh' : '📧 Email chưa xác minh'}</span>
+        <span class="badge badge-primary">🕒 Login gần nhất: ${sec.lastLoginAt ? new Date(sec.lastLoginAt).toLocaleString('vi-VN') : 'Chưa có'}</span>
+      </div>
+      ${sec.lockReason ? `<div class="error-msg" style="margin-bottom:10px">🔒 Lý do khóa: ${escapeHtml(sec.lockReason)}</div>` : ''}
+      <div style="font-size:12px;font-weight:700;color:var(--primary-dark);margin-bottom:6px">Nhật ký đăng nhập &amp; bảo mật gần đây:</div>
+      ${hist.length === 0 ? `<p class="text-muted">Chưa có bản ghi.</p>` : `
+        <div style="max-height:170px;overflow-y:auto">
+          ${hist.map(h => `
+            <div class="security-hist-item">
+              <div>
+                <strong>${escapeHtml(h.action || 'Hoạt động')}</strong>
+                ${h.ip ? `<small class="text-muted"> • IP: ${escapeHtml(h.ip)}</small>` : ''}
+                ${h.device ? `<div class="text-muted" style="font-size:10.5px">${escapeHtml(h.device)}</div>` : ''}
+              </div>
+              <small class="text-muted">${h.timestamp ? new Date(h.timestamp).toLocaleString('vi-VN') : ''}</small>
+            </div>
+          `).join('')}
+        </div>
+      `}
+    `;
+  } catch {}
+}
+
+function openAdminCreateUserModal() {
+  openModal(`
+    <div class="modal-title"><i class="fas fa-user-plus"></i> Tạo Tài Khoản Mới (Admin)</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Họ và tên *</label>
+        <input type="text" id="admin-new-fullname" class="form-input" maxlength="80" placeholder="VD: Nguyễn Văn B"/>
+      </div>
+      <div class="form-group">
+        <label>Mã học sinh (nếu có)</label>
+        <input type="text" id="admin-new-code" class="form-input" maxlength="30" placeholder="HS012..."/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Email đăng nhập *</label>
+      <input type="email" id="admin-new-email" class="form-input" placeholder="user@example.com"/>
+    </div>
+    <div class="form-group">
+      <label>Mật khẩu (≥ 6 ký tự) *</label>
+      <input type="password" id="admin-new-pass" class="form-input" placeholder="Nhập mật khẩu khởi tạo..."/>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Vai trò hệ thống</label>
+        <select id="admin-new-role" class="form-select" style="width:100%">
+          <option value="student">🎓 Học sinh</option>
+          <option value="teacher">👩‍🏫 Giáo viên</option>
+          <option value="modder">🛡️ Modder</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Gán vào lớp (tùy chọn)</label>
+        <select id="admin-new-class" class="form-select" style="width:100%">
+          <option value="">-- Chưa xếp lớp --</option>
+          ${Object.values(allClasses).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+    <div class="form-actions">
+      <button class="btn-success" onclick="submitAdminCreateUser()"><i class="fas fa-check"></i> Tạo tài khoản</button>
+      <button class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+async function submitAdminCreateUser() {
+  const fullName = document.getElementById('admin-new-fullname')?.value.trim() || '';
+  const studentCode = document.getElementById('admin-new-code')?.value.trim() || '';
+  const email = document.getElementById('admin-new-email')?.value.trim() || '';
+  const password = document.getElementById('admin-new-pass')?.value || '';
+  const role = document.getElementById('admin-new-role')?.value || 'student';
+  const classId = document.getElementById('admin-new-class')?.value || '';
+
+  if (!fullName || !email || password.length < 6) {
+    showToast('Vui lòng nhập đầy đủ Họ tên, Email và Mật khẩu ≥ 6 ký tự!', 'warning');
+    return;
+  }
+
+  try {
+    const res = await apiCall('/api/admin/users/create', 'POST', { fullName, studentCode, email, password, role, classId });
+    if (res.success && res.user) {
+      allUsers[res.user.uid] = res.user;
+      if (classId && allClasses[classId]) {
+        if (!allClasses[classId].students) allClasses[classId].students = {};
+        allClasses[classId].students[res.user.uid] = { uid: res.user.uid, joinedAt: Date.now() };
+      }
+      closeModal();
+      showToast(`Đã tạo tài khoản "${fullName}" thành công! ✅`, 'success');
+      renderAdminAccounts();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+async function adminRevokeUserSessions(uid) {
+  const u = allUsers[uid] || {};
+  const ok = await confirmDialog({
+    title: 'Thu hồi phiên & Ép đăng xuất',
+    icon: 'fa-sign-out-alt',
+    tone: 'warning',
+    targetLabel: `${u.fullName || u.email || uid}`,
+    message: 'Tài khoản này sẽ bị đăng xuất khỏi tất cả điện thoại và trình duyệt ngay lập tức để bảo vệ an toàn.',
+    confirmText: 'Thu hồi phiên ngay'
+  });
+  if (!ok) return;
+  try {
+    const res = await apiCall(`/api/admin/users/${uid}/revoke-sessions`, 'POST');
+    if (res.success) {
+      showToast('Đã thu hồi toàn bộ phiên đăng nhập của tài khoản! 🛡️', 'success');
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+function openLockAccountModal(uid) {
+  const u = allUsers[uid] || {};
+  openModal(`
+    <div class="modal-title" style="color:var(--danger)"><i class="fas fa-lock"></i> Khóa Tài Khoản Người Dùng</div>
+    <p style="margin-bottom:12px;color:var(--text-secondary)">Đối tượng: <strong>${escapeHtml(u.fullName || u.email || uid)}</strong> (${escapeHtml(u.email || '')})</p>
+    <div class="error-msg" style="margin-bottom:14px">Người này sẽ bị đăng xuất tức thì và không thể truy cập hệ thống cho tới khi được mở khóa.</div>
+    <div class="form-group">
+      <label>Lý do khóa (tùy chọn — sẽ hiển thị cho người dùng biết)</label>
+      <input type="text" id="lock-reason-input" class="form-input" maxlength="160" placeholder="VD: Vi phạm nội quy Forum, nghi ngờ lộ mật khẩu..."/>
+    </div>
+    <div class="form-actions">
+      <button class="btn-danger" onclick="submitLockAccountWithReason('${uid}')"><i class="fas fa-lock"></i> Xác nhận khóa tài khoản</button>
+      <button class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+async function submitLockAccountWithReason(uid) {
+  const lockReason = document.getElementById('lock-reason-input')?.value.trim() || '';
+  try {
+    const res = await apiCall(`/api/admin/users/${uid}/status`, 'PUT', { disabled: true, lockReason });
+    if (res.success) {
+      allUsers[uid] = { ...allUsers[uid], disabled: true, lockReason };
+      closeModal();
+      showToast('Đã khóa tài khoản thành công! 🔒', 'success');
+      renderAdminAccounts();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
 }
 
 async function assignRoleFromAdminTools() {
@@ -1359,24 +1600,39 @@ async function renderAdminTools() {
 
         <div class="tool-card">
           <div>
-            <h4><i class="fas fa-sliders-h" style="color:var(--primary)"></i> Quyền nhập điểm học sinh</h4>
-            <p>Bật/tắt toàn cục quyền cho phép học sinh tự nhập điểm vào ô trống trên bảng điểm cá nhân.</p>
+            <h4><i class="fas fa-sliders-h" style="color:var(--primary)"></i> Quyền nhập điểm, Chat &amp; Forum</h4>
+            <p>Bật/tắt toàn cục quyền học sinh tự nhập điểm, khóa Chat lớp hoặc khóa đăng bài Forum.</p>
           </div>
-          <div>
-            <p style="margin-bottom:10px;font-size:13px">Trạng thái: <strong>${settings.allowStudentGradeInput !== false ? '✅ Đang MỞ cho học sinh nhập' : '🔒 Đang KHÓA học sinh nhập'}</strong></p>
-            <button class="btn-primary btn-sm" onclick="toggleStudentGradeInputSetting(${settings.allowStudentGradeInput === false})">
-              <i class="fas ${settings.allowStudentGradeInput === false ? 'fa-unlock' : 'fa-lock'}"></i>
-              ${settings.allowStudentGradeInput === false ? 'Mở khóa nhập điểm HS' : 'Khóa nhập điểm HS'}
-            </button>
+          <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+            <div>Nhập điểm HS: <strong>${settings.allowStudentGradeInput !== false ? '✅ Đang MỞ' : '🔒 Đang KHÓA'}</strong> &nbsp;|&nbsp; Chat: <strong>${settings.lockChat ? '🔒 Khóa' : '✅ Mở'}</strong> &nbsp;|&nbsp; Forum: <strong>${settings.lockForum ? '🔒 Khóa' : '✅ Mở'}</strong></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn-primary btn-sm" onclick="toggleAdminSetting('allowStudentGradeInput', ${settings.allowStudentGradeInput === false})">
+                <i class="fas ${settings.allowStudentGradeInput === false ? 'fa-unlock' : 'fa-lock'}"></i> ${settings.allowStudentGradeInput === false ? 'Mở nhập điểm HS' : 'Khóa nhập điểm HS'}
+              </button>
+              <button class="btn-secondary btn-sm" onclick="toggleAdminSetting('lockChat', ${!settings.lockChat})">
+                <i class="fas fa-comments"></i> ${settings.lockChat ? 'Mở Chat' : 'Khóa Chat'}
+              </button>
+              <button class="btn-secondary btn-sm" onclick="toggleAdminSetting('lockForum', ${!settings.lockForum})">
+                <i class="fas fa-newspaper"></i> ${settings.lockForum ? 'Mở Forum' : 'Khóa Forum'}
+              </button>
+            </div>
           </div>
         </div>
 
         <div class="tool-card green">
           <div>
-            <h4><i class="fas fa-database" style="color:var(--success)"></i> Sao lưu toàn bộ dữ liệu (JSON)</h4>
-            <p>Tải về bản sao lưu toàn bộ lớp học, học sinh, bảng điểm, thông báo và điểm trật tự dưới dạng tệp JSON.</p>
+            <h4><i class="fas fa-database" style="color:var(--success)"></i> Sao lưu &amp; Bảo trì Hệ thống</h4>
+            <p>Tải bản sao lưu toàn hệ thống (JSON) hoặc bật chế độ Bảo trì khi nâng cấp dữ liệu.</p>
           </div>
-          <button class="btn-success btn-sm" onclick="downloadFullSystemBackup()"><i class="fas fa-download"></i> Tải bản sao lưu JSON</button>
+          <div style="display:flex;flex-direction:column;gap:8px;font-size:12.5px">
+            <div>Chế độ bảo trì: <strong>${settings.maintenanceMode ? '🚧 ĐANG BẬT (chỉ Admin truy cập)' : '✅ Hoạt động bình thường'}</strong></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button class="btn-success btn-sm" onclick="downloadFullSystemBackup()"><i class="fas fa-download"></i> Sao lưu JSON</button>
+              <button class="btn-secondary btn-sm" onclick="toggleAdminSetting('maintenanceMode', ${!settings.maintenanceMode})">
+                <i class="fas fa-tools"></i> ${settings.maintenanceMode ? 'Tắt bảo trì' : 'Bật bảo trì'}
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="tool-card gold">
@@ -1395,17 +1651,18 @@ async function renderAdminTools() {
 
         <div class="tool-card red">
           <div>
-            <h4><i class="fas fa-shield-alt" style="color:var(--danger)"></i> Bảo mật 3 lớp &amp; Cổng tạo TK Đặc quyền</h4>
-            <p>Khóa/mở cổng tạo tài khoản Admin &amp; Giáo viên (Lớp 3) và kiểm tra nhật ký cảnh báo nhập sai mã.</p>
+            <h4><i class="fas fa-shield-alt" style="color:var(--danger)"></i> Bảo mật 3 lớp &amp; Nhật ký Quản trị</h4>
+            <p>Khóa/mở cổng tạo TK đặc quyền, xem nhật ký cảnh báo dò mã và nhật ký thao tác quản trị.</p>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
             <div style="font-size:12.5px">Cổng tạo TK đặc quyền: <strong>${settings.lockPrivilegedRegister ? '🔒 Đang KHÓA' : '✅ Đang MỞ'}</strong></div>
             <div style="display:flex;gap:6px;flex-wrap:wrap">
-              <button class="btn-primary btn-sm" onclick="togglePrivilegedGateSetting(${!settings.lockPrivilegedRegister})">
+              <button class="btn-primary btn-sm" onclick="toggleAdminSetting('lockPrivilegedRegister', ${!settings.lockPrivilegedRegister})">
                 <i class="fas ${settings.lockPrivilegedRegister ? 'fa-unlock' : 'fa-lock'}"></i>
                 ${settings.lockPrivilegedRegister ? 'Mở cổng tạo TK' : 'Khóa cổng tạo TK'}
               </button>
               <button class="btn-secondary btn-sm" onclick="openSecurityLogsModal()"><i class="fas fa-user-secret"></i> Nhật ký bảo mật</button>
+              <button class="btn-secondary btn-sm" onclick="openAdminAuditLogsModal()"><i class="fas fa-clipboard-list"></i> Nhật ký Admin</button>
             </div>
           </div>
         </div>
@@ -1425,25 +1682,11 @@ async function renderAdminTools() {
   `;
 }
 
-async function toggleStudentGradeInputSetting(allow) {
+async function toggleAdminSetting(key, val) {
   try {
-    const res = await apiCall('/api/admin/settings', 'PUT', { allowStudentGradeInput: allow });
+    const res = await apiCall('/api/admin/settings', 'PUT', { [key]: val });
     if (res.success) {
-      showToast(allow ? 'Đã MỞ quyền học sinh nhập điểm!' : 'Đã KHÓA quyền học sinh nhập điểm!', 'success');
-      renderAdminTools();
-    } else {
-      showToast('Lỗi: ' + res.message, 'error');
-    }
-  } catch {
-    showToast('Lỗi kết nối!', 'error');
-  }
-}
-
-async function togglePrivilegedGateSetting(lockGate) {
-  try {
-    const res = await apiCall('/api/admin/settings', 'PUT', { lockPrivilegedRegister: lockGate });
-    if (res.success) {
-      showToast(lockGate ? 'Đã KHÓA cổng tạo tài khoản Admin/Giáo viên!' : 'Đã MỞ cổng tạo tài khoản Admin/Giáo viên!', 'success');
+      showToast('Đã cập nhật cấu hình hệ thống! ✅', 'success');
       renderAdminTools();
     } else {
       showToast('Lỗi: ' + res.message, 'error');
@@ -1490,12 +1733,71 @@ async function openSecurityLogsModal() {
           </table>
         </div>
       `}
-      <div class="form-actions">
+      <div class="form-actions" style="justify-content:space-between">
+        ${isAdmin() && logs.length > 0 ? `<button class="btn-danger btn-sm" onclick="clearOldSecurityLogs()"><i class="fas fa-trash"></i> Dọn nhật ký cũ</button>` : '<span></span>'}
         <button class="btn-secondary" onclick="closeModal()">Đóng</button>
       </div>
     `;
   } catch {
     showToast('Lỗi tải nhật ký bảo mật!', 'error');
+  }
+}
+
+async function clearOldSecurityLogs() {
+  const ok = await confirmDialog({
+    title: 'Dọn nhật ký bảo mật',
+    icon: 'fa-trash',
+    tone: 'danger',
+    message: 'Xóa toàn bộ nhật ký cảnh báo bảo mật cũ sau khi đã kiểm tra?'
+  });
+  if (!ok) return;
+  try {
+    const res = await apiCall('/api/admin/security-logs', 'DELETE');
+    if (res.success) {
+      showToast('Đã dọn nhật ký bảo mật!', 'success');
+      openSecurityLogsModal();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+async function openAdminAuditLogsModal() {
+  openModal(`<div class="modal-title"><i class="fas fa-clipboard-list"></i> Nhật ký thao tác Quản trị (Audit Log)</div><p class="text-muted">Đang tải nhật ký...</p>`);
+  try {
+    const res = await apiCall('/api/admin/audit-logs');
+    if (!res.success) {
+      document.getElementById('modal-content').innerHTML = `<div class="modal-title">Lỗi</div><p>${escapeHtml(res.message)}</p>`;
+      return;
+    }
+    const logs = res.logs || [];
+    document.getElementById('modal-content').innerHTML = `
+      <div class="modal-title"><i class="fas fa-clipboard-list"></i> Nhật ký thao tác Quản trị (Audit Log)</div>
+      ${logs.length === 0 ? `<p class="text-muted">Chưa có thao tác quản trị nào được ghi nhận.</p>` : `
+        <div class="table-responsive" style="max-height:55vh;overflow-y:auto">
+          <table class="data-table">
+            <thead><tr><th>Người thực hiện</th><th>Hành động</th><th>Chi tiết</th><th>Thời gian</th></tr></thead>
+            <tbody>
+              ${logs.map(l => `
+                <tr>
+                  <td><strong>${escapeHtml(l.actorName || 'Admin')}</strong><br><small class="text-muted">${escapeHtml(l.actorRole || '')}</small></td>
+                  <td><span class="badge badge-primary">${escapeHtml(l.action || '')}</span></td>
+                  <td><small>${escapeHtml(l.detail || '—')}</small></td>
+                  <td><small>${l.timestamp ? new Date(l.timestamp).toLocaleString('vi-VN') : ''}</small></td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `}
+      <div class="form-actions">
+        <button class="btn-secondary" onclick="closeModal()">Đóng</button>
+      </div>
+    `;
+  } catch {
+    showToast('Lỗi tải nhật ký Admin!', 'error');
   }
 }
 

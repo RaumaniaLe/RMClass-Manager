@@ -31,9 +31,12 @@ router.get('/:classId', requireAuth, validateParams('classId'), async (req, res)
     if (!allowed) {
       return res.status(403).json({ success: false, message: 'Bạn không thuộc lớp học này!' });
     }
-    const snap = await db.ref(`chat/${req.params.classId}`).limitToLast(100).once('value');
+    const [snap, lockSnap] = await Promise.all([
+      db.ref(`chat/${req.params.classId}`).limitToLast(100).once('value'),
+      db.ref('settings/lockChat').once('value')
+    ]);
     const messages = Object.values(snap.val() || {}).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
-    res.json({ success: true, messages });
+    res.json({ success: true, messages, lockChat: lockSnap.val() === true });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -51,6 +54,14 @@ router.post('/:classId', requireAuth, chatLimiter, validateParams('classId'), as
     const allowed = await canAccessClassChat(db, req.session.user, req.params.classId);
     if (!allowed) {
       return res.status(403).json({ success: false, message: 'Bạn không thuộc lớp học này!' });
+    }
+
+    const isStaff = ['admin', 'modder', 'teacher'].includes(req.session.user.role);
+    if (!isStaff) {
+      const lockSnap = await db.ref('settings/lockChat').once('value');
+      if (lockSnap.val() === true) {
+        return res.status(403).json({ success: false, message: 'Khung Chat lớp hiện đang được Admin tạm khóa!' });
+      }
     }
 
     const userSnap = await db.ref(`users/${req.session.user.uid}`).once('value');

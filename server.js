@@ -48,17 +48,58 @@ app.use(session({
   }
 }));
 
-// Kiểm tra tài khoản bị Admin khóa ngay cả khi vẫn còn session cookie
+// Kiểm tra khóa tài khoản, thu hồi phiên (revoke-sessions) & chế độ bảo trì ngay trên API
 app.use('/api', async (req, res, next) => {
-  if (req.session?.user?.uid && !req.path.startsWith('/auth/logout') && !req.path.startsWith('/firebase-config')) {
-    try {
-      const snap = await getDB().ref(`users/${req.session.user.uid}/disabled`).once('value');
-      if (snap.val() === true) {
-        req.session.destroy(() => {});
-        return res.status(403).json({ success: false, message: 'Tài khoản của bạn đã bị Admin tạm khóa!' });
-      }
-    } catch {}
+  if (
+    req.path.startsWith('/auth/logout') ||
+    req.path.startsWith('/auth/verify-token') ||
+    req.path.startsWith('/auth/register') ||
+    req.path.startsWith('/firebase-config') ||
+    req.path.startsWith('/health') ||
+    (req.path.startsWith('/entertainment') && req.method === 'GET')
+  ) {
+    return next();
   }
+
+  try {
+    const db = getDB();
+    if (req.session?.user?.uid) {
+      const uid = req.session.user.uid;
+      const [disSnap, revSnap, maintSnap] = await Promise.all([
+        db.ref(`users/${uid}/disabled`).once('value'),
+        db.ref(`users/${uid}/tokensValidAfter`).once('value'),
+        db.ref('settings/maintenanceMode').once('value')
+      ]);
+
+      if (disSnap.val() === true) {
+        req.session.destroy(() => {});
+        return res.status(403).json({
+          success: false,
+          code: 'ACCOUNT_DISABLED',
+          message: 'Tài khoản của bạn đã bị Admin tạm khóa!'
+        });
+      }
+
+      const validAfter = Number(revSnap.val() || 0);
+      const issuedAt = Number(req.session.user.sessionIssuedAt || 0);
+      if (validAfter && issuedAt && issuedAt < validAfter) {
+        req.session.destroy(() => {});
+        return res.status(401).json({
+          success: false,
+          code: 'SESSION_REVOKED',
+          message: 'Phiên đăng nhập đã được thu hồi từ cài đặt bảo mật. Vui lòng đăng nhập lại!'
+        });
+      }
+
+      if (maintSnap.val() === true && req.session.user.role !== 'admin' && !req.path.startsWith('/auth/me')) {
+        return res.status(503).json({
+          success: false,
+          code: 'MAINTENANCE',
+          message: 'Hệ thống đang bảo trì nâng cấp bởi Admin. Vui lòng quay lại sau ít phút!'
+        });
+      }
+    }
+  } catch {}
   next();
 });
 
@@ -72,6 +113,7 @@ const conductRoutes = require('./routes/conduct');
 const announcementRoutes = require('./routes/announcements');
 const chatRoutes = require('./routes/chat');
 const forumRoutes = require('./routes/forum');
+const entertainmentRoutes = require('./routes/entertainment');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
@@ -82,13 +124,20 @@ app.use('/api/conduct', conductRoutes);
 app.use('/api/announcements', announcementRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/forum', forumRoutes);
+app.use('/api/entertainment', entertainmentRoutes);
 
 // Health check endpoint (dùng cho công cụ Sửa lỗi nhanh)
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
+  let maintenanceMode = false;
+  try {
+    const snap = await getDB().ref('settings/maintenanceMode').once('value');
+    maintenanceMode = snap.val() === true;
+  } catch {}
   res.json({
     success: true,
-    status: 'ok',
-    version: 'Release 1.2.2',
+    status: maintenanceMode ? 'maintenance' : 'ok',
+    maintenanceMode,
+    version: 'Release 1.3.0',
     timestamp: Date.now()
   });
 });
