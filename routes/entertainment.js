@@ -877,4 +877,201 @@ router.post('/minigames/:gameId/submit', requireAuth, jokeLimiter, async (req, r
   }
 });
 
+// ===== API NGHE NHẠC HỌC ĐƯỜNG (BUILTIN LOFI/FOCUS + PLAYLIST CHUNG LỚP) =====
+const BUILTIN_STUDY_TRACKS = [
+  {
+    id: 'synth_lofi_rain',
+    title: 'Lo-Fi Mưa Rơi Ôn Bài',
+    artist: 'RMClass Audio Studio',
+    category: '🎧 Nhạc Nền Học Bài',
+    kind: 'synth',
+    synthPreset: 'lofi_rain',
+    durationLabel: 'Vô hạn (Loop)',
+    builtin: true
+  },
+  {
+    id: 'synth_piano_study',
+    title: 'Piano Nhẹ Nhàng Giờ Tự Học',
+    artist: 'RMClass Audio Studio',
+    category: '🎧 Nhạc Nền Học Bài',
+    kind: 'synth',
+    synthPreset: 'piano_study',
+    durationLabel: 'Vô hạn (Loop)',
+    builtin: true
+  },
+  {
+    id: 'synth_cafe_chill',
+    title: 'Quán Cà Phê Tập Trung',
+    artist: 'RMClass Audio Studio',
+    category: '🎧 Nhạc Nền Học Bài',
+    kind: 'synth',
+    synthPreset: 'cafe_rhodes',
+    durationLabel: 'Vô hạn (Loop)',
+    builtin: true
+  },
+  {
+    id: 'synth_guitar_yard',
+    title: 'Guitar Mộc Sân Trường',
+    artist: 'RMClass Audio Studio',
+    category: '🎧 Nhạc Nền Học Bài',
+    kind: 'synth',
+    synthPreset: 'acoustic_pluck',
+    durationLabel: 'Vô hạn (Loop)',
+    builtin: true
+  },
+  {
+    id: 'synth_night_pad',
+    title: 'Thư Giãn Cuối Tuần',
+    artist: 'RMClass Audio Studio',
+    category: '🎧 Nhạc Nền Học Bài',
+    kind: 'synth',
+    synthPreset: 'dream_pad',
+    durationLabel: 'Vô hạn (Loop)',
+    builtin: true
+  },
+  {
+    id: 'synth_pomodoro',
+    title: 'Sóng Tập Trung Pomodoro',
+    artist: 'RMClass Audio Studio',
+    category: '🎧 Nhạc Nền Học Bài',
+    kind: 'synth',
+    synthPreset: 'deep_focus',
+    durationLabel: 'Vô hạn (Loop)',
+    builtin: true
+  }
+];
+
+const VALID_MUSIC_CATEGORIES = new Set(['Lo-Fi / Học bài', 'Nhạc trẻ / Chill', 'Nhạc không lời', 'Khác']);
+
+function parseMusicUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  const u = new URL(s);
+  if (u.protocol !== 'https:') {
+    throw new Error('Link nhạc phải bắt đầu bằng https:// an toàn!');
+  }
+  let youtubeId = '';
+  const host = u.hostname.replace(/^www\./, '').toLowerCase();
+  if (host === 'youtu.be') {
+    youtubeId = u.pathname.replace('/', '').split('/')[0];
+  } else if (host === 'youtube.com' || host === 'm.youtube.com') {
+    if (u.pathname === '/watch') youtubeId = u.searchParams.get('v') || '';
+    else if (u.pathname.startsWith('/embed/') || u.pathname.startsWith('/shorts/')) {
+      youtubeId = u.pathname.split('/')[2] || '';
+    }
+  }
+  if (youtubeId && /^[a-zA-Z0-9_-]{6,20}$/.test(youtubeId)) {
+    return { url: u.toString(), kind: 'youtube', youtubeId };
+  }
+  return { url: u.toString(), kind: 'audio', youtubeId: '' };
+}
+
+router.get('/music', async (req, res) => {
+  try {
+    const db = getDB();
+    const [musicSnap, likesSnap] = await Promise.all([
+      db.ref('entertainmentMusic').limitToLast(80).once('value'),
+      db.ref('entertainmentMusicLikes').once('value')
+    ]);
+    const rawTracks = Object.values(musicSnap.val() || {}).filter(Boolean);
+    const likesRaw = likesSnap.val() || {};
+    const myUid = req.session?.user?.uid || '';
+
+    const sharedTracks = rawTracks
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .map(t => ({ ...t, builtin: false }));
+
+    const tracks = [...BUILTIN_STUDY_TRACKS, ...sharedTracks].map(t => {
+      const lMap = likesRaw[t.id] || {};
+      return {
+        ...t,
+        likeCount: Object.keys(lMap).length,
+        hasLiked: Boolean(myUid && lMap[myUid])
+      };
+    });
+
+    res.json({ success: true, tracks });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/music', requireAuth, jokeLimiter, async (req, res) => {
+  const title = (req.body?.title || '').toString().trim().slice(0, 120);
+  const artist = (req.body?.artist || '').toString().trim().slice(0, 80);
+  const category = VALID_MUSIC_CATEGORIES.has(req.body?.category) ? req.body.category : 'Lo-Fi / Học bài';
+
+  if (!title || !req.body?.url) {
+    return res.status(400).json({ success: false, message: 'Vui lòng nhập Tên bài hát và Link nhạc HTTPS!' });
+  }
+
+  let parsed;
+  try {
+    parsed = parseMusicUrl(req.body.url);
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message || 'Link nhạc HTTPS không hợp lệ!' });
+  }
+
+  try {
+    const db = getDB();
+    const uSnap = await db.ref(`users/${req.session.user.uid}`).once('value');
+    const uData = uSnap.val() || {};
+    const ref = db.ref('entertainmentMusic').push();
+    const item = {
+      id: ref.key,
+      title,
+      artist: artist || 'Sưu tầm lớp học',
+      category,
+      url: parsed.url,
+      kind: parsed.kind,
+      youtubeId: parsed.youtubeId,
+      addedByUid: req.session.user.uid,
+      addedByName: uData.nickname || uData.fullName || req.session.user.fullName || req.session.user.email,
+      builtin: false,
+      createdAt: Date.now()
+    };
+    await ref.set(item);
+    res.json({ success: true, track: { ...item, likeCount: 0, hasLiked: false } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/music/:id/like', requireAuth, jokeLimiter, validateParams('id'), async (req, res) => {
+  try {
+    const db = getDB();
+    const uid = req.session.user.uid;
+    const ref = db.ref(`entertainmentMusicLikes/${req.params.id}/${uid}`);
+    const snap = await ref.once('value');
+    if (snap.exists()) {
+      await ref.remove();
+      return res.json({ success: true, liked: false });
+    }
+    await ref.set(true);
+    res.json({ success: true, liked: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.delete('/music/:id', requireAuth, validateParams('id'), async (req, res) => {
+  try {
+    const db = getDB();
+    const ref = db.ref(`entertainmentMusic/${req.params.id}`);
+    const snap = await ref.once('value');
+    if (!snap.exists()) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy bài hát này!' });
+    }
+    const item = snap.val();
+    const isStaff = ['admin', 'modder', 'teacher'].includes(req.session.user.role);
+    if (!isStaff && item.addedByUid !== req.session.user.uid) {
+      return res.status(403).json({ success: false, message: 'Bạn không có quyền xóa bài hát này!' });
+    }
+    await ref.remove();
+    await db.ref(`entertainmentMusicLikes/${req.params.id}`).remove();
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 module.exports = router;

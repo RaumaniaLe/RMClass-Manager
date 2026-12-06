@@ -7,12 +7,21 @@ let selectedClassId = null;
 
 const CLASS_ROLES = {
   '': 'Thành viên',
-  'lop_truong': '⭐ Lớp trưởng',
-  'lop_pho_hoc_tap': '📘 Lớp phó học tập',
-  'lop_pho_ky_luat': '🛡️ Lớp phó kỷ luật',
-  'lop_pho_lao_dong': '🧹 Lớp phó lao động',
-  'bi_thu': '🎖️ Bí thư',
-  'to_truong': '🚩 Tổ trưởng'
+  'lop_truong': 'Lớp trưởng',
+  'lop_pho_hoc_tap': 'Lớp phó học tập',
+  'lop_pho_ky_luat': 'Lớp phó kỷ luật',
+  'lop_pho_lao_dong': 'Lớp phó lao động',
+  'bi_thu': 'Bí thư',
+  'to_truong': 'Tổ trưởng'
+};
+
+const CLASS_ROLE_ICONS = {
+  lop_truong: 'star',
+  lop_pho_hoc_tap: 'book',
+  lop_pho_ky_luat: 'modder',
+  lop_pho_lao_dong: 'sparkles',
+  bi_thu: 'medal',
+  to_truong: 'flag'
 };
 
 function isAdmin() {
@@ -52,19 +61,25 @@ function getClassRoleLabel(roleKey) {
 
 function getClassRoleBadge(roleKey) {
   if (!roleKey) return '';
-  return `<span class="class-role-badge">${getClassRoleLabel(roleKey)}</span>`;
+  const iconName = CLASS_ROLE_ICONS[roleKey] || 'star';
+  return `<span class="class-role-badge">${rmIcon(iconName, 11, 'rm-role-ico')} ${escapeHtml(getClassRoleLabel(roleKey))}</span>`;
 }
 
-function renderAvatarHtml(user, defaultEmoji = '🎓') {
+function renderAvatarHtml(user, defaultIcon = 'student') {
   const av = user?.avatar || '';
   if (av.startsWith('http://') || av.startsWith('https://') || av.startsWith('data:image/')) {
     return `<img src="${av}" alt="avatar" class="avatar-img"/>`;
   }
-  if (av) return av;
-  if (user?.role === 'admin') return '👑';
-  if (user?.role === 'modder') return '🛡️';
-  if (user?.role === 'teacher') return '👩‍🏫';
-  return defaultEmoji;
+  if (av.startsWith('rm:')) {
+    const parts = av.split(':');
+    return `<span class="rm-avatar-ico tone-${parts[2] || 'blue'}">${rmIcon(parts[1] || 'student', 18)}</span>`;
+  }
+  const legacyMap = { '\u{1F393}': 'student', '\u{1F31F}': 'star', '\u{1F464}': 'user', '\u{1F451}': 'crown', '\u{1F6E1}\uFE0F': 'modder', '\u{1F469}\u200D\u{1F3EB}': 'teacher' };
+  if (av) return legacyMap[av] ? rmIcon(legacyMap[av], 18) : escapeHtml(av);
+  if (user?.role === 'admin') return rmIcon('crown', 18);
+  if (user?.role === 'modder') return rmIcon('modder', 18);
+  if (user?.role === 'teacher') return rmIcon('teacher', 18);
+  return rmIcon(legacyMap[defaultIcon] || defaultIcon || 'student', 18);
 }
 
 // ===== KHỞI ĐỘNG & PWA APP SHELL (Release 1.4.0 - App Update) =====
@@ -75,15 +90,25 @@ function isRunningAsApp() {
   return window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
 }
 
+function isInAppBrowser() {
+  const ua = navigator.userAgent || '';
+  return /FBAN|FBAV|Messenger|Zalo|Instagram|Line\/|MicroMessenger|; wv\)/i.test(ua);
+}
+
 function updateInstallAppButton() {
   const btn = document.getElementById('btn-install-pwa');
   if (!btn) return;
-  if (isRunningAsApp()) {
-    btn.style.display = 'none';
-    return;
-  }
-  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
-  btn.style.display = (deferredInstallPrompt || isIOS) ? 'flex' : 'none';
+  // Luôn hiển thị nút Cài App trên web (kể cả In-App Browser Messenger/Zalo), chỉ ẩn khi đã chạy trong App
+  btn.style.display = isRunningAsApp() ? 'none' : 'flex';
+}
+
+function copyAppInstallUrl() {
+  const url = window.location.origin;
+  navigator.clipboard?.writeText(url).then(() => {
+    showToast(`Đã sao chép link web: ${url}`, 'success');
+  }).catch(() => {
+    showToast(`Link web: ${url}`, 'info');
+  });
 }
 
 async function triggerInstallApp() {
@@ -93,7 +118,7 @@ async function triggerInstallApp() {
     deferredInstallPrompt = null;
     updateInstallAppButton();
     if (outcome === 'accepted') {
-      showToast('Đã cài đặt RMClass thành Ứng dụng trên thiết bị! 🎉', 'success');
+      showToast('Đã cài đặt RMClass thành Ứng dụng trên thiết bị!', 'success');
     }
     return;
   }
@@ -103,24 +128,33 @@ async function triggerInstallApp() {
 function openInstallGuideModal() {
   const isDesktop = Boolean(window.rmclassDesktop?.isDesktopApp);
   const canOneClick = Boolean(deferredInstallPrompt);
+  const inApp = isInAppBrowser();
   openModal(`
-    <div class="modal-title"><i class="fas fa-rocket"></i> Cài RMClass Thành Ứng Dụng (Kiểu Discord)</div>
-    ${isDesktop ? `<div class="success-msg">✅ Bạn đang chạy trên ứng dụng <strong>RMClass Desktop App</strong>!</div>` : ''}
+    <div class="modal-title"><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm"/> Cài RMClass Thành Ứng Dụng (Kiểu Discord)</div>
+    ${isDesktop ? `<div class="success-msg">${rmIcon('check', 16)} Bạn đang chạy trên ứng dụng <strong>RMClass Desktop App</strong>!</div>` : ''}
+    ${inApp ? `
+      <div class="error-msg" style="background:#FFF8E1;border-color:#FFB300;color:#BF360C;flex-direction:column;align-items:flex-start;margin-bottom:12px">
+        <strong>${rmIcon('warning', 15)} Bạn đang mở trong trình duyệt nội bộ (Messenger / Zalo / Facebook)</strong>
+        <span>Trình duyệt nội bộ chặn nút cài App trực tiếp. Hãy bấm nút <strong>⋮</strong> (góc trên phải) → chọn <strong>"Mở bằng Chrome / Trình duyệt"</strong> (hoặc Safari trên iPhone), rồi bấm lại nút <strong>Cài App</strong>!</span>
+        <button type="button" class="btn-primary btn-sm" style="margin-top:6px" onclick="copyAppInstallUrl()"><i class="fas fa-copy"></i> Sao chép link web để mở bằng Chrome/Safari</button>
+      </div>
+    ` : ''}
     <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.55">
       <div style="background:var(--card-surface);border:1.5px solid #BBDEFB;border-radius:10px;padding:12px 14px">
-        <strong style="color:var(--primary-dark);font-size:14px">📲 Cách 1: Cài App Trực Tiếp Từ Trình Duyệt (PWA — PC &amp; Điện thoại)</strong>
+        <strong style="color:var(--primary-dark);font-size:14px">${rmIcon('install', 15)} Cách 1: Cài App Trực Tiếp Từ Trình Duyệt (PWA — PC &amp; Điện thoại)</strong>
         <p class="text-muted" style="margin:6px 0 8px">Giữ nguyên 100% web, tự động cập nhật, không mất dung lượng store và có icon riêng trên màn hình chính.</p>
         ${canOneClick ? `
           <button type="button" class="btn-primary btn-sm" onclick="closeModal(); triggerInstallApp()"><i class="fas fa-download"></i> Bấm Cài App Ngay (1 chạm)</button>
         ` : `
           <ul style="padding-left:18px;margin:0">
-            <li><strong>Android / PC (Chrome / Edge):</strong> Bấm biểu tượng <strong>Cài đặt (⊕ / 📲)</strong> trên thanh địa chỉ hoặc menu ⋮ → <em>Cài đặt RMClass</em>.</li>
-            <li><strong>iPhone / iPad (Safari):</strong> Bấm nút <strong>Chia sẻ (⬆️)</strong> → chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>.</li>
+            <li><strong>Android / PC (Chrome / Edge):</strong> Mở bằng Chrome/Edge → Bấm biểu tượng <strong>Cài đặt</strong> trên thanh địa chỉ hoặc menu ⋮ → <em>Cài đặt ứng dụng / Thêm vào màn hình chính</em>.</li>
+            <li><strong>iPhone / iPad (Safari):</strong> Mở bằng Safari → Bấm nút <strong>Chia sẻ</strong> → chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>.</li>
           </ul>
+          <button type="button" class="btn-secondary btn-sm" style="margin-top:8px" onclick="copyAppInstallUrl()"><i class="fas fa-link"></i> Sao chép URL Web (${escapeHtml(window.location.origin)})</button>
         `}
       </div>
       <div style="background:linear-gradient(155deg,#FFFDF5,#FFF4D4);border:1.5px solid #FFE082;border-radius:10px;padding:12px 14px">
-        <strong style="color:#BF360C;font-size:14px">💻 Cách 2: Bản Desktop App Độc Lập (Electron kiểu Discord)</strong>
+        <strong style="color:#BF360C;font-size:14px">${rmIcon('laptop', 15)} Cách 2: Bản Desktop App Độc Lập (Electron kiểu Discord)</strong>
         <p class="text-muted" style="margin:6px 0 0">Mã nguồn vỏ Desktop nằm trong thư mục <code>desktop-app/</code> (hỗ trợ System Tray thu nhỏ khay hệ thống, lưu file Excel/Word mượt mà và tự động cập nhật giao diện theo server web).</p>
       </div>
     </div>
@@ -145,7 +179,7 @@ window.addEventListener('beforeinstallprompt', (e) => {
 window.addEventListener('appinstalled', () => {
   deferredInstallPrompt = null;
   updateInstallAppButton();
-  showToast('Cài ứng dụng RMClass thành công! 🚀', 'success');
+  showToast('Cài ứng dụng RMClass thành công!', 'success');
 });
 
 window.addEventListener('offline', () => {
@@ -153,7 +187,7 @@ window.addEventListener('offline', () => {
 });
 
 window.addEventListener('online', () => {
-  showToast('Đã khôi phục kết nối mạng! 🌐', 'success');
+  showToast('Đã khôi phục kết nối mạng!', 'success');
 });
 
 window.addEventListener('load', async () => {
@@ -204,7 +238,7 @@ async function onUserLoggedIn(user) {
   loadGradeReports({ initial: true });
   navigateTo('home');
   renderHome();
-  showToast(`Chào mừng, ${user.fullName || user.email}! 👋`, 'success');
+  showToast(`Chào mừng, ${user.fullName || user.email}!`, 'success');
 }
 
 // ===== LOAD DỮ LIỆU TOÀN CỤC =====
@@ -247,7 +281,7 @@ function updateNavbar(user) {
     const nick = user.nickname || allUsers[user.uid]?.nickname || '';
     nameEl.textContent = (user.fullName || user.email) + (nick ? ` (${nick})` : '');
     nameEl.style.display = 'inline-block';
-    avatarEl.innerHTML = renderAvatarHtml(user, '🎓');
+    avatarEl.innerHTML = renderAvatarHtml(user, 'student');
     avatarEl.style.display = 'flex';
     if (guestBox) guestBox.style.display = 'none';
     logoutBtn.style.display = 'flex';
@@ -262,7 +296,7 @@ function updateNavbar(user) {
   } else {
     nameEl.textContent = '';
     nameEl.style.display = 'none';
-    avatarEl.innerHTML = '👤';
+    avatarEl.innerHTML = rmIcon('user', 18);
     avatarEl.style.display = 'none';
     if (guestBox) guestBox.style.display = 'flex';
     logoutBtn.style.display = 'none';
@@ -331,20 +365,21 @@ function openMobileMoreSheet() {
   const staff = isStaff();
   body.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-      <strong style="font-size:15px;color:var(--primary-dark)">📱 Menu Ứng Dụng Mobile</strong>
+      <strong style="font-size:15px;color:var(--primary-dark)">${rmIcon('install', 16)} Menu Ứng Dụng Mobile</strong>
       <button type="button" class="btn-icon" onclick="closeMobileMoreSheet()"><i class="fas fa-times"></i></button>
     </div>
     <div class="mobile-sheet-grid">
-      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('conduct')"><span class="tile-emoji">⭐</span><span>Điểm Trật tự</span></button>
-      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('seating')"><span class="tile-emoji">🗺️</span><span>Sơ đồ lớp</span></button>
-      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('entertainment')"><span class="tile-emoji">😂</span><span>Long MX</span></button>
-      ${staff ? `<button type="button" class="mobile-sheet-tile" style="background:#FFF8E1;border-color:#FFE082;color:#E65100" onclick="closeMobileMoreSheet(); navigateTo('admin')"><span class="tile-emoji">⚙️</span><span>Quản lý</span></button>` : ''}
-      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openAccountSettings()"><span class="tile-emoji">🔐</span><span>TK &amp; Bảo mật</span></button>
-      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">ℹ️</span><span>Dev Team</span></button>
-      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">🔧</span><span>Sửa lỗi nhanh</span></button>
-      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal('all')"><span class="tile-emoji">📜</span><span>Chính sách &amp; ĐK</span></button>
-      ${!isRunningAsApp() ? `<button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); triggerInstallApp()"><span class="tile-emoji">📲</span><span>Cài App</span></button>` : ''}
-      <button type="button" class="mobile-sheet-tile" style="background:#FFF1F2;border-color:#FFCDD2;color:#C62828" onclick="closeMobileMoreSheet(); handleLogout()"><span class="tile-emoji">🚪</span><span>Đăng xuất</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('conduct')"><span class="tile-emoji">${rmIconBadge('conduct', 'amber', 20)}</span><span>Điểm Trật tự</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('seating')"><span class="tile-emoji">${rmIconBadge('seating', 'green', 20)}</span><span>Sơ đồ lớp</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('entertainment')"><span class="tile-emoji">${rmIconBadge('jokes', 'coral', 20)}</span><span>Long MX</span></button>
+      <button type="button" class="mobile-sheet-tile" style="background:#E0F2F1;border-color:#80CBC4;color:#004D40" onclick="closeMobileMoreSheet(); openEntertainmentMusicTab()"><span class="tile-emoji">${rmIconBadge('music', 'teal', 20)}</span><span>Nghe nhạc</span></button>
+      ${staff ? `<button type="button" class="mobile-sheet-tile" style="background:#FFF8E1;border-color:#FFE082;color:#E65100" onclick="closeMobileMoreSheet(); navigateTo('admin')"><span class="tile-emoji">${rmIconBadge('admin', 'amber', 20)}</span><span>Quản lý</span></button>` : ''}
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openAccountSettings()"><span class="tile-emoji">${rmIconBadge('lock', 'indigo', 20)}</span><span>TK &amp; Bảo mật</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">${rmIconBadge('about', 'cyan', 20)}</span><span>Dev Team</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">${rmIconBadge('wrench', 'blue', 20)}</span><span>Sửa lỗi nhanh</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal('all')"><span class="tile-emoji">${rmIconBadge('file', 'green', 20)}</span><span>Chính sách &amp; ĐK</span></button>
+      <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); triggerInstallApp()"><span class="tile-emoji">${rmIconBadge('install', 'amber', 20)}</span><span>Cài App</span></button>
+      <button type="button" class="mobile-sheet-tile" style="background:#FFF1F2;border-color:#FFCDD2;color:#C62828" onclick="closeMobileMoreSheet(); handleLogout()"><span class="tile-emoji"><span class="rm-ico-badge tone-coral"><i class="fas fa-sign-out-alt"></i></span></span><span>Đăng xuất</span></button>
     </div>
   `;
   overlay.classList.remove('hidden');
@@ -413,7 +448,7 @@ function navigateTo(pageName) {
     if (targetPage === 'about') renderUpdateLogs();
   } catch (err) {
     console.error('navigateTo error:', err);
-    showToast('Phát hiện lỗi hiển thị! Bạn có thể bấm nút 🔧 Sửa lỗi nhanh.', 'error');
+    showToast('Phát hiện lỗi hiển thị! Bạn có thể bấm nút Sửa lỗi nhanh.', 'error');
   }
 }
 
@@ -421,15 +456,15 @@ function navigateTo(pageName) {
 function renderHome() {
   if (!currentUser) return;
   
-  document.getElementById('welcome-greeting').textContent = `Chào mừng, ${currentUser.fullName || currentUser.email}! 👋`;
-  document.getElementById('welcome-sub').textContent = 
-    currentUser.role === 'admin' 
-      ? 'Bạn đang đăng nhập với quyền Quản trị viên tối cao 👑'
+  document.getElementById('welcome-greeting').textContent = `Chào mừng, ${currentUser.fullName || currentUser.email}!`;
+  document.getElementById('welcome-sub').innerHTML =
+    currentUser.role === 'admin'
+      ? `Bạn đang đăng nhập với quyền Quản trị viên tối cao ${rmRoleIcon('admin', 14)}`
       : currentUser.role === 'modder'
-        ? 'Bạn đang đăng nhập với quyền Modder (Điều hành cấp cao) 🛡️'
+        ? `Bạn đang đăng nhập với quyền Modder (Điều hành cấp cao) ${rmRoleIcon('modder', 14)}`
         : currentUser.role === 'teacher'
-          ? 'Bạn đang đăng nhập với quyền Giáo viên 👩‍🏫'
-          : 'Đây là trang quản lý điểm học tập của lớp 📚';
+          ? `Bạn đang đăng nhập với quyền Giáo viên ${rmRoleIcon('teacher', 14)}`
+          : `Đây là trang quản lý điểm học tập của lớp ${rmIcon('book', 14)}`;
 
   // Stats
   const classCount = Object.keys(allClasses).length;
@@ -437,10 +472,10 @@ function renderHome() {
   const subjectCount = Object.keys(allSubjects).length;
   
   document.getElementById('stats-grid').innerHTML = `
-    <div class="stat-card"><div class="stat-icon">🏫</div><div class="stat-info"><div class="stat-num">${classCount}</div><div class="stat-label">Lớp học</div></div></div>
-    <div class="stat-card"><div class="stat-icon">🎓</div><div class="stat-info"><div class="stat-num">${studentCount}</div><div class="stat-label">Học sinh</div></div></div>
-    <div class="stat-card"><div class="stat-icon">📚</div><div class="stat-info"><div class="stat-num">${subjectCount}</div><div class="stat-label">Môn học</div></div></div>
-    <div class="stat-card"><div class="stat-icon">📝</div><div class="stat-info"><div class="stat-num">2</div><div class="stat-label">Học kỳ</div></div></div>
+    <div class="stat-card"><div class="stat-icon">${rmIconBadge('school', 'blue', 22)}</div><div class="stat-info"><div class="stat-num">${classCount}</div><div class="stat-label">Lớp học</div></div></div>
+    <div class="stat-card"><div class="stat-icon">${rmIconBadge('student', 'green', 22)}</div><div class="stat-info"><div class="stat-num">${studentCount}</div><div class="stat-label">Học sinh</div></div></div>
+    <div class="stat-card"><div class="stat-icon">${rmIconBadge('subjects', 'amber', 22)}</div><div class="stat-info"><div class="stat-num">${subjectCount}</div><div class="stat-label">Môn học</div></div></div>
+    <div class="stat-card"><div class="stat-icon">${rmIconBadge('semester', 'indigo', 22)}</div><div class="stat-info"><div class="stat-num">2</div><div class="stat-label">Học kỳ</div></div></div>
   `;
 
   // Class cards + Nút nhập mã lớp cho học sinh
@@ -459,7 +494,7 @@ function renderHome() {
       <div class="admin-section" style="border-left:5px solid var(--secondary);margin-bottom:16px">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <div>
-            <strong style="color:var(--primary-dark);font-size:15px">🔑 Bạn chưa tham gia lớp học nào</strong>
+            <strong style="color:var(--primary-dark);font-size:15px">${rmIcon('key', 15)} Bạn chưa tham gia lớp học nào</strong>
             <p class="text-muted" style="margin-top:4px">Hãy xin <strong>Mã lớp</strong> từ Giáo viên/Quản trị viên và bấm nút bên cạnh để vào lớp (hoặc chờ Giáo viên thêm vào lớp).</p>
           </div>
           <button class="btn-primary btn-sm" onclick="openJoinClassByCodeModal()"><i class="fas fa-sign-in-alt"></i> Nhập mã lớp ngay</button>
@@ -469,14 +504,14 @@ function renderHome() {
   }
 
   if (classCount === 0) {
-    container.innerHTML = joinHintHtml + `<div class="empty-state"><span>🏫</span><p>${isStaff() ? 'Chưa có lớp. Vào Quản lý để tạo lớp mới!' : 'Chưa có lớp nào.'}</p></div>`;
+    container.innerHTML = joinHintHtml + `<div class="empty-state">${rmIconBadge('school', 'blue', 26)}<p>${isStaff() ? 'Chưa có lớp. Vào Quản lý để tạo lớp mới!' : 'Chưa có lớp nào.'}</p></div>`;
   } else {
     const staffView = isStaff();
     container.innerHTML = joinHintHtml + Object.values(allClasses).map(cls => {
       const studentCount = Object.keys(cls.students || {}).length;
       return `
         <div class="class-card" onclick="navigateTo('grades'); setTimeout(()=>{ document.getElementById('grades-class-select').value='${cls.id}'; loadGradesForClass(); }, 200)">
-          <div class="class-card-name">🏫 ${escapeHtml(cls.name)}</div>
+          <div class="class-card-name">${rmIcon('school', 16)} ${escapeHtml(cls.name)}</div>
           <div class="class-card-info"><i class="fas fa-users"></i> ${studentCount} học sinh</div>
           <div class="class-card-info" style="margin-top:4px"><i class="fas fa-book"></i> ${subjectCount} môn học</div>
           ${staffView && cls.joinCode ? `<div class="class-card-info" style="margin-top:4px;color:var(--primary-dark);font-weight:700"><i class="fas fa-key"></i> Mã lớp: ${escapeHtml(cls.joinCode)}</div>` : ''}
@@ -495,15 +530,15 @@ function renderHome() {
 function renderReleaseBanner() {
   const el = document.getElementById('release-announcement-banner');
   if (!el || !currentUser) return;
-  if (localStorage.getItem('release_1_4_1_banner_hidden') === '1') {
+  if (localStorage.getItem('release_1_4_3_banner_hidden') === '1') {
     el.innerHTML = '';
     return;
   }
   const appBadge = window.rmclassDesktop?.isDesktopApp
-    ? '💻 Đang chạy trên RMClass Desktop App 1.4.1'
+    ? `${rmIcon('laptop', 13)} Đang chạy trên RMClass Desktop App 1.4.3`
     : isRunningAsApp()
-      ? '📲 Đang chạy ở chế độ Ứng dụng PWA độc lập'
-      : '🎨 BRAND PATCH • RELEASE 1.4.1';
+      ? `${rmIcon('install', 13)} Đang chạy ở chế độ Ứng dụng PWA độc lập`
+      : `${rmIcon('sparkles', 13)} ICON PATCH • RELEASE 1.4.3`;
 
   el.innerHTML = `
     <div class="release-banner-card">
@@ -511,18 +546,18 @@ function renderReleaseBanner() {
         <span class="release-banner-badge">${appBadge}</span>
         <button type="button" class="release-banner-dismiss" onclick="dismissReleaseBanner()"><i class="fas fa-times"></i> Ẩn thông báo</button>
       </div>
-      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Phiên Bản 1.4.1 — Đồng Bộ Logo Web Chính Thức Toàn Hệ Thống!</h3>
+      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Phiên Bản 1.4.3 — Bộ Icon Vector Đa Sắc Đồng Bộ Toàn Hệ Thống!</h3>
       <p>
-        Thay thế toàn bộ biểu tượng mặc định trên thanh điều hướng, màn hình tải, trang đăng nhập, giới thiệu, chân trang và 404 bằng <strong>Logo RMClass chính thức</strong>; đồng bộ trọn bộ cho cả Web, PWA và <strong>Desktop App kiểu Discord</strong>!
+        Thiết kế lại toàn bộ biểu tượng chức năng (Trang chủ, Bảng điểm, Trật tự, Sơ đồ lớp, Chat, Forum, Long MX, Phòng Nhạc, Minigame, Quản lý &amp; Huy hiệu vai trò) bằng <strong>Icon SVG đa sắc đồng bộ</strong>, hạn chế emoji rời rạc!
       </p>
       <div class="release-banner-actions">
         ${!isRunningAsApp() ? `
           <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="triggerInstallApp()">
-            <i class="fas fa-download"></i> Cài RMClass Thành App Ngay
+            <i class="fas fa-download"></i> Cài RMClass Thành App
           </button>
         ` : ''}
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openInstallGuideModal()">
-          <i class="fas fa-desktop"></i> Hướng dẫn App Desktop &amp; Mobile
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openEntertainmentMusicTab()">
+          <i class="fas fa-music"></i> Mở Phòng Nghe Nhạc
         </button>
         <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.18);color:white;font-weight:600;border:1px solid rgba(255,255,255,0.35);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="navigateTo('entertainment')">
           <i class="fas fa-gamepad"></i> Giải trí &amp; Minigame
@@ -533,7 +568,7 @@ function renderReleaseBanner() {
 }
 
 function dismissReleaseBanner() {
-  localStorage.setItem('release_1_4_1_banner_hidden', '1');
+  localStorage.setItem('release_1_4_3_banner_hidden', '1');
   const el = document.getElementById('release-announcement-banner');
   if (el) el.innerHTML = '';
 }
@@ -568,7 +603,7 @@ async function submitJoinClassByCode() {
   const errEl = document.getElementById('join-class-error');
   if (errEl) errEl.style.display = 'none';
   if (!code) {
-    if (errEl) { errEl.textContent = '⚠️ Vui lòng nhập mã lớp!'; errEl.style.display = 'flex'; }
+    if (errEl) { errEl.textContent = 'Vui lòng nhập mã lớp!'; errEl.style.display = 'flex'; }
     return;
   }
 
@@ -580,12 +615,12 @@ async function submitJoinClassByCode() {
       await loadGlobalData();
       closeModal();
       renderHome();
-      showToast(`Chào mừng bạn đã vào lớp ${res.className}! 🎉`, 'success');
+      showToast(`Chào mừng bạn đã vào lớp ${res.className}!`, 'success');
     } else {
-      if (errEl) { errEl.textContent = '❌ ' + res.message; errEl.style.display = 'flex'; }
+      if (errEl) { errEl.textContent = res.message; errEl.style.display = 'flex'; }
     }
   } catch {
-    if (errEl) { errEl.textContent = '❌ Lỗi kết nối máy chủ!'; errEl.style.display = 'flex'; }
+    if (errEl) { errEl.textContent = 'Lỗi kết nối máy chủ!'; errEl.style.display = 'flex'; }
   }
 }
 
@@ -665,9 +700,9 @@ async function loadGradeReports({ initial = false, notifyOnIncrease = false } = 
 
     if (gradeReportsCanReceive && gradeReportsPendingCount > 0) {
       if (notifyOnIncrease && prevPending !== null && gradeReportsPendingCount > prevPending) {
-        showToast('🚨 Có báo cáo sai điểm mới từ Tổ trưởng gửi lên Lớp trưởng+!', 'warning', 6000);
+        showToast('Có báo cáo sai điểm mới từ Tổ trưởng gửi lên Lớp trưởng+!', 'warning', 6000);
       } else if (initial) {
-        showToast(`🚨 Có ${gradeReportsPendingCount} báo cáo sai điểm đang chờ Lớp trưởng+ kiểm tra!`, 'warning', 4500);
+        showToast(`Có ${gradeReportsPendingCount} báo cáo sai điểm đang chờ Lớp trưởng+ kiểm tra!`, 'warning', 4500);
       }
     }
 
@@ -683,20 +718,20 @@ function buildGradeReportsListHtml(reports) {
   }
   return reports.map(r => {
     const statusBadge = r.status === 'resolved'
-      ? '<span class="badge badge-success">✅ Đã xử lý</span>'
+      ? `<span class="badge badge-success">${rmIcon('check', 12)} Đã xử lý</span>`
       : r.status === 'dismissed'
-        ? '<span class="badge">✖️ Đã bỏ qua</span>'
-        : '<span class="badge badge-danger">⏳ Chờ kiểm tra</span>';
+        ? `<span class="badge">${rmIcon('cross', 12)} Đã bỏ qua</span>`
+        : `<span class="badge badge-danger">${rmIcon('clock', 12)} Chờ kiểm tra</span>`;
 
     const repRoleLabel = r.reporterRole === 'admin'
-      ? '👑 Admin'
+      ? `${rmRoleIcon('admin', 12)} Admin`
       : r.reporterRole === 'modder'
-        ? '🛡️ Modder'
+        ? `${rmRoleIcon('modder', 12)} Modder`
         : r.reporterRole === 'teacher'
-          ? '👩‍🏫 Giáo viên'
+          ? `${rmRoleIcon('teacher', 12)} Giáo viên`
           : r.reporterClassRole
-            ? getClassRoleLabel(r.reporterClassRole)
-            : '🎓 Học sinh';
+            ? getClassRoleBadge(r.reporterClassRole)
+            : `${rmRoleIcon('student', 12)} Học sinh`;
 
     const canDelete = gradeReportsCanReceive || r.reporterUid === currentUser?.uid;
 
@@ -704,10 +739,10 @@ function buildGradeReportsListHtml(reports) {
       <div class="grade-report-item ${r.status || 'pending'}">
         <div class="announcement-item-head">
           <div class="announcement-title" style="font-size:14.5px">
-            🚨 <strong>${escapeHtml(r.targetName || r.targetUid)}</strong>
+            ${rmIcon('report', 15)} <strong>${escapeHtml(r.targetName || r.targetUid)}</strong>
             ${r.targetCode ? `<small class="text-muted">(${escapeHtml(r.targetCode)})</small>` : ''}
-            <span class="badge badge-primary">🏫 Lớp ${escapeHtml(r.className || '')}</span>
-            ${r.groupName ? `<span class="badge badge-warning">👥 ${escapeHtml(r.groupName)}</span>` : ''}
+            <span class="badge badge-primary">${rmIcon('school', 12)} Lớp ${escapeHtml(r.className || '')}</span>
+            ${r.groupName ? `<span class="badge badge-warning">${rmIcon('users', 12)} ${escapeHtml(r.groupName)}</span>` : ''}
           </div>
           <div style="display:flex;align-items:center;gap:6px">
             ${statusBadge}
@@ -715,7 +750,7 @@ function buildGradeReportsListHtml(reports) {
           </div>
         </div>
         <div style="font-size:13px;color:var(--text);margin-bottom:6px">
-          <strong>📚 ${escapeHtml(r.subjectName || 'Chung')}</strong> (HK${r.semester || 1})
+          <strong>${rmIcon('subjects', 13)} ${escapeHtml(r.subjectName || 'Chung')}</strong> (HK${r.semester || 1})
           ${r.columnLabel ? ` • Cột: <strong>${escapeHtml(r.columnLabel)}</strong>` : ''}
           ${r.enteredValue ? ` • Điểm đang nhập: <strong style="color:var(--danger)">${escapeHtml(r.enteredValue)}</strong>` : ''}
           ${r.expectedValue ? ` → Đề xuất đúng: <strong style="color:var(--success)">${escapeHtml(r.expectedValue)}</strong>` : ''}
@@ -723,8 +758,8 @@ function buildGradeReportsListHtml(reports) {
         ${r.note ? `<div class="announcement-body">${escapeHtml(r.note)}</div>` : ''}
         <div class="announcement-meta">
           <span>${repRoleLabel}: <strong>${escapeHtml(r.reporterName || '')}</strong></span>
-          <span>🕒 ${r.createdAt ? new Date(r.createdAt).toLocaleString('vi-VN') : ''}</span>
-          ${r.resolvedByName ? `<span>✅ Xử lý bởi <strong>${escapeHtml(r.resolvedByName)}</strong> (${escapeHtml(r.resolvedByRole || '')})</span>` : ''}
+          <span>${rmIcon('clock', 12)} ${r.createdAt ? new Date(r.createdAt).toLocaleString('vi-VN') : ''}</span>
+          ${r.resolvedByName ? `<span>${rmIcon('check', 12)} Xử lý bởi <strong>${escapeHtml(r.resolvedByName)}</strong> (${escapeHtml(r.resolvedByRole || '')})</span>` : ''}
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px">
           ${gradeReportsCanReceive ? `
@@ -762,8 +797,8 @@ function renderGradeReportsBoardUI() {
 
   board.style.display = 'block';
   const titleText = gradeReportsCanReceive
-    ? '🚨 Thông Báo Báo Cáo Sai Điểm (Tổ trưởng → Lớp trưởng+)'
-    : '🚩 Báo Cáo Sai Điểm Bạn Đã Gửi Lên Lớp Trưởng+';
+    ? `${rmIcon('report', 17)} Thông Báo Báo Cáo Sai Điểm (Tổ trưởng → Lớp trưởng+)`
+    : `${rmIcon('flag', 17)} Báo Cáo Sai Điểm Bạn Đã Gửi Lên Lớp trưởng+`;
 
   board.innerHTML = `
     <div class="grade-report-card">
@@ -771,8 +806,8 @@ function renderGradeReportsBoardUI() {
         <h3 style="color:#B71C1C">${titleText}</h3>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           ${gradeReportsPendingCount > 0
-            ? `<span class="badge badge-danger">⏳ ${gradeReportsPendingCount} báo cáo chờ kiểm tra</span>`
-            : `<span class="badge badge-success">✅ Đã xử lý hết</span>`}
+            ? `<span class="badge badge-danger">${rmIcon('clock', 12)} ${gradeReportsPendingCount} báo cáo chờ kiểm tra</span>`
+            : `<span class="badge badge-success">${rmIcon('check', 12)} Đã xử lý hết</span>`}
           <button class="btn-secondary btn-sm" onclick="loadGradeReports()"><i class="fas fa-sync-alt"></i> Làm mới</button>
         </div>
       </div>
@@ -828,7 +863,7 @@ async function resolveGradeReport(classId, reportId, status) {
   try {
     const res = await apiCall(`/api/grades/reports/${classId}/${reportId}/resolve`, 'PUT', { status });
     if (res.success) {
-      showToast(status === 'resolved' ? 'Đã đánh dấu xử lý xong! ✅' : 'Đã bỏ qua báo cáo.', 'success');
+      showToast(status === 'resolved' ? 'Đã đánh dấu xử lý xong!' : 'Đã bỏ qua báo cáo.', 'success');
       await loadGradeReports();
       if (!document.getElementById('modal-overlay')?.classList.contains('hidden')) {
         openGradeReportsModal();
@@ -897,24 +932,28 @@ function renderAnnouncementBoardUI() {
   annBoard.innerHTML = `
     <div class="announcement-card">
       <div class="honor-header">
-        <h3>📢 Bảng Thông Báo Giáo Viên &amp; Admin</h3>
+        <h3>${rmIcon('megaphone', 17)} Bảng Thông Báo Giáo Viên &amp; Admin</h3>
         ${staff ? `<button class="btn-success btn-sm" onclick="openCreateAnnouncementModal()"><i class="fas fa-bullhorn"></i> Đăng thông báo</button>` : ''}
       </div>
       ${visibleAnns.length === 0 ? `<p class="text-muted">Chưa có thông báo mới nào.</p>` : `
         <div class="announcement-list">
           ${visibleAnns.map(a => {
             const pBadge = a.priority === 'urgent'
-              ? '<span class="badge badge-danger">🚨 Khẩn cấp</span>'
+              ? `<span class="badge badge-danger">${rmIcon('report', 12)} Khẩn cấp</span>`
               : a.priority === 'important'
-                ? '<span class="badge badge-warning">⚡ Quan trọng</span>'
-                : '<span class="badge badge-primary">📌 Thông báo</span>';
+                ? `<span class="badge badge-warning">${rmIcon('bolt', 12)} Quan trọng</span>`
+                : `<span class="badge badge-primary">${rmIcon('pin', 12)} Thông báo</span>`;
             const clsLabel = a.classId ? `Lớp ${allClasses[a.classId]?.name || ''}` : 'Toàn trường';
-            const roleLabel = a.authorRole === 'admin' ? '👑 Admin' : a.authorRole === 'modder' ? '🛡️ Modder' : '👩‍🏫 Giáo viên';
+            const roleLabel = a.authorRole === 'admin'
+              ? `${rmRoleIcon('admin', 12)} Admin`
+              : a.authorRole === 'modder'
+                ? `${rmRoleIcon('modder', 12)} Modder`
+                : `${rmRoleIcon('teacher', 12)} Giáo viên`;
             return `
               <div class="announcement-item priority-${a.priority || 'normal'}">
                 <div class="announcement-item-head">
                   <div class="announcement-title">
-                    ${a.pinned ? '📌 ' : ''}${escapeHtml(a.title)}
+                    ${a.pinned ? `${rmIcon('pin', 13)} ` : ''}${escapeHtml(a.title)}
                   </div>
                   <div style="display:flex;align-items:center;gap:6px">
                     ${pBadge}
@@ -924,8 +963,8 @@ function renderAnnouncementBoardUI() {
                 <div class="announcement-body">${escapeHtml(a.content)}</div>
                 <div class="announcement-meta">
                   <span>${roleLabel}: <strong>${escapeHtml(a.authorName)}</strong></span>
-                  <span>🏫 ${escapeHtml(clsLabel)}</span>
-                  <span>🕒 ${new Date(a.createdAt).toLocaleString('vi-VN')}</span>
+                  <span>${rmIcon('school', 12)} ${escapeHtml(clsLabel)}</span>
+                  <span>${rmIcon('clock', 12)} ${new Date(a.createdAt).toLocaleString('vi-VN')}</span>
                 </div>
               </div>
             `;
@@ -947,9 +986,9 @@ function openCreateAnnouncementModal() {
       <div class="form-group">
         <label>Mức độ</label>
         <select id="ann-priority" class="form-select" style="width:100%">
-          <option value="normal">🔵 Bình thường</option>
-          <option value="important">🟡 Quan trọng</option>
-          <option value="urgent">🔴 Khẩn cấp</option>
+          <option value="normal">Bình thường</option>
+          <option value="important">Quan trọng</option>
+          <option value="urgent">Khẩn cấp</option>
         </select>
       </div>
       <div class="form-group">
@@ -966,7 +1005,7 @@ function openCreateAnnouncementModal() {
     </div>
     <div class="form-group" style="display:flex;align-items:center;gap:8px">
       <input type="checkbox" id="ann-pinned" checked style="width:16px;height:16px"/>
-      <label for="ann-pinned" style="margin:0;cursor:pointer">📌 Ghim thông báo lên đầu bảng</label>
+      <label for="ann-pinned" style="margin:0;cursor:pointer">${rmIcon('pin', 13)} Ghim thông báo lên đầu bảng</label>
     </div>
     <div class="form-actions">
       <button class="btn-success" onclick="submitAnnouncement()"><i class="fas fa-paper-plane"></i> Đăng thông báo</button>
@@ -990,7 +1029,7 @@ async function submitAnnouncement() {
   try {
     const res = await apiCall('/api/announcements', 'POST', { title, content, priority, classId, pinned });
     if (res.success) {
-      showToast('Đã đăng thông báo thành công! 📢', 'success');
+      showToast('Đã đăng thông báo thành công!', 'success');
       closeModal();
       await loadAnnouncementsAndHonors();
     } else {
@@ -1049,14 +1088,18 @@ async function renderWeeklyHonorBoard() {
 
     const weekInfo = rankRes.weekInfo || { label: '' };
     const rankings = rankRes.rankings || [];
-    const medals = ['🥇', '🥈', '🥉'];
+    const medals = [
+      `<span style="color:#D97706">${rmIcon('medal', 22)}</span>`,
+      `<span style="color:#64748B">${rmIcon('medal', 22)}</span>`,
+      `<span style="color:#B45309">${rmIcon('medal', 22)}</span>`
+    ];
     const top3 = rankings.slice(0, 3);
     const rest = rankings.slice(3, 15);
 
     const pinnedHtml = cachedPinnedHonors.length > 0 ? `
       <div style="margin-bottom:20px">
         <div style="font-size:14px;font-weight:700;color:#B71C1C;margin-bottom:10px;display:flex;align-items:center;gap:6px">
-          📌 Học Sinh Được Ghim Vinh Danh
+          ${rmIcon('pin', 14)} Học Sinh Được Ghim Vinh Danh
         </div>
         <div class="pinned-honors-grid">
           ${cachedPinnedHonors.map(h => {
@@ -1065,13 +1108,13 @@ async function renderWeeklyHonorBoard() {
             return `
               <div class="pinned-honor-card">
                 <div class="pin-badge">
-                  <span class="badge badge-warning">📌 Vinh danh</span>
+                  <span class="badge badge-warning">${rmIcon('pin', 11)} Vinh danh</span>
                   ${staff ? `<button class="btn-icon" title="Bỏ ghim" onclick="unpinHonorStudent('${h.id}')"><i class="fas fa-times" style="color:var(--danger);font-size:12px"></i></button>` : ''}
                 </div>
-                <div class="podium-avatar" style="width:48px;height:48px;border:2px solid #FFB300">${renderAvatarHtml(u, '🌟')}</div>
+                <div class="podium-avatar" style="width:48px;height:48px;border:2px solid #FFB300">${renderAvatarHtml(u, 'star')}</div>
                 <div style="flex:1;min-width:0;padding-top:2px">
                   <div style="font-weight:800;font-size:14px;color:var(--primary-dark)">${escapeHtml(u.fullName || h.uid)}</div>
-                  <div style="font-size:12px;font-weight:700;color:#E65100;margin:2px 0">🏆 ${escapeHtml(h.title)}</div>
+                  <div style="font-size:12px;font-weight:700;color:#E65100;margin:2px 0">${rmIcon('trophy', 12)} ${escapeHtml(h.title)}</div>
                   ${h.reason ? `<div style="font-size:12px;color:var(--text-secondary)">${escapeHtml(h.reason)}</div>` : ''}
                   <div style="font-size:11px;color:var(--text-light);margin-top:4px">${clsName ? `Lớp ${escapeHtml(clsName)} • ` : ''}Bởi ${escapeHtml(h.byName || 'GV/Admin')}</div>
                 </div>
@@ -1085,9 +1128,9 @@ async function renderWeeklyHonorBoard() {
     board.innerHTML = `
       <div class="honor-card">
         <div class="honor-header">
-          <h3>🏆 Bảng Vinh Danh &amp; Xếp Hạng Tuần</h3>
+          <h3>${rmIcon('trophy', 18)} Bảng Vinh Danh &amp; Xếp Hạng Tuần</h3>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-            ${weekInfo.label ? `<span class="badge badge-primary">📅 ${weekInfo.label}</span>` : ''}
+            ${weekInfo.label ? `<span class="badge badge-primary">${rmIcon('semester', 12)} ${weekInfo.label}</span>` : ''}
             ${staff ? `<button class="btn-primary btn-sm" onclick="openPinHonorModal()"><i class="fas fa-thumbtack"></i> Ghim vinh danh HS</button>` : ''}
           </div>
         </div>
@@ -1100,7 +1143,7 @@ async function renderWeeklyHonorBoard() {
               return `
                 <div class="podium-item rank-${idx + 1}">
                   <div class="podium-medal">${medals[idx]}</div>
-                  <div class="podium-avatar">${renderAvatarHtml(u, '🎓')}</div>
+                  <div class="podium-avatar">${renderAvatarHtml(u, 'student')}</div>
                   <div class="podium-info">
                     <div class="podium-name">${escapeHtml(u.fullName || r.uid)}</div>
                     <div class="podium-sub">${clsName ? `Lớp ${escapeHtml(clsName)} • ` : ''}${r.count} con điểm</div>
@@ -1123,7 +1166,7 @@ async function renderWeeklyHonorBoard() {
                         <td><strong>#${idx + 4}</strong></td>
                         <td>
                           <div style="display:flex;align-items:center;gap:8px">
-                            <span style="width:28px;height:28px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(u, '🎓')}</span>
+                            <span style="width:28px;height:28px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(u, 'student')}</span>
                             <span><strong>${escapeHtml(u.fullName || r.uid)}</strong> ${getClassRoleBadge(u.classRole)}</span>
                           </div>
                         </td>
@@ -1183,7 +1226,7 @@ async function submitPinHonor() {
   try {
     const res = await apiCall('/api/announcements/honors', 'POST', { uid, classId, title, reason });
     if (res.success) {
-      showToast('Đã ghim vinh danh học sinh! 🌟', 'success');
+      showToast('Đã ghim vinh danh học sinh!', 'success');
       cachedPinnedHonors = [];
       closeModal();
       await renderWeeklyHonorBoard();
@@ -1218,7 +1261,24 @@ async function unpinHonorStudent(id) {
 }
 
 // ===== CÀI ĐẶT TÀI KHOẢN (CUSTOMIZE) =====
-const PRESET_AVATARS = ['🎓', '🦊', '🐼', '🐱', '🦁', '🐸', '🐰', '🦉', '🚀', '🌟', '🎨', '📚', '⚽', '🎵', '👑', '👩‍🏫'];
+const PRESET_AVATARS = [
+  { val: 'rm:student:blue', icon: 'student', tone: 'blue', label: 'Học sinh' },
+  { val: 'rm:star:amber', icon: 'star', tone: 'amber', label: 'Ngôi sao' },
+  { val: 'rm:trophy:amber', icon: 'trophy', tone: 'amber', label: 'Cúp vàng' },
+  { val: 'rm:book:indigo', icon: 'book', tone: 'indigo', label: 'Sách' },
+  { val: 'rm:science:teal', icon: 'science', tone: 'teal', label: 'Khoa học' },
+  { val: 'rm:math:blue', icon: 'math', tone: 'blue', label: 'Toán học' },
+  { val: 'rm:english:coral', icon: 'english', tone: 'coral', label: 'Tiếng Anh' },
+  { val: 'rm:music:teal', icon: 'music', tone: 'teal', label: 'Âm nhạc' },
+  { val: 'rm:games:indigo', icon: 'games', tone: 'indigo', label: 'Minigame' },
+  { val: 'rm:jokes:coral', icon: 'jokes', tone: 'coral', label: 'Vui vẻ' },
+  { val: 'rm:palette:coral', icon: 'palette', tone: 'coral', label: 'Mỹ thuật' },
+  { val: 'rm:rocket:cyan', icon: 'rocket', tone: 'cyan', label: 'Tiên phong' },
+  { val: 'rm:bolt:amber', icon: 'bolt', tone: 'amber', label: 'Năng lượng' },
+  { val: 'rm:sparkles:indigo', icon: 'sparkles', tone: 'indigo', label: 'Tỏa sáng' },
+  { val: 'rm:crown:amber', icon: 'crown', tone: 'amber', label: 'Vương miện' },
+  { val: 'rm:teacher:green', icon: 'teacher', tone: 'green', label: 'Giáo viên' }
+];
 let selectedSettingsAvatar = '';
 
 async function openAccountSettings() {
@@ -1229,15 +1289,15 @@ async function openAccountSettings() {
   openModal(`
     <div class="modal-title"><i class="fas fa-user-cog"></i> Cài đặt & Tùy chỉnh tài khoản</div>
     <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px;padding:12px;background:#F8FBFF;border-radius:10px">
-      <div id="settings-avatar-preview" style="width:60px;height:60px;border-radius:50%;background:#E3F2FD;display:flex;align-items:center;justify-content:center;font-size:30px;overflow:hidden;border:2px solid var(--primary)">
-        ${renderAvatarHtml(profile, '🎓')}
+      <div id="settings-avatar-preview" style="width:60px;height:60px;border-radius:50%;background:#E3F2FD;display:flex;align-items:center;justify-content:center;font-size:26px;overflow:hidden;border:2px solid var(--primary)">
+        ${renderAvatarHtml(profile, 'student')}
       </div>
       <div>
         <div style="font-weight:700;font-size:16px">
           ${escapeHtml(profile.fullName || currentUser.email)}
-          ${profile.nickname ? `<span class="nickname-badge" style="margin-left:6px">🏷️ ${escapeHtml(profile.nickname)}</span>` : ''}
+          ${profile.nickname ? `<span class="nickname-badge" style="margin-left:6px">${rmIcon('tag', 11)} ${escapeHtml(profile.nickname)}</span>` : ''}
         </div>
-        <div class="text-muted">${escapeHtml(currentUser.email)} &nbsp;|&nbsp; ${currentUser.role === 'admin' ? '👑 Admin' : currentUser.role === 'modder' ? '🛡️ Modder' : currentUser.role === 'teacher' ? '👩‍🏫 Giáo viên' : '🎓 Học sinh'}</div>
+        <div class="text-muted">${escapeHtml(currentUser.email)} &nbsp;|&nbsp; ${currentUser.role === 'admin' ? `${rmRoleIcon('admin', 12)} Admin` : currentUser.role === 'modder' ? `${rmRoleIcon('modder', 12)} Modder` : currentUser.role === 'teacher' ? `${rmRoleIcon('teacher', 12)} Giáo viên` : `${rmRoleIcon('student', 12)} Học sinh`}</div>
       </div>
     </div>
 
@@ -1258,10 +1318,10 @@ async function openAccountSettings() {
     </div>
 
     <div class="form-group">
-      <label>Chọn Avatar có sẵn</label>
+      <label>Chọn Avatar Vector có sẵn</label>
       <div class="avatar-picker-grid">
-        ${PRESET_AVATARS.map(em => `
-          <button type="button" class="avatar-option ${selectedSettingsAvatar === em ? 'selected' : ''}" onclick="selectPresetAvatar('${em}', this)">${em}</button>
+        ${PRESET_AVATARS.map(p => `
+          <button type="button" class="avatar-option ${selectedSettingsAvatar === p.val ? 'selected' : ''}" title="${escapeHtml(p.label)}" onclick="selectPresetAvatar('${p.val}', this)">${renderAvatarHtml({ avatar: p.val }, p.icon)}</button>
         `).join('')}
       </div>
     </div>
@@ -1316,7 +1376,7 @@ async function openAccountSettings() {
         </button>
       </div>
       <div id="settings-security-activity">
-        <p class="text-muted">⏳ Đang tải lịch sử đăng nhập &amp; trạng thái bảo mật...</p>
+        <p class="text-muted">${rmIcon('refresh', 14)} Đang tải lịch sử đăng nhập &amp; trạng thái bảo mật...</p>
       </div>
     </div>
   `);
@@ -1363,8 +1423,8 @@ async function loadAccountSecurityActivity() {
     const hist = sec.history || [];
     box.innerHTML = `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-        <span class="badge badge-primary">🕒 Đăng nhập gần nhất: ${sec.lastLoginAt ? new Date(sec.lastLoginAt).toLocaleString('vi-VN') : 'Chưa ghi nhận'}</span>
-        ${sec.tokensValidAfter ? `<span class="badge badge-warning">🔑 Đã thu hồi phiên cũ lúc ${new Date(sec.tokensValidAfter).toLocaleTimeString('vi-VN')}</span>` : ''}
+        <span class="badge badge-primary">${rmIcon('clock', 12)} Đăng nhập gần nhất: ${sec.lastLoginAt ? new Date(sec.lastLoginAt).toLocaleString('vi-VN') : 'Chưa ghi nhận'}</span>
+        ${sec.tokensValidAfter ? `<span class="badge badge-warning">${rmIcon('key', 12)} Đã thu hồi phiên cũ lúc ${new Date(sec.tokensValidAfter).toLocaleTimeString('vi-VN')}</span>` : ''}
       </div>
       <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:6px">Nhật ký bảo mật gần đây:</div>
       ${hist.length === 0 ? `<p class="text-muted">Chưa có lịch sử hoạt động.</p>` : `
@@ -1426,26 +1486,26 @@ async function changeMyPassword() {
   };
 
   if (!oldPass || !newPass || !confirmPass) {
-    showMsg('⚠️ Vui lòng nhập đầy đủ các ô mật khẩu!', true);
+    showMsg('Vui lòng nhập đầy đủ các ô mật khẩu!', true);
     return;
   }
   if (newPass.length < 6) {
-    showMsg('⚠️ Mật khẩu mới phải có ít nhất 6 ký tự!', true);
+    showMsg('Mật khẩu mới phải có ít nhất 6 ký tự!', true);
     return;
   }
   if (newPass !== confirmPass) {
-    showMsg('⚠️ Xác nhận mật khẩu mới không khớp!', true);
+    showMsg('Xác nhận mật khẩu mới không khớp!', true);
     return;
   }
   if (oldPass === newPass) {
-    showMsg('⚠️ Mật khẩu mới phải khác mật khẩu hiện tại!', true);
+    showMsg('Mật khẩu mới phải khác mật khẩu hiện tại!', true);
     return;
   }
 
   try {
     const fbUser = firebaseAuth?.currentUser;
     if (!fbUser || !fbUser.email) {
-      showMsg('❌ Phiên Firebase Auth chưa sẵn sàng. Hãy dùng Công cụ Sửa lỗi nhanh hoặc đăng nhập lại!', true);
+      showMsg('Phiên Firebase Auth chưa sẵn sàng. Hãy dùng Công cụ Sửa lỗi nhanh hoặc đăng nhập lại!', true);
       return;
     }
     const credential = firebase.auth.EmailAuthProvider.credential(fbUser.email, oldPass);
@@ -1455,27 +1515,27 @@ async function changeMyPassword() {
     document.getElementById('settings-old-pass').value = '';
     document.getElementById('settings-new-pass').value = '';
     document.getElementById('settings-confirm-pass').value = '';
-    showMsg('✅ Đã đổi mật khẩu thành công!', false);
-    showToast('Đổi mật khẩu thành công! 🔑', 'success');
+    showMsg('Đã đổi mật khẩu thành công!', false);
+    showToast('Đổi mật khẩu thành công!', 'success');
   } catch (err) {
-    let errText = '❌ Không thể đổi mật khẩu: ' + err.message;
+    let errText = 'Không thể đổi mật khẩu: ' + err.message;
     if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') {
-      errText = '❌ Mật khẩu hiện tại không đúng!';
+      errText = 'Mật khẩu hiện tại không đúng!';
     } else if (err.code === 'auth/weak-password') {
-      errText = '❌ Mật khẩu mới quá yếu (cần ít nhất 6 ký tự)!';
+      errText = 'Mật khẩu mới quá yếu (cần ít nhất 6 ký tự)!';
     } else if (err.code === 'auth/requires-recent-login') {
-      errText = '⚠️ Phiên đăng nhập đã cũ, vui lòng đăng xuất rồi đăng nhập lại để đổi mật khẩu!';
+      errText = 'Phiên đăng nhập đã cũ, vui lòng đăng xuất rồi đăng nhập lại để đổi mật khẩu!';
     }
     showMsg(errText, true);
   }
 }
 
-function selectPresetAvatar(emoji, btnEl) {
-  selectedSettingsAvatar = emoji;
+function selectPresetAvatar(val, btnEl) {
+  selectedSettingsAvatar = val;
   document.querySelectorAll('.avatar-option').forEach(b => b.classList.remove('selected'));
   if (btnEl) btnEl.classList.add('selected');
   document.getElementById('settings-avatar-url').value = '';
-  document.getElementById('settings-avatar-preview').innerHTML = emoji;
+  document.getElementById('settings-avatar-preview').innerHTML = renderAvatarHtml({ avatar: val }, 'student');
 }
 
 function previewAvatarUrl(url) {
@@ -1537,7 +1597,7 @@ async function saveAccountSettings() {
       updateNavbar(currentUser);
       renderHome();
       closeModal();
-      showToast('Đã lưu cài đặt tài khoản! ✨', 'success');
+      showToast('Đã lưu cài đặt tài khoản!', 'success');
     } else {
       showToast('Lỗi: ' + res.message, 'error');
     }
@@ -1587,8 +1647,8 @@ function openTermsModal(section = 'all') {
         <li><strong>Quy định Sân chơi Giải trí &amp; Minigame cuối tuần:</strong> 3 Minigame (Giải Toán, Giải KHTN, Tiếng Anh) chỉ mở vào <strong>Thứ 7 &amp; Chủ Nhật hàng tuần</strong> theo giờ Việt Nam; nghiêm cấm dùng bot, công cụ tự động hoặc can thiệp giao thức mạng/token để gian lận điểm Bảng Vàng.</li>
         <li><strong>Bảo mật tệp xuất &amp; Dữ liệu lớp học:</strong> Không tự ý phát tán danh sách điểm, email hoặc thông tin cá nhân của bạn học từ tệp Excel/Word xuất ra lên mạng xã hội hay nhóm công cộng ngoài phạm vi lớp.</li>
         <li><strong>Quyền điều hành, Bảo trì &amp; Xóa vĩnh viễn:</strong> Admin có quyền kích hoạt <em>Chế độ Bảo trì</em>, tạm khóa Chat/Forum hoặc cổng đăng ký khi cần nâng cấp hoặc xử lý sự cố. Mọi thao tác xóa lớp học, xóa môn học, xóa tài khoản và reset điểm lớp là không thể khôi phục sau khi qua cửa sổ xác nhận 2 lớp.</li>
-        <li><strong>Khuyến khích báo lỗi &amp; Cấm khai thác lỗ hổng:</strong> Người dùng được hoan nghênh phản ánh lỗi tại mục <strong>🐛 Báo lỗi</strong> trên Forum; nghiêm cấm khai thác lỗi kỹ thuật để sửa điểm hoặc truy cập dữ liệu trái phép.</li>
-        <li><strong>Giới hạn trách nhiệm hạ tầng &amp; Sửa đổi điều khoản:</strong> Hệ thống được xây dựng phi lợi nhuận phục vụ học đường trên hạ tầng Railway và Firebase; đội ngũ luôn cố gắng duy trì ổn định và tích hợp sẵn công cụ <strong>🔧 Sửa lỗi nhanh</strong> nhưng không chịu trách nhiệm pháp lý nếu phát sinh gián đoạn từ đường truyền Internet hoặc nhà cung cấp dịch vụ bên thứ ba. Điều khoản này có thể được cập nhật qua các bản phát hành tiếp theo và có hiệu lực ngay khi công bố.</li>
+        <li><strong>Khuyến khích báo lỗi &amp; Cấm khai thác lỗ hổng:</strong> Người dùng được hoan nghênh phản ánh lỗi tại mục <strong>Báo lỗi</strong> trên Forum; nghiêm cấm khai thác lỗi kỹ thuật để sửa điểm hoặc truy cập dữ liệu trái phép.</li>
+        <li><strong>Giới hạn trách nhiệm hạ tầng &amp; Sửa đổi điều khoản:</strong> Hệ thống được xây dựng phi lợi nhuận phục vụ học đường trên hạ tầng Railway và Firebase; đội ngũ luôn cố gắng duy trì ổn định và tích hợp sẵn công cụ <strong>Sửa lỗi nhanh</strong> nhưng không chịu trách nhiệm pháp lý nếu phát sinh gián đoạn từ đường truyền Internet hoặc nhà cung cấp dịch vụ bên thứ ba. Điều khoản này có thể được cập nhật qua các bản phát hành tiếp theo và có hiệu lực ngay khi công bố.</li>
       </ol>
     </div>
   `;
@@ -1604,9 +1664,9 @@ function openTermsModal(section = 'all') {
     <div class="modal-title"><i class="fas fa-balance-scale"></i> Chính Sách Riêng Tư &amp; Điều Khoản Dịch Vụ</div>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px">
       <div style="display:flex;gap:6px;flex-wrap:wrap">
-        <button type="button" class="subject-pill ${activeLegalTab === 'all' ? 'active' : ''}" onclick="setTermsModalTab('all')">📖 Toàn bộ (18 điều)</button>
-        <button type="button" class="subject-pill ${activeLegalTab === 'privacy' ? 'active' : ''}" onclick="setTermsModalTab('privacy')">🔒 Chính sách Riêng tư (8 điều)</button>
-        <button type="button" class="subject-pill ${activeLegalTab === 'terms' ? 'active' : ''}" onclick="setTermsModalTab('terms')">📜 Điều khoản Dịch vụ (10 điều)</button>
+        <button type="button" class="subject-pill ${activeLegalTab === 'all' ? 'active' : ''}" onclick="setTermsModalTab('all')">${rmIcon('book', 13)} Toàn bộ (18 điều)</button>
+        <button type="button" class="subject-pill ${activeLegalTab === 'privacy' ? 'active' : ''}" onclick="setTermsModalTab('privacy')">${rmIcon('lock', 13)} Chính sách Riêng tư (8 điều)</button>
+        <button type="button" class="subject-pill ${activeLegalTab === 'terms' ? 'active' : ''}" onclick="setTermsModalTab('terms')">${rmIcon('file', 13)} Điều khoản Dịch vụ (10 điều)</button>
       </div>
       <span class="version-pill-dark">Release 1.3.2 (Term Patch)</span>
     </div>
@@ -1623,15 +1683,15 @@ function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm"/> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Release 1.4.1</span> là hệ thống quản lý lớp học đa nền tảng (Web, PWA Mobile &amp; Desktop App kiểu Discord) dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">Release 1.4.3</span> là hệ thống quản lý lớp học đa nền tảng (Web, PWA Mobile &amp; Desktop App kiểu Discord) dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
       <div style="background:var(--card-surface);border:1.5px solid #C8DDF4;padding:10px 12px;border-radius:8px;margin-bottom:10px">
-        <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">👨‍💻 Dev Team:</div>
+        <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">${rmIcon('code', 14)} Dev Team:</div>
         <div>• Leader Dev and Tester: <strong>Raumania Le^</strong></div>
         <div>• Tester: <strong>Nguyễn Kim Đức Huy</strong></div>
         <div>• Script and Fix Bug: <strong>Antigravity models</strong></div>
       </div>
       <div style="background:#E8F5E9;border:1px solid #C8E6C9;padding:10px 12px;border-radius:8px;color:#1B5E20;font-size:12.5px;margin-bottom:10px">
-        <strong>🔒 Chính sách Riêng tư &amp; Điều khoản Dịch vụ:</strong> Dữ liệu bảo mật 3 lớp, phục vụ học tập nội bộ; điểm số không liên quan đến SMAS và không sử dụng để phúc khảo.
+        <strong>${rmIcon('lock', 13)} Chính sách Riêng tư &amp; Điều khoản Dịch vụ:</strong> Dữ liệu bảo mật 3 lớp, phục vụ học tập nội bộ; điểm số không liên quan đến SMAS và không sử dụng để phúc khảo.
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
           <button type="button" class="btn-success btn-sm" onclick="openTermsModal('privacy')">Chính sách Riêng tư</button>
           <button type="button" class="btn-primary btn-sm" onclick="openTermsModal('terms')">Điều khoản Dịch vụ</button>
@@ -1655,14 +1715,14 @@ function openSpecialThanksModal() {
     </p>
     <div class="thanks-grid" style="grid-template-columns:1fr">
       <div class="thanks-item">
-        <div class="thanks-avatar">💐</div>
+        <div class="thanks-avatar">${rmIconBadge('heart', 'coral', 22)}</div>
         <div>
           <div class="thanks-name">Cô Trịnh Thị Thu Thủy</div>
           <div class="thanks-role">GVCN 9/6 • Góp ý tưởng</div>
         </div>
       </div>
       <div class="thanks-item thanks-inspire">
-        <div class="thanks-avatar">🌟</div>
+        <div class="thanks-avatar">${rmIconBadge('sparkles', 'amber', 22)}</div>
         <div>
           <div class="thanks-name">Cô Phan Thị Hải Yến</div>
           <div class="thanks-role">Người truyền cảm hứng</div>
@@ -1720,19 +1780,19 @@ function openQuickFixModal() {
 
 async function quickFixCheckHealth() {
   const statusEl = document.getElementById('quick-fix-status');
-  if (statusEl) statusEl.innerHTML = `<span class="badge badge-warning">⏳ Đang kiểm tra kết nối...</span>`;
+  if (statusEl) statusEl.innerHTML = `<span class="badge badge-warning">${rmIcon('refresh', 12)} Đang kiểm tra kết nối...</span>`;
   const start = performance.now();
   try {
     const res = await apiCall('/api/health');
     const ms = Math.round(performance.now() - start);
     const fbOk = Boolean(firebaseApp && firebaseAuth && firebaseDb);
     if (res.success && fbOk) {
-      statusEl.innerHTML = `<div class="success-msg" style="margin:0">✅ Server (${ms}ms) &amp; Firebase Realtime hoạt động bình thường! (${escapeHtml(res.version)})</div>`;
+      statusEl.innerHTML = `<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Server (${ms}ms) &amp; Firebase Realtime hoạt động bình thường! (${escapeHtml(res.version)})</div>`;
     } else {
-      statusEl.innerHTML = `<div class="error-msg" style="margin:0">⚠️ Kết nối chưa đầy đủ (Server: ${res.success ? 'OK' : 'Lỗi'}, Firebase: ${fbOk ? 'OK' : 'Chưa sẵn sàng'}).</div>`;
+      statusEl.innerHTML = `<div class="error-msg" style="margin:0">${rmIcon('warning', 15)} Kết nối chưa đầy đủ (Server: ${res.success ? 'OK' : 'Lỗi'}, Firebase: ${fbOk ? 'OK' : 'Chưa sẵn sàng'}).</div>`;
     }
   } catch {
-    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">❌ Không kết nối được tới máy chủ! Hãy kiểm tra mạng hoặc tải lại trang.</div>`;
+    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">${rmIcon('cross', 15)} Không kết nối được tới máy chủ! Hãy kiểm tra mạng hoặc tải lại trang.</div>`;
   }
 }
 
@@ -1741,10 +1801,10 @@ async function quickFixReloadData() {
   try {
     await loadGlobalData();
     navigateTo(currentPageName || 'home');
-    if (statusEl) statusEl.innerHTML = `<div class="success-msg" style="margin:0">✅ Đã tải mới dữ liệu lớp học, thành viên &amp; môn học!</div>`;
-    showToast('Đã đồng bộ lại dữ liệu! ✅', 'success');
+    if (statusEl) statusEl.innerHTML = `<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã tải mới dữ liệu lớp học, thành viên &amp; môn học!</div>`;
+    showToast('Đã đồng bộ lại dữ liệu!', 'success');
   } catch {
-    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">❌ Không thể đồng bộ dữ liệu!</div>`;
+    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">${rmIcon('cross', 15)} Không thể đồng bộ dữ liệu!</div>`;
   }
 }
 
@@ -1762,10 +1822,10 @@ function quickFixReconnectRealtime() {
         if (currentPageName === 'home') renderAnnouncementAndHonorBoards();
       }, 250);
     }
-    if (statusEl) statusEl.innerHTML = `<div class="success-msg" style="margin:0">✅ Đã khởi động lại luồng kết nối thời gian thực!</div>`;
-    showToast('Đã kết nối lại Realtime! 🔌', 'success');
+    if (statusEl) statusEl.innerHTML = `<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã khởi động lại luồng kết nối thời gian thực!</div>`;
+    showToast('Đã kết nối lại Realtime!', 'success');
   } catch {
-    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">❌ Lỗi kết nối lại Realtime!</div>`;
+    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">${rmIcon('cross', 15)} Lỗi kết nối lại Realtime!</div>`;
   }
 }
 
@@ -1780,14 +1840,14 @@ async function quickFixRecoverSession() {
         currentUser = res.user;
         updateNavbar(currentUser);
         await loadGlobalData();
-        if (statusEl) statusEl.innerHTML = `<div class="success-msg" style="margin:0">✅ Đã làm mới phiên đăng nhập thành công!</div>`;
+        if (statusEl) statusEl.innerHTML = `<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã làm mới phiên đăng nhập thành công!</div>`;
         showToast('Khôi phục phiên đăng nhập thành công!', 'success');
         return;
       }
     }
-    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">⚠️ Không tìm thấy tài khoản đang lưu. Vui lòng đăng nhập lại.</div>`;
+    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">${rmIcon('warning', 15)} Không tìm thấy tài khoản đang lưu. Vui lòng đăng nhập lại.</div>`;
   } catch {
-    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">❌ Lỗi khôi phục phiên đăng nhập!</div>`;
+    if (statusEl) statusEl.innerHTML = `<div class="error-msg" style="margin:0">${rmIcon('cross', 15)} Lỗi khôi phục phiên đăng nhập!</div>`;
   }
 }
 
@@ -1801,64 +1861,76 @@ function quickFixHardReset() {
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
   {
-    version: 'Release 1.4.1',
-    topic: '🎨 Đồng bộ Logo RMClass chính thức thay toàn bộ biểu tượng mặc định trên Web & App',
+    version: 'Release 1.4.3 (Icon Patch)',
+    topic: 'Thiết kế hệ thống Icon Vector đa sắc đồng bộ toàn Web & giảm emoji tối đa',
     date: '06/12/2026',
-    changes: '• Thay thế biểu tượng emoji mặc định (🎓, 🏫) bằng Logo RMClass Manager đồ họa sắc nét trên thanh điều hướng (Navbar), màn hình tải, thẻ đăng nhập, trang Giới thiệu, chân trang Footer, trang 404 và màn hình dự phòng mất mạng.'
+    changes: '• Xây dựng thư viện Icon SVG đa sắc (public/js/icons.js) đồng bộ theo từng chức năng: Bảng điểm, Trật tự, Sơ đồ lớp, Chat, Forum, Long MX, Phòng Nhạc, Minigame Toán–KHTN–T.Anh, Cài App, Vai trò tài khoản và Toast thông báo.\n• Thay thế toàn bộ nút lưới Trang chủ Mobile, Drawer Mobile, Stat Cards, Giới thiệu, Avatar mẫu, Sơ đồ lớp (Bảng đen, Bục giảng, Ghế ngồi), Quản lý Admin và Trạng thái Đạt/Chưa đạt từ emoji hệ thống sang Icon Vector đồng nhất.\n• Làm sạch các thẻ select dropdown và thông báo xác thực để giao diện sắc nét, chuyên nghiệp trên cả PC & Mobile App.'
+  },
+  {
+    version: 'Release 1.4.2 (App Patch)',
+    topic: 'Luôn hiện nút Cài App mọi trình duyệt & Thêm Phòng Nghe Nhạc Học Đường bền vững',
+    date: '06/12/2026',
+    changes: '• Sửa lỗi ẩn nút Cài App trên trình duyệt nội bộ Messenger/Zalo/Chrome: nút Cài App nay luôn hiển thị trên thanh điều hướng, lối tắt Trang chủ Mobile & Drawer, kèm tự động nhận diện In-App Browser & nút Copy link mở bằng Chrome/Safari.\n• Thêm Phòng Nghe Nhạc Học Đường (tab Nghe nhạc trong Giải trí + nút nhạc trên thanh điều hướng): 6 giai điệu Lo-Fi/Piano/Guitar/Pomodoro tạo âm thanh trực tiếp không lo lỗi mạng, hỗ trợ mở file MP3/M4A từ máy cá nhân, chia sẻ link audio/YouTube của lớp, hẹn giờ tắt nhạc & trình phát Mini nổi tiếp tục phát xuyên suốt khi chuyển trang.'
+  },
+  {
+    version: 'Release 1.4.1',
+    topic: 'Đồng bộ Logo RMClass chính thức thay toàn bộ biểu tượng mặc định trên Web & App',
+    date: '06/12/2026',
+    changes: '• Thay thế biểu tượng emoji mặc định bằng Logo RMClass Manager đồ họa sắc nét trên thanh điều hướng (Navbar), màn hình tải, thẻ đăng nhập, trang Giới thiệu, chân trang Footer, trang 404 và màn hình dự phòng mất mạng.'
   },
   {
     version: 'Release 1.4.0 (App Update)',
-    topic: '📲 Giữ Web & Biến thành App đa nền tảng (PWA cài trực tiếp PC/Mobile + Desktop App Electron kiểu Discord)',
+    topic: 'Giữ Web & Biến thành App đa nền tảng (PWA cài trực tiếp PC/Mobile + Desktop App Electron kiểu Discord)',
     date: '06/12/2026',
     changes: '• Ra mắt chế độ Ứng dụng PWA (manifest.json, Service Worker network-first không cache API, bộ icon RM 192px/512px/SVG, màn hình offline dự phòng & nút Cài App ngay trên Web/Mobile Drawer).\n• Bổ sung vỏ Desktop App kiểu Discord trong thư mục desktop-app/ (Electron + electron-builder): tải trực tiếp URL Web Railway để tự động cập nhật như Discord, System Tray thu gọn khay hệ thống, lưu Excel/Word qua hộp thoại native OS, hỗ trợ đóng gói file .exe.\n• Hỗ trợ Deep Link shortcut mở nhanh Bảng điểm, Sơ đồ lớp, Giải trí Long MX ngay từ icon ứng dụng.'
   },
   {
     version: 'Release 1.3.2 (Term Patch)',
-    topic: '⚖️ Chính sách Riêng tư & Điều khoản Dịch vụ đầy đủ, cập nhật cảnh báo SMAS mới',
+    topic: 'Chính sách Riêng tư & Điều khoản Dịch vụ đầy đủ, cập nhật cảnh báo SMAS mới',
     date: '06/12/2026',
     changes: '• Thay thế toàn bộ mục Điều khoản & Cam kết cũ bằng hệ thống Chính sách Riêng tư (8 điều: dữ liệu thu thập, nhật ký bảo mật, phân quyền vai trò, lưu trữ 30 ngày & quyền kiểm soát tài khoản) và Điều khoản Dịch vụ (10 điều đầy đủ).\n• Thay đổi thông báo cảnh báo ở bảng điểm, nhập điểm nhanh và toàn bộ tệp Excel/Word xuất ra thành: "Điểm số hiện thị ở đây ko liên quan đến SMAS, vui lòng không sử dụng để phúc khảo trong bất kì trường hợp nào!".'
   },
   {
     version: 'Release 1.3.1 (Entertainment Patch)',
-    topic: '🎮 Long MX hàng tuần (xóa sau 30 ngày), 3 Minigame T7–CN, UI Giáo viên/Admin & Xuất Excel/Word mới',
+    topic: 'Long MX hàng tuần (xóa sau 30 ngày), 3 Minigame T7–CN, UI Giáo viên/Admin & Xuất Excel/Word mới',
     date: '06/12/2026',
-    changes: '• Truyện Cười Long MX tự động phát hành ngẫu nhiên 1 số mới vào mỗi tuần (Thứ 2) và tự động xóa các số cũ sau 30 ngày (kèm đồng hồ đếm ngược ngày lưu trữ).\n• Thêm 3 Minigame cuối tuần mở cố định vào Thứ 7 & Chủ Nhật hàng tuần (theo giờ VN): 🧮 Giải Toán Thần Tốc, 🔬 Thử Thách KHTN (Lý–Hóa–Sinh) và 🌍 Đấu Trường Tiếng Anh, kèm Bảng Vàng cuối tuần & giải thích chi tiết từng câu.\n• Tối ưu khu vực Quản lý (bảng điều khiển đầu trang theo vai trò, công tắc bật/tắt Admin real-time, thao tác hàng loạt tài khoản, lọc lớp/sắp xếp nhanh, sửa bộ lọc HS & bổ sung thanh tiến độ nhập điểm trực quan cho Giáo viên).\n• Cải tiến toàn diện tính năng Xuất Excel (.xlsx) & Word (.doc): thêm cửa sổ tùy chọn phạm vi/nội dung trước khi xuất; căn độ rộng cột & gộp tiêu đề trong Excel kèm sheet Thống kê lớp, môn Đạt/Chưa đạt, số thực 0.0 & Autofilter; nâng cấp file Word khổ A4 chuẩn hành chính, an toàn HTML, bảng Đạt/Chưa đạt tách biệt, chữ ký GVCN/PHHS và thêm Xuất Word tổng hợp cả lớp.'
+    changes: '• Truyện Cười Long MX tự động phát hành ngẫu nhiên 1 số mới vào mỗi tuần (Thứ 2) và tự động xóa các số cũ sau 30 ngày (kèm đồng hồ đếm ngược ngày lưu trữ).\n• Thêm 3 Minigame cuối tuần mở cố định vào Thứ 7 & Chủ Nhật hàng tuần (theo giờ VN): Giải Toán Thần Tốc, Thử Thách KHTN (Lý–Hóa–Sinh) và Đấu Trường Tiếng Anh, kèm Bảng Vàng cuối tuần & giải thích chi tiết từng câu.\n• Tối ưu khu vực Quản lý (bảng điều khiển đầu trang theo vai trò, công tắc bật/tắt Admin real-time, thao tác hàng loạt tài khoản, lọc lớp/sắp xếp nhanh, sửa bộ lọc HS & bổ sung thanh tiến độ nhập điểm trực quan cho Giáo viên).\n• Cải tiến toàn diện tính năng Xuất Excel (.xlsx) & Word (.doc): thêm cửa sổ tùy chọn phạm vi/nội dung trước khi xuất; căn độ rộng cột & gộp tiêu đề trong Excel kèm sheet Thống kê lớp, môn Đạt/Chưa đạt, số thực 0.0 & Autofilter; nâng cấp file Word khổ A4 chuẩn hành chính, an toàn HTML, bảng Đạt/Chưa đạt tách biệt, chữ ký GVCN/PHHS và thêm Xuất Word tổng hợp cả lớp.'
   },
   {
     version: 'Release 1.3.0 (Web New Design)',
-    topic: '🎨 Giao diện học đường mới sắc màu, Mobile App riêng, Bảo mật toàn diện & Truyện Cười Long MX',
+    topic: 'Giao diện học đường mới sắc màu, Mobile App riêng, Bảo mật toàn diện & Truyện Cười Long MX',
     date: '06/12/2026',
     changes: '• Điều chỉnh toàn bộ tông màu học đường rực rỡ hơn (hạn chế nền trắng đơn điệu), họa tiết vở ô ly & dụng cụ học tập.\n• Thêm nút Đăng nhập / Tạo tài khoản ngay góc trên bên phải thanh điều hướng khi chưa đăng nhập.\n• Thiết kế giao diện Mobile App riêng biệt (Bottom Navigation Bar 5 nút, Drawer "Thêm" & Grid lối tắt trên Trang chủ).\n• Nâng cấp Bảo mật Tài khoản toàn diện (lịch sử đăng nhập, đo độ mạnh mật khẩu, thu hồi phiên / đăng xuất mọi thiết bị) và Quản trị Admin (tạo nhanh TK, bộ lọc trạng thái, khóa kèm lý do, khóa Chat/Forum, Chế độ bảo trì, Nhật ký thao tác quản trị).\n• Tóm gọn Update Log, đổi tên Devlog thành Dev Team, ẩn Special Thanks To vào nút bấm riêng.\n• Thêm góc Giải Trí ở Trang chủ kèm trang Truyện Cười Long MX (truyện có sẵn, kể ngẫu nhiên, thả Haha & đóng góp truyện).'
   },
   {
     version: 'Release 1.2.2 (Class Patch)',
-    topic: '🗺️ Tối ưu Sơ đồ lớp 2 dãy & Bảng đen trực quan trên Mobile',
+    topic: 'Tối ưu Sơ đồ lớp 2 dãy & Bảng đen trực quan trên Mobile',
     date: '04/12/2026',
     changes: '• Sửa triệt để lỗi sơ đồ bị xếp chồng dọc, mất chữ bên trái và mất bảng lớp học trên điện thoại.\n• Thiết kế khung Bảng đen / Màn chiếu & Bục giảng trải đều phía trên 2 dãy (Dãy 1 Trái | Lối đi | Dãy 2 Phải) nằm song song rõ ràng.\n• Bổ sung 4 chế độ xem linh hoạt ngay trên Sơ đồ lớp: Thu gọn 2 dãy (mặc định vừa màn hình di động), Cả 2 dãy (chi tiết), Chỉ Dãy 1, Chỉ Dãy 2.\n• Sửa lỗi chồng chữ H1-C1 lên avatar trong ô ghế; bấm vào ghế khi thu gọn sẽ tự cuộn xuống bảng gán chỗ hoặc mở cửa sổ thông tin học sinh.'
   },
   {
     version: 'Release 1.2.1 (Paper Patch)',
-    topic: '📜 Cập nhật Chính sách & Bổ sung 12 điều khoản sử dụng mới (Tổng 18 điều khoản)',
+    topic: 'Cập nhật Chính sách & Bổ sung 12 điều khoản sử dụng mới (Tổng 18 điều khoản)',
     date: '04/12/2026',
     changes: '• Mở rộng Chính sách, Điều khoản & Thỏa thuận sử dụng từ 6 lên đầy đủ 18 điều khoản.\n• Bổ sung quy định chi tiết về định danh tài khoản, biệt danh & đổi tên Admin, bảo mật mã lớp & mã đặc quyền 3 lớp, trách nhiệm Ban cán sự, kiểm duyệt nội dung/hình ảnh Forum & Avatar, chu kỳ điểm trật tự Thứ 6 → Thứ 5, bảo mật xuất tệp, cửa sổ xác nhận xóa vĩnh viễn và khuyến khích báo cáo bugs.'
   },
   {
     version: 'Release 1.2.1 (Thanks Patch)',
-    topic: '❤️ Special Thanks To — Tri ân Cô Trịnh Thị Thu Thủy & Cô Phan Thị Hải Yến',
+    topic: 'Special Thanks To — Tri ân Cô Trịnh Thị Thu Thủy & Cô Phan Thị Hải Yến',
     date: '04/12/2026',
     changes: '• Thêm mục Special Thanks To nổi bật trên trang Giới thiệu và cửa sổ xem trước Giới thiệu để gửi lời tri ân tới:\n  - Cô Trịnh Thị Thu Thủy (GVCN 9/6, Góp ý tưởng)\n  - Cô Phan Thị Hải Yến (Người truyền cảm hứng).'
   },
   {
     version: 'Release 1.2.0',
-    topic: '🎉 Bản Phát Hành Chính Thức — Tổng hợp các bản vá, Cửa sổ xác nhận & Kênh báo cáo Bugs',
+    topic: 'Bản Phát Hành Chính Thức — Tổng hợp các bản vá, Cửa sổ xác nhận & Kênh báo cáo Bugs',
     date: '04/12/2026',
-    changes: '• Chính thức phát hành bản Release 1.2.0 sau khi hoàn tất kiểm thử toàn bộ hệ thống và áp dụng đầy đủ các bản vá từ Demo → Beta → Pre-release.\n• Hiển thị Thông báo Release toàn thể ở Trang chủ và mở chuyên mục 🐛 Báo lỗi (Bug Report) ngay trên Forum để mọi thành viên cùng đóng góp báo cáo lỗi nếu phát sinh.\n• Thay thế toàn bộ hộp thoại xác nhận mặc định bằng hệ thống cửa sổ xác nhận trực quan và an toàn (đặc biệt cửa sổ Xóa lớp có xem trước tác động, tự động gỡ classId học sinh và tùy chọn dọn dữ liệu điểm/trật tự/chat).\n• Nâng cấp cảnh báo 2 lớp trước khi xóa vĩnh viễn lớp học, môn học, tài khoản hoặc reset dữ liệu toàn lớp.'
+    changes: '• Chính thức phát hành bản Release 1.2.0 sau khi hoàn tất kiểm thử toàn bộ hệ thống và áp dụng đầy đủ các bản vá từ Demo → Beta → Pre-release.\n• Hiển thị Thông báo Release toàn thể ở Trang chủ và mở chuyên mục Báo lỗi (Bug Report) ngay trên Forum để mọi thành viên cùng đóng góp báo cáo lỗi nếu phát sinh.\n• Thay thế toàn bộ hộp thoại xác nhận mặc định bằng hệ thống cửa sổ xác nhận trực quan và an toàn (đặc biệt cửa sổ Xóa lớp có xem trước tác động, tự động gỡ classId học sinh và tùy chọn dọn dữ liệu điểm/trật tự/chat).\n• Nâng cấp cảnh báo 2 lớp trước khi xóa vĩnh viễn lớp học, môn học, tài khoản hoặc reset dữ liệu toàn lớp.'
   },
   {
     version: 'New function 1.1.5',
     topic: 'Tổ trưởng kiểm tra điểm tổ viên & Báo cáo sai điểm gửi Lớp trưởng trở lên',
     date: '04/12/2026',
-    changes: '• Tổ trưởng khi xem Bảng điểm được gợi ý nhanh danh sách các thành viên trong tổ để kiểm tra và đối chiếu từng con điểm đã nhập.\n• Bổ sung nút "🚨 Báo cáo sai điểm" (trên thanh thông tin & từng dòng môn học), tự điền cột điểm hiện tại để Tổ trưởng gửi chi tiết sai lệch.\n• Thông báo báo cáo được gửi real-time tới Lớp trưởng, Giáo viên, Modder và Admin qua chuông thông báo trên thanh điều hướng, thông báo nổi (Toast) và Bảng Báo Cáo Sai Điểm ở Trang chủ.\n• Lớp trưởng trở lên có thể bấm nhảy thẳng tới bảng điểm học sinh liên quan, đánh dấu "Đã xử lý" hoặc "Bỏ qua".'
+    changes: '• Tổ trưởng khi xem Bảng điểm được gợi ý nhanh danh sách các thành viên trong tổ để kiểm tra và đối chiếu từng con điểm đã nhập.\n• Bổ sung nút "Báo cáo sai điểm" (trên thanh thông tin & từng dòng môn học), tự điền cột điểm hiện tại để Tổ trưởng gửi chi tiết sai lệch.\n• Thông báo báo cáo được gửi real-time tới Lớp trưởng, Giáo viên, Modder và Admin qua chuông thông báo trên thanh điều hướng, thông báo nổi (Toast) và Bảng Báo Cáo Sai Điểm ở Trang chủ.\n• Lớp trưởng trở lên có thể bấm nhảy thẳng tới bảng điểm học sinh liên quan, đánh dấu "Đã xử lý" hoặc "Bỏ qua".'
   },
   {
     version: 'Account patch 1.1.1',
@@ -1888,7 +1960,7 @@ const DEFAULT_UPDATE_LOGS = [
     version: 'pre-release 1.0.1',
     topic: 'Hoàn thiện tiền phát hành — Trang 404, Sửa lỗi nhanh, Devlog, Cam kết & Tối ưu giao diện',
     date: '04/12/2026',
-    changes: '• Bổ sung nhật ký đầy đủ các bản Demo & Beta trước đó kèm chủ đề.\n• Tăng kích thước & độ tương phản dòng cảnh báo SMAS trên bảng điểm và tệp xuất.\n• Tinh chỉnh lại bố cục thẻ, thanh điều hướng và khoảng cách giao diện tổng thể.\n• Thêm công cụ 🔧 Sửa lỗi nhanh (kiểm tra kết nối, đồng bộ dữ liệu, reconnect realtime, khôi phục phiên).\n• Thêm trang báo lỗi 404 (cả đường dẫn trực tiếp lẫn SPA fallback).\n• Cập nhật Điều khoản & Thỏa thuận sử dụng, thêm Cam kết của tác giả và Devlog đội ngũ (Raumania Le^ & Antigravity models).'
+    changes: '• Bổ sung nhật ký đầy đủ các bản Demo & Beta trước đó kèm chủ đề.\n• Tăng kích thước & độ tương phản dòng cảnh báo SMAS trên bảng điểm và tệp xuất.\n• Tinh chỉnh lại bố cục thẻ, thanh điều hướng và khoảng cách giao diện tổng thể.\n• Thêm công cụ Sửa lỗi nhanh (kiểm tra kết nối, đồng bộ dữ liệu, reconnect realtime, khôi phục phiên).\n• Thêm trang báo lỗi 404 (cả đường dẫn trực tiếp lẫn SPA fallback).\n• Cập nhật Điều khoản & Thỏa thuận sử dụng, thêm Cam kết của tác giả và Devlog đội ngũ (Raumania Le^ & Antigravity models).'
   },
   {
     version: 'pre-release 1.0.0',
@@ -1977,7 +2049,7 @@ async function renderUpdateLogs() {
   container.innerHTML = `<div class="update-log-compact-list">` + visibleLogs.map((log, idx) => `
     <div class="update-log-compact-item">
       <div class="update-log-summary-row" onclick="toggleCompactLogDetail(${idx})">
-        <span style="font-weight:700;font-size:13.5px;color:var(--primary-dark)">📝 ${escapeHtml(log.topic)}</span>
+        <span style="font-weight:700;font-size:13.5px;color:var(--primary-dark)">${rmIcon('list', 14)} ${escapeHtml(log.topic)}</span>
         <div style="display:flex;gap:6px;align-items:center">
           <span class="version-pill-dark">${escapeHtml(log.version)}</span>
           ${log.date ? `<small class="text-muted">${escapeHtml(log.date)}</small>` : ''}
@@ -1995,7 +2067,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="Release 1.4.1" placeholder="VD: Release 1.4.1"/>
+        <input type="text" id="ul-version" class="form-input" value="Release 1.4.3" placeholder="VD: Release 1.4.3"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>
@@ -2026,7 +2098,7 @@ async function submitUpdateLog() {
   try {
     const res = await apiCall('/api/admin/update-logs', 'POST', { version, topic, changes });
     if (res.success) {
-      showToast('Đã thêm Update Log mới! 📝', 'success');
+      showToast('Đã thêm Update Log mới!', 'success');
       closeModal();
       renderUpdateLogs();
     } else {
@@ -2169,11 +2241,16 @@ document.addEventListener('keydown', (e) => {
 
 // ===== TOAST =====
 function showToast(message, type = 'info', duration = 3500) {
-  const icons = { success: '✅', error: '❌', warning: '⚠️', info: 'ℹ️' };
+  const icons = {
+    success: rmIcon('check', 16),
+    error: rmIcon('cross', 16),
+    warning: rmIcon('warning', 16),
+    info: rmIcon('about', 16)
+  };
   const container = document.getElementById('toast-container');
   const toast = document.createElement('div');
   toast.className = `toast toast-${type}`;
-  toast.innerHTML = `<span>${icons[type] || 'ℹ️'}</span><span>${message}</span>`;
+  toast.innerHTML = `<span class="rm-toast-ico">${icons[type] || rmIcon('about', 16)}</span><span>${message}</span>`;
   container.appendChild(toast);
   setTimeout(() => { toast.style.opacity = '0'; toast.style.transform = 'translateX(50px)'; setTimeout(() => toast.remove(), 300); }, duration);
 }

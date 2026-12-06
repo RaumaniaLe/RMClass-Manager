@@ -110,33 +110,33 @@ function renderSeatingMap(cls) {
       <div class="legend-item"><div class="legend-box" style="background:var(--bg);border:2px solid var(--border)"></div> Chỗ trống</div>
       ${staff ? '<div class="legend-item"><div class="legend-box" style="background:#FFF8E1;border:2px solid var(--secondary)"></div> Đang chọn</div>' : ''}
       <span style="margin-left:auto;color:var(--text-secondary);font-size:12px">
-        📐 Dãy 1: ${map.aisle1.rows}×${map.aisle1.cols} &nbsp;|&nbsp; Dãy 2: ${map.aisle2.rows}×${map.aisle2.cols}
+        ${rmIcon('ruler', 13)} Dãy 1: ${map.aisle1.rows}×${map.aisle1.cols} &nbsp;|&nbsp; Dãy 2: ${map.aisle2.rows}×${map.aisle2.cols}
       </span>
     </div>
 
     <div class="seating-mode-bar">
       <div class="seating-mode-tabs">
         <button type="button" class="seating-mode-btn ${mode === 'both-fit' ? 'active' : ''}" onclick="setSeatingViewMode('both-fit')">
-          🤏 Thu gọn 2 dãy
+          <i class="fas fa-compress-alt"></i> Thu gọn 2 dãy
         </button>
         <button type="button" class="seating-mode-btn ${mode === 'both-wide' ? 'active' : ''}" onclick="setSeatingViewMode('both-wide')">
-          🗺️ Cả 2 dãy (Chi tiết)
+          ${rmIcon('seating', 14)} Cả 2 dãy (Chi tiết)
         </button>
         <button type="button" class="seating-mode-btn ${mode === 'aisle-1' ? 'active' : ''}" onclick="setSeatingViewMode('aisle-1')">
-          📘 Dãy 1
+          <i class="fas fa-columns"></i> Dãy 1
         </button>
         <button type="button" class="seating-mode-btn ${mode === 'aisle-2' ? 'active' : ''}" onclick="setSeatingViewMode('aisle-2')">
-          📗 Dãy 2
+          <i class="fas fa-columns"></i> Dãy 2
         </button>
       </div>
-      <small class="text-muted">${mode === 'both-fit' ? '👆 Nhấn vào ghế bất kỳ để xem chi tiết / gán chỗ' : mode === 'both-wide' ? '↔️ Vuốt ngang để xem đầy đủ 2 dãy' : '🪑 Đang phóng to từng dãy'}</small>
+      <small class="text-muted">${mode === 'both-fit' ? 'Nhấn vào ghế bất kỳ để xem chi tiết / gán chỗ' : mode === 'both-wide' ? 'Vuốt ngang để xem đầy đủ 2 dãy' : 'Đang phóng to từng dãy'}</small>
     </div>
 
     <div class="classroom-map">
       <div class="classroom-stage ${stageClass}">
         <div class="classroom-top">
-          <div class="chalkboard-banner">🪧 BẢNG ĐEN / MÀN CHIẾU LỚP HỌC</div>
-          <div class="teacher-desk">🪑 BỤC GIẢNG — BÀN GIÁO VIÊN</div>
+          <div class="chalkboard-banner">${rmIcon('board', 16)} BẢNG ĐEN / MÀN CHIẾU LỚP HỌC</div>
+          <div class="teacher-desk">${rmIcon('desk', 15)} BỤC GIẢNG — BÀN GIÁO VIÊN</div>
         </div>
         <div class="seating-aisles-container">
           ${aislesHtml}
@@ -179,7 +179,7 @@ function renderAisleGrid(aisleNum, title, aisleConf, seats, staff, mode = 'both-
       const seat = seats[seatKey] || (aisleNum === 1 ? seats[`r${r}_c${c}`] : null);
       const uid = seat?.uid;
       const user = uid ? allUsers[uid] : null;
-      const roleIcon = user?.classRole ? '⭐' : '';
+      const roleIcon = user?.classRole ? rmIcon('star', 11, 'rm-role-ico') : '';
       const coordLabel = mode === 'both-fit' ? `${r + 1}-${c + 1}` : `H${r + 1}-C${c + 1}`;
       const displayName = user ? formatShortSeatName(user.fullName || user.email, mode) : '';
 
@@ -195,10 +195,10 @@ function renderAisleGrid(aisleNum, title, aisleConf, seats, staff, mode = 'both-
         title="${user ? `${escapeHtml(user.fullName || user.email)}${user.classRole ? ` (${escapeHtml(getClassRoleLabel(user.classRole))})` : ''}` : `Dãy ${aisleNum} - Hàng ${r + 1}, Cột ${c + 1}`}">
         <span class="seat-num">${coordLabel}</span>
         ${uid && user ? `
-          <span class="seat-avatar">${renderAvatarHtml(user, '🎓')}</span>
+          <span class="seat-avatar">${renderAvatarHtml(user, 'student')}</span>
           <span class="seat-name">${roleIcon}${escapeHtml(displayName)}</span>
-          ${user.nickname ? `<span class="seat-nickname">🏷️ ${escapeHtml(truncate(user.nickname, 10))}</span>` : ''}
-        ` : `<span class="seat-empty-icon">💺</span><span class="seat-name seat-empty-label">Trống</span>`}
+          ${user.nickname ? `<span class="seat-nickname">${rmIcon('tag', 10)} ${escapeHtml(truncate(user.nickname, 10))}</span>` : ''}
+        ` : `<span class="seat-empty-icon">${rmIcon('seat', 18)}</span><span class="seat-name seat-empty-label">Trống</span>`}
       </div>`;
     }
   }
@@ -213,14 +213,14 @@ function openSeatStudentModal(uid, aisleNum, r, c) {
   openModal(`
     <div class="modal-title"><i class="fas fa-chair"></i> Thông Tin Vị Trí Ngồi</div>
     <div style="display:flex;align-items:center;gap:14px;background:#F4F8FB;padding:14px;border-radius:10px;border:1px solid var(--border-light);margin-bottom:14px">
-      <div class="podium-avatar" style="width:52px;height:52px;font-size:24px">${renderAvatarHtml(u, '🎓')}</div>
+      <div class="podium-avatar" style="width:52px;height:52px;font-size:24px">${renderAvatarHtml(u, 'student')}</div>
       <div>
         <div style="font-size:16px;font-weight:800;color:var(--primary-dark)">${escapeHtml(u.fullName || u.email)}</div>
         <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">
-          ${u.classRole ? getClassRoleBadge(u.classRole) : '<span class="badge badge-primary">🎓 Thành viên</span>'}
-          ${u.nickname ? `<span class="nickname-badge" style="margin:0">🏷️ ${escapeHtml(u.nickname)}</span>` : ''}
+          ${u.classRole ? getClassRoleBadge(u.classRole) : `<span class="badge badge-primary">${rmIcon('student', 13)} Thành viên</span>`}
+          ${u.nickname ? `<span class="nickname-badge" style="margin:0">${rmIcon('tag', 11)} ${escapeHtml(u.nickname)}</span>` : ''}
         </div>
-        <div class="text-muted" style="margin-top:6px">📍 Dãy ${aisleNum} — Hàng ${r + 1}, Cột ${c + 1}</div>
+        <div class="text-muted" style="margin-top:6px">${rmIcon('mapPin', 13)} Dãy ${aisleNum} — Hàng ${r + 1}, Cột ${c + 1}</div>
       </div>
     </div>
     <div class="form-actions">
@@ -264,7 +264,7 @@ function adminClickSeat(aisle, row, col, seatKey, currentUid) {
   const panel = document.getElementById('seat-assignment-panel');
   panel.innerHTML = `
     <p style="font-size:14px;font-weight:600;margin-bottom:12px">
-      📍 Dãy ${aisle} — Hàng ${row + 1}, Cột ${col + 1}
+      ${rmIcon('mapPin', 14)} Dãy ${aisle} — Hàng ${row + 1}, Cột ${col + 1}
       ${currentStudent ? ` &nbsp;|&nbsp; Đang ngồi: <span style="color:var(--primary)">${currentStudent.fullName || currentStudent.email}</span> ${getClassRoleBadge(currentStudent.classRole)}` : ''}
     </p>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
@@ -298,7 +298,7 @@ async function assignSeat(aisle, row, col) {
       aisle, row, col, uid: uid || null
     });
     if (res.success) {
-      showToast(uid ? 'Đã gán học sinh vào ghế! 🪑' : 'Đã xóa học sinh khỏi ghế!', 'success');
+      showToast(uid ? 'Đã gán học sinh vào ghế!' : 'Đã xóa học sinh khỏi ghế!', 'success');
       document.getElementById('seat-assignment-panel').innerHTML = '<p class="text-muted">Nhấn vào ghế để gán học sinh hoặc mở bảng điểm</p>';
       document.querySelectorAll('.seat-cell.selected').forEach(el => el.classList.remove('selected'));
     } else {
@@ -336,7 +336,7 @@ function openSeatingConfig() {
   openModal(`
     <div class="modal-title"><i class="fas fa-th"></i> Cấu hình sơ đồ 2 dãy</div>
     <div style="background:#F8FBFF;padding:12px;border-radius:8px;margin-bottom:14px">
-      <strong style="color:var(--primary-dark);display:block;margin-bottom:8px">📘 Dãy 1 (Bên trái)</strong>
+      <strong style="color:var(--primary-dark);display:block;margin-bottom:8px"><i class="fas fa-columns"></i> Dãy 1 (Bên trái)</strong>
       <div class="form-row">
         <div class="form-group">
           <label>Số hàng (Dãy 1)</label>
@@ -349,7 +349,7 @@ function openSeatingConfig() {
       </div>
     </div>
     <div style="background:#F8FBFF;padding:12px;border-radius:8px;margin-bottom:14px">
-      <strong style="color:var(--primary-dark);display:block;margin-bottom:8px">📗 Dãy 2 (Bên phải)</strong>
+      <strong style="color:var(--primary-dark);display:block;margin-bottom:8px"><i class="fas fa-columns"></i> Dãy 2 (Bên phải)</strong>
       <div class="form-row">
         <div class="form-group">
           <label>Số hàng (Dãy 2)</label>
@@ -393,7 +393,7 @@ async function saveSeatingConfig() {
       seats: existingSeats
     });
     if (res.success) {
-      showToast(`Đã cập nhật sơ đồ 2 dãy thành công! ✅`, 'success');
+      showToast('Đã cập nhật sơ đồ 2 dãy thành công!', 'success');
       closeModal();
     } else {
       showToast('Lỗi: ' + res.message, 'error');

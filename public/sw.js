@@ -1,5 +1,5 @@
 // sw.js — Service Worker cho RMClass Manager PWA (Network-first, không cache API)
-const CACHE_NAME = 'rmclass-shell-v1.4.1';
+const CACHE_NAME = 'rmclass-shell-v1.4.3';
 const OFFLINE_SHELL = [
   '/',
   '/index.html',
@@ -7,6 +7,7 @@ const OFFLINE_SHELL = [
   '/404.html',
   '/manifest.json',
   '/css/main.css',
+  '/js/icons.js',
   '/icons/icon-192.png',
   '/icons/icon-512.png'
 ];

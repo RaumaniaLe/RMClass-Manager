@@ -44,8 +44,8 @@
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },
     {
-      "name": "Giải trí Long MX",
-      "short_name": "Giải trí",
+      "name": "Giải trí & Nghe nhạc",
+      "short_name": "Nhạc & Cười",
       "url": "/?page=entertainment",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     }

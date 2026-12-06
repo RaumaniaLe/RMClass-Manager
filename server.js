@@ -56,7 +56,7 @@ app.use('/api', async (req, res, next) => {
     req.path.startsWith('/auth/register') ||
     req.path.startsWith('/firebase-config') ||
     req.path.startsWith('/health') ||
-    (req.method === 'GET' && (req.path === '/entertainment' || req.path === '/entertainment/' || req.path === '/entertainment/minigames/status'))
+    (req.method === 'GET' && (req.path === '/entertainment' || req.path === '/entertainment/' || req.path === '/entertainment/minigames/status' || req.path === '/entertainment/music'))
   ) {
     return next();
   }
@@ -137,7 +137,7 @@ app.get('/api/health', async (req, res) => {
     success: true,
     status: maintenanceMode ? 'maintenance' : 'ok',
     maintenanceMode,
-    version: 'Release 1.4.1',
+    version: 'Release 1.4.3',
     timestamp: Date.now()
   });
 });

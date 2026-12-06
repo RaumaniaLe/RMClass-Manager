@@ -23,10 +23,10 @@ async function loadForumPosts() {
       cachedForumPosts = res.posts || [];
       renderForumPosts();
     } else {
-      document.getElementById('forum-content').innerHTML = `<div class="empty-state"><span>⚠️</span><p>${escapeHtml(res.message)}</p></div>`;
+      document.getElementById('forum-content').innerHTML = `<div class="empty-state">${rmIconBadge('warning', 'amber', 26)}<p>${escapeHtml(res.message)}</p></div>`;
     }
   } catch {
-    document.getElementById('forum-content').innerHTML = `<div class="empty-state"><span>⚠️</span><p>Không tải được bài viết Forum!</p></div>`;
+    document.getElementById('forum-content').innerHTML = `<div class="empty-state">${rmIconBadge('warning', 'amber', 26)}<p>Không tải được bài viết Forum!</p></div>`;
   }
 }
 
@@ -40,7 +40,7 @@ function renderForumPosts() {
   if (list.length === 0) {
     container.innerHTML = `
       <div class="empty-state">
-        <span>📝</span>
+        ${rmIconBadge('forum', 'cyan', 26)}
         <p>Chưa có bài viết nào trong mục này. Hãy bấm "Đăng bài viết" để chia sẻ cùng lớp!</p>
       </div>
     `;
@@ -67,14 +67,14 @@ function renderForumPosts() {
           : 'badge-danger';
 
     const roleTag = post.authorRole === 'admin'
-      ? '<span class="role-badge role-admin">👑 Admin</span>'
+      ? `<span class="role-badge role-admin">${rmRoleIcon('admin', 11)} Admin</span>`
       : post.authorRole === 'modder'
-        ? '<span class="role-badge role-modder">🛡️ Modder</span>'
+        ? `<span class="role-badge role-modder">${rmRoleIcon('modder', 11)} Modder</span>`
         : post.authorRole === 'teacher'
-          ? '<span class="role-badge role-teacher">👩‍🏫 Giáo viên</span>'
+          ? `<span class="role-badge role-teacher">${rmRoleIcon('teacher', 11)} Giáo viên</span>`
           : post.authorClassRole
             ? getClassRoleBadge(post.authorClassRole)
-            : '<span class="role-badge role-student">🎓 Học sinh</span>';
+            : `<span class="role-badge role-student">${rmRoleIcon('student', 11)} Học sinh</span>`;
 
     const imageHtml = post.image
       ? `<div class="forum-post-image-wrap"><img src="${escapeHtml(post.image)}" alt="Ảnh bài viết" class="forum-post-image" loading="lazy" onclick="openForumImageZoom(this.src)"/></div>`
@@ -84,16 +84,16 @@ function renderForumPosts() {
       <div class="forum-post-card">
         <div class="forum-post-header">
           <div style="display:flex;align-items:center;gap:10px">
-            <div class="podium-avatar" style="width:40px;height:40px">${renderAvatarHtml(authorObj, '🎓')}</div>
+            <div class="podium-avatar" style="width:40px;height:40px">${renderAvatarHtml(authorObj, 'student')}</div>
             <div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                 <strong>${escapeHtml(post.authorName || 'Thành viên')}</strong>
-                ${authorObj?.nickname ? `<span class="nickname-badge" style="padding:1px 6px;font-size:10px">🏷️ ${escapeHtml(authorObj.nickname)}</span>` : ''}
+                ${authorObj?.nickname ? `<span class="nickname-badge" style="padding:1px 6px;font-size:10px">${rmIcon('tag', 10)} ${escapeHtml(authorObj.nickname)}</span>` : ''}
                 ${roleTag}
               </div>
               <div class="text-muted" style="font-size:11.5px">
-                🕒 ${new Date(post.createdAt).toLocaleString('vi-VN')}
-                ${post.classId && allClasses[post.classId] ? ` • 🏫 Lớp ${escapeHtml(allClasses[post.classId].name)}` : ''}
+                ${rmIcon('clock', 11)} ${new Date(post.createdAt).toLocaleString('vi-VN')}
+                ${post.classId && allClasses[post.classId] ? ` • ${rmIcon('school', 11)} Lớp ${escapeHtml(allClasses[post.classId].name)}` : ''}
               </div>
             </div>
           </div>
@@ -153,11 +153,11 @@ function openCreateForumPostModal(defaultCategory = 'Hỏi bài') {
       <div class="form-group">
         <label>Chủ đề</label>
         <select id="forum-post-cat" class="form-select" style="width:100%">
-          <option value="Hỏi bài" ${defaultCategory === 'Hỏi bài' ? 'selected' : ''}>📘 Hỏi bài</option>
-          <option value="Thảo luận" ${defaultCategory === 'Thảo luận' ? 'selected' : ''}>💬 Thảo luận</option>
-          <option value="Chia sẻ" ${defaultCategory === 'Chia sẻ' ? 'selected' : ''}>📚 Chia sẻ</option>
-          <option value="Góp ý" ${defaultCategory === 'Góp ý' ? 'selected' : ''}>💡 Góp ý</option>
-          <option value="Báo lỗi" ${defaultCategory === 'Báo lỗi' ? 'selected' : ''}>🐛 Báo lỗi (Bug Report)</option>
+          <option value="Hỏi bài" ${defaultCategory === 'Hỏi bài' ? 'selected' : ''}>Hỏi bài</option>
+          <option value="Thảo luận" ${defaultCategory === 'Thảo luận' ? 'selected' : ''}>Thảo luận</option>
+          <option value="Chia sẻ" ${defaultCategory === 'Chia sẻ' ? 'selected' : ''}>Chia sẻ</option>
+          <option value="Góp ý" ${defaultCategory === 'Góp ý' ? 'selected' : ''}>Góp ý</option>
+          <option value="Báo lỗi" ${defaultCategory === 'Báo lỗi' ? 'selected' : ''}>Báo lỗi (Bug Report)</option>
         </select>
       </div>
       <div class="form-group">
@@ -281,7 +281,7 @@ async function submitForumPost() {
     const res = await apiCall('/api/forum', 'POST', { title, content, category, classId, image: pendingForumImage });
     if (res.success) {
       pendingForumImage = '';
-      showToast('Đã đăng bài viết lên Forum! 🎉', 'success');
+      showToast('Đã đăng bài viết lên Forum!', 'success');
       closeModal();
       await loadForumPosts();
     } else {

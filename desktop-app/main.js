@@ -79,12 +79,12 @@ function buildAppMenu() {
           }
         },
         {
-          label: 'Giới thiệu RMClass Desktop 1.4.1',
+          label: 'Giới thiệu RMClass Desktop 1.4.3',
           click: () => {
             dialog.showMessageBox(mainWindow, {
               type: 'info',
               title: 'RMClass Desktop App',
-              message: 'RMClass Manager — Desktop App (Release 1.4.1)',
+              message: 'RMClass Manager — Desktop App (Release 1.4.3)',
               detail: `Tác giả: Raumania Le^\nMáy chủ đang kết nối: ${getEffectiveServerUrl() || 'Chưa cấu hình'}`
             });
           }

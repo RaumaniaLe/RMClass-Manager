@@ -8,7 +8,7 @@ let cachedAdminSettingsSnapshot = null;
 function initAdminPage() {
   if (!isStaff()) {
     document.getElementById('staff-command-banner-wrap').innerHTML = '';
-    document.getElementById('admin-content').innerHTML = `<div class="empty-state"><span>🔒</span><p>Bạn không có quyền truy cập trang này!</p></div>`;
+    document.getElementById('admin-content').innerHTML = `<div class="empty-state">${rmIconBadge('lock', 'amber', 26)}<p>Bạn không có quyền truy cập trang này!</p></div>`;
     return;
   }
   const defaultTab = currentUser?.role === 'teacher' ? 'grades-manage' : 'classes';
@@ -53,7 +53,7 @@ async function renderStaffCommandBanner() {
   const pendingReports = typeof gradeReportsPendingCount === 'number' ? gradeReportsPendingCount : 0;
   const isAdm = isAdmin();
   const isMod = isModOrAdmin() && !isAdm;
-  const roleTitle = isAdm ? '👑 Trung Tâm Điều Hành Admin' : isMod ? '🛡️ Bảng Điều Hành Modder' : '👩‍🏫 Không Gian Làm Việc Giáo Viên';
+  const roleTitle = isAdm ? `${rmRoleIcon('admin', 20)} Trung Tâm Điều Hành Admin` : isMod ? `${rmRoleIcon('modder', 20)} Bảng Điều Hành Modder` : `${rmRoleIcon('teacher', 20)} Không Gian Làm Việc Giáo Viên`;
   const roleDesc = isAdm
     ? 'Quản trị toàn hệ thống, bật/tắt nhanh chế độ vận hành, bảo mật 3 lớp & kiểm soát tài khoản tập trung.'
     : isMod
@@ -83,20 +83,20 @@ async function renderStaffCommandBanner() {
       </div>
 
       <div class="staff-command-pills">
-        <span class="staff-status-chip" onclick="switchAdminTab('classes')">🏫 ${classesCount} Lớp học</span>
-        <span class="staff-status-chip" onclick="switchAdminTab('students')">🎓 ${studentsCount} Học sinh ${unassignedCount ? `(${unassignedCount} chưa xếp lớp)` : ''}</span>
+        <span class="staff-status-chip" onclick="switchAdminTab('classes')">${rmIcon('school', 13)} ${classesCount} Lớp học</span>
+        <span class="staff-status-chip" onclick="switchAdminTab('students')">${rmIcon('student', 13)} ${studentsCount} Học sinh ${unassignedCount ? `(${unassignedCount} chưa xếp lớp)` : ''}</span>
         <span class="staff-status-chip ${pendingReports > 0 ? 'warn' : ''}" onclick="openGradeReportsModal()">
-          🚨 ${pendingReports} Báo cáo sai điểm chờ xử lý
+          ${rmIcon('report', 13)} ${pendingReports} Báo cáo sai điểm chờ xử lý
         </span>
-        <span class="staff-status-chip" onclick="navigateTo('seating')">🗺️ Mở Sơ đồ lớp</span>
+        <span class="staff-status-chip" onclick="navigateTo('seating')">${rmIcon('seating', 13)} Mở Sơ đồ lớp</span>
         ${isAdm ? `
           <span class="staff-status-chip ${s.maintenanceMode ? 'warn' : ''}" onclick="switchAdminTab('admin-tools')">
-            🚧 Bảo trì: ${s.maintenanceMode ? 'ĐANG BẬT' : 'Tắt'}
+            ${rmIcon('warning', 13)} Bảo trì: ${s.maintenanceMode ? 'ĐANG BẬT' : 'Tắt'}
           </span>
           <span class="staff-status-chip ${s.lockPrivilegedRegister ? 'warn' : ''}" onclick="switchAdminTab('admin-tools')">
-            🔐 Cổng TK: ${s.lockPrivilegedRegister ? 'Đang KHÓA' : 'Đang Mở'}
+            ${rmIcon('lock', 13)} Cổng TK: ${s.lockPrivilegedRegister ? 'Đang KHÓA' : 'Đang Mở'}
           </span>
-          <span class="staff-status-chip" onclick="openAdminAuditLogsModal()">📋 Nhật ký Admin</span>
+          <span class="staff-status-chip" onclick="openAdminAuditLogsModal()">${rmIcon('list', 13)} Nhật ký Admin</span>
         ` : ''}
       </div>
     </div>
@@ -132,7 +132,7 @@ function renderAdminClasses() {
           <div class="admin-section-title"><i class="fas fa-chalkboard"></i> Danh sách lớp học</div>
           <button class="btn-primary btn-sm" onclick="openCreateClass()"><i class="fas fa-plus"></i> Tạo lớp mới</button>
         </div>
-        ${classes.length === 0 ? `<div class="empty-state"><span>🏫</span><p>Chưa có lớp nào</p></div>` : `
+        ${classes.length === 0 ? `<div class="empty-state">${rmIconBadge('school', 'blue', 26)}<p>Chưa có lớp nào</p></div>` : `
         <div class="table-responsive">
           <table class="data-table">
             <thead><tr><th>Tên lớp</th><th>Mã lớp (GV+)</th><th>Năm học</th><th>Học sinh</th><th>Mô tả</th><th style="text-align:right">Thao tác</th></tr></thead>
@@ -186,7 +186,7 @@ async function regenerateClassCode(classId) {
     const res = await apiCall(`/api/class/${classId}/regenerate-code`, 'POST');
     if (res.success) {
       allClasses[classId].joinCode = res.joinCode;
-      showToast(`Đã đổi mã lớp mới: ${res.joinCode} 🔑`, 'success');
+      showToast(`Đã đổi mã lớp mới: ${res.joinCode}`, 'success');
       renderAdminClasses();
     } else {
       showToast('Lỗi: ' + res.message, 'error');
@@ -334,8 +334,8 @@ function renderAdminStudents() {
     <div class="admin-panel">
       <div class="admin-kpi-bar" style="margin-bottom:14px">
         <div class="admin-kpi-pill"><strong>${allStudents.length}</strong><span>Tổng học sinh</span></div>
-        <div class="admin-kpi-pill"><strong style="color:var(--success)">${assignedCount}</strong><span>🏫 Đã xếp lớp</span></div>
-        <div class="admin-kpi-pill"><strong style="color:${unassignedCount ? '#E65100' : 'var(--success)'}">${unassignedCount}</strong><span>⏳ Chưa vào lớp</span></div>
+        <div class="admin-kpi-pill"><strong style="color:var(--success)">${assignedCount}</strong><span>${rmIcon('school', 13)} Đã xếp lớp</span></div>
+        <div class="admin-kpi-pill"><strong style="color:${unassignedCount ? '#E65100' : 'var(--success)'}">${unassignedCount}</strong><span>${rmIcon('clock', 13)} Chưa vào lớp</span></div>
       </div>
 
       <div class="admin-section">
@@ -345,8 +345,8 @@ function renderAdminStudents() {
             <input type="text" id="stu-search" class="form-input" style="width:185px;padding:7px 11px" placeholder="Tìm tên, mã HS, biệt danh..." value="${escapeHtml(q)}" oninput="renderAdminStudents()"/>
             <select id="filter-class-students" class="form-select" onchange="adminStudentClassFilter=this.value; renderAdminStudents()">
               <option value="">Tất cả lớp</option>
-              <option value="__none__" ${classFilter === '__none__' ? 'selected' : ''}>⏳ Chưa xếp lớp (${unassignedCount})</option>
-              ${Object.values(allClasses).map(c => `<option value="${c.id}" ${classFilter === c.id ? 'selected' : ''}>🏫 ${escapeHtml(c.name)}</option>`).join('')}
+              <option value="__none__" ${classFilter === '__none__' ? 'selected' : ''}>Chưa xếp lớp (${unassignedCount})</option>
+              ${Object.values(allClasses).map(c => `<option value="${c.id}" ${classFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
             </select>
           </div>
         </div>
@@ -366,19 +366,19 @@ function renderAdminStudents() {
           </div>
         </div>
         
-        ${filtered.length === 0 ? `<div class="empty-state"><span>🎓</span><p>Không tìm thấy học sinh phù hợp bộ lọc</p></div>` : `
+        ${filtered.length === 0 ? `<div class="empty-state">${rmIconBadge('student', 'blue', 26)}<p>Không tìm thấy học sinh phù hợp bộ lọc</p></div>` : `
         <div class="table-responsive">
           <table class="data-table">
             <thead><tr><th>Học sinh</th><th>Mã HS</th><th>Email</th><th>Lớp</th><th>Chức vụ</th><th>Biệt danh</th><th style="text-align:right">Thao tác</th></tr></thead>
             <tbody>
               ${filtered.map(u => `
                 <tr>
-                  <td><strong>🎓 ${escapeHtml(u.fullName || '—')}</strong></td>
+                  <td><strong>${rmIcon('student', 13)} ${escapeHtml(u.fullName || '—')}</strong></td>
                   <td>${escapeHtml(u.studentCode || '—')}</td>
                   <td><small>${escapeHtml(u.email)}</small></td>
-                  <td>${u.classId && allClasses[u.classId] ? `<span class="badge badge-primary">🏫 ${escapeHtml(allClasses[u.classId].name)}</span>` : '<span class="badge badge-warning">Chưa có lớp</span>'}</td>
+                  <td>${u.classId && allClasses[u.classId] ? `<span class="badge badge-primary">${rmIcon('school', 12)} ${escapeHtml(allClasses[u.classId].name)}</span>` : '<span class="badge badge-warning">Chưa có lớp</span>'}</td>
                   <td>${u.classRole ? getClassRoleBadge(u.classRole) : '<span class="text-muted">Thành viên</span>'}</td>
-                  <td>${u.nickname ? `<span class="nickname-badge">🏷️ ${escapeHtml(u.nickname)}</span>` : '—'}</td>
+                  <td>${u.nickname ? `<span class="nickname-badge">${rmIcon('tag', 11)} ${escapeHtml(u.nickname)}</span>` : '—'}</td>
                   <td class="actions">
                     <button class="btn-secondary btn-sm" title="Xem nhanh bảng điểm" onclick="jumpToStudentGrades('${u.classId || ''}','${u.uid}')" ${!u.classId ? 'disabled style="opacity:0.4"' : ''}><i class="fas fa-table"></i></button>
                     ${isModOrAdmin() ? `<button class="btn-secondary btn-sm" title="Phân quyền ban cán sự" onclick="openSetClassRole('${u.uid}')"><i class="fas fa-user-tie"></i></button>` : ''}
@@ -421,7 +421,7 @@ async function addStudentToClass() {
       allUsers[uid] = { ...allUsers[uid], classId };
       if (allClasses[classId].students) allClasses[classId].students[uid] = { uid, joinedAt: Date.now() };
       else allClasses[classId].students = { [uid]: { uid, joinedAt: Date.now() } };
-      showToast('Đã thêm học sinh vào lớp! ✅', 'success');
+      showToast('Đã thêm học sinh vào lớp!', 'success');
       renderAdminStudents();
     } else { showToast('Lỗi: ' + res.message, 'error'); }
   } catch { showToast('Lỗi kết nối!', 'error'); }
@@ -463,7 +463,7 @@ function openSetClassRole(uid) {
       <label>Chọn chức vụ</label>
       <select id="class-role-select" class="form-select" style="width:100%" onchange="document.getElementById('class-role-custom-wrap').style.display = this.value==='__custom__' ? 'block' : 'none'">
         ${presetKeys.map(k => `<option value="${k}" ${u.classRole === k ? 'selected' : ''}>${CLASS_ROLES[k]}</option>`).join('')}
-        <option value="__custom__" ${isCustom ? 'selected' : ''}>✏️ Chức vụ khác (tự nhập)...</option>
+        <option value="__custom__" ${isCustom ? 'selected' : ''}>Chức vụ khác (tự nhập)...</option>
       </select>
     </div>
     <div class="form-group" id="class-role-custom-wrap" style="display:${isCustom ? 'block' : 'none'}">
@@ -484,7 +484,7 @@ async function saveClassRole(uid) {
     const res = await apiCall(`/api/admin/users/${uid}`, 'PUT', { classRole });
     if (res.success) {
       allUsers[uid] = { ...allUsers[uid], classRole };
-      showToast('Đã cập nhật chức vụ ban cán sự! 🎖️', 'success');
+      showToast('Đã cập nhật chức vụ ban cán sự!', 'success');
       closeModal();
       renderAdminStudents();
     } else {
@@ -536,7 +536,7 @@ function renderAdminGroups() {
             ${Object.values(allClasses).map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
           </select>
         </div>
-        <div id="groups-content"><div class="empty-state"><span>👥</span><p>Chọn lớp để quản lý tổ nhóm</p></div></div>
+        <div id="groups-content"><div class="empty-state">${rmIconBadge('users', 'blue', 26)}<p>Chọn lớp để quản lý tổ nhóm</p></div></div>
       </div>
     </div>
   `;
@@ -562,7 +562,7 @@ function loadGroupsForClass() {
         return `
           <div class="card" style="border-left:4px solid var(--primary)">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-              <strong style="font-size:15px">👥 ${group.name}</strong>
+              <strong style="font-size:15px">${rmIcon('users', 15)} ${group.name}</strong>
               <div style="display:flex;gap:6px">
                 <button class="btn-icon" onclick="openEditGroup('${classId}','${group.id}','${group.name}')"><i class="fas fa-edit" style="color:var(--primary)"></i></button>
                 <button class="btn-icon" onclick="deleteGroup('${classId}','${group.id}')"><i class="fas fa-trash" style="color:var(--danger)"></i></button>
@@ -572,7 +572,7 @@ function loadGroupsForClass() {
               ${members.length === 0 ? '<p class="text-muted">Chưa có thành viên</p>' : 
                 members.map(m => `
                   <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border-light)">
-                    <span style="font-size:13px">🎓 ${m.fullName||m.email}</span>
+                    <span style="font-size:13px">${rmIcon('student', 13)} ${m.fullName||m.email}</span>
                     <button class="btn-icon" onclick="removeMemberFromGroup('${classId}','${group.id}','${m.uid}')">
                       <i class="fas fa-times" style="color:var(--danger);font-size:12px"></i>
                     </button>
@@ -588,7 +588,7 @@ function loadGroupsForClass() {
           </div>
         `;
       }).join('')}
-      ${groups.length === 0 ? '<div class="empty-state"><span>👥</span><p>Chưa có tổ nào</p></div>' : ''}
+      ${groups.length === 0 ? `<div class="empty-state">${rmIconBadge('users', 'blue', 26)}<p>Chưa có tổ nào</p></div>` : ''}
     </div>
   `;
 }
@@ -691,7 +691,7 @@ function renderAdminSubjects() {
         </div>
         ${subjects.length === 0 ? `
           <div class="empty-state">
-            <span>📚</span>
+            ${rmIconBadge('subjects', 'blue', 26)}
             <p>Chưa có môn học. Nhấn "Khởi tạo môn học mặc định" để thêm tất cả môn theo chương trình!</p>
           </div>` :
           `<div class="table-responsive"><table class="data-table">
@@ -700,7 +700,7 @@ function renderAdminSubjects() {
               ${subjects.map(sub => `
                 <tr>
                   <td><strong>${sub.name}</strong></td>
-                  <td>${sub.type === 'score' ? '<span class="badge badge-primary">📊 Điểm số</span>' : '<span class="badge badge-success">✅ Đạt/Chưa đạt</span>'}</td>
+                  <td>${sub.type === 'score' ? `<span class="badge badge-primary">${rmIcon('grades', 12)} Điểm số</span>` : `<span class="badge badge-success">${rmIcon('check', 12)} Đạt/Chưa đạt</span>`}</td>
                   <td>${formatSubjectCols(sub, 1)}</td>
                   <td>${formatSubjectCols(sub, 2)}</td>
                   <td class="actions">
@@ -728,7 +728,7 @@ async function initDefaultSubjectsAdmin() {
   try {
     const res = await apiCall('/api/admin/init-subjects', 'POST');
     if (res.success) {
-      showToast('Khởi tạo 11 môn học thành công! 🎉', 'success');
+      showToast('Khởi tạo 11 môn học thành công!', 'success');
       const subRes = await fetch('/api/admin/subjects');
       if (subRes.ok) { const d = await subRes.json(); allSubjects = d.subjects || {}; }
       renderAdminSubjects();
@@ -777,11 +777,11 @@ function renderAdminGrades() {
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
             <select id="ag-class" class="form-select" onchange="loadQuickSubjectGradeTable()">
               <option value="">-- Chọn lớp --</option>
-              ${classList.map(c => `<option value="${c.id}" ${c.id === defaultClassId ? 'selected' : ''}>🏫 ${escapeHtml(c.name)}</option>`).join('')}
+              ${classList.map(c => `<option value="${c.id}" ${c.id === defaultClassId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
             </select>
             <select id="ag-sem" class="form-select" onchange="loadQuickSubjectGradeTable()">
-              <option value="1">📘 Học kỳ 1</option>
-              <option value="2">📗 Học kỳ 2</option>
+              <option value="1">Học kỳ 1</option>
+              <option value="2">Học kỳ 2</option>
             </select>
             <button type="button" class="btn-success btn-sm" onclick="openClassExportModal('excel', document.getElementById('ag-class')?.value)">
               <i class="fas fa-file-excel"></i> Xuất Excel lớp
@@ -792,11 +792,11 @@ function renderAdminGrades() {
           </div>
         </div>
 
-        ${subjects.length === 0 ? `<div class="empty-state"><span>📚</span><p>Chưa có môn học. Hãy sang tab Môn học để khởi tạo!</p></div>` : `
+        ${subjects.length === 0 ? `<div class="empty-state">${rmIconBadge('subjects', 'blue', 26)}<p>Chưa có môn học. Hãy sang tab Môn học để khởi tạo!</p></div>` : `
           <div class="subject-pill-bar" id="ag-subject-pills">
             ${subjects.map(s => `
               <button type="button" class="subject-pill ${s.id === quickSubjectId ? 'active' : ''}" onclick="selectQuickSubject('${s.id}')">
-                ${s.type === 'pass_fail' ? '✅' : '📊'} ${escapeHtml(s.name)}
+                ${s.type === 'pass_fail' ? rmIcon('check', 13) : rmIcon('grades', 13)} ${escapeHtml(s.name)}
               </button>
             `).join('')}
           </div>
@@ -804,7 +804,7 @@ function renderAdminGrades() {
 
         <div id="ag-progress-wrap"></div>
         <div id="ag-grades-area">
-          <div class="empty-state"><span>✏️</span><p>Chọn lớp và môn học để nhập điểm từ trên xuống dưới</p></div>
+          <div class="empty-state">${rmIconBadge('edit', 'blue', 26)}<p>Chọn lớp và môn học để nhập điểm từ trên xuống dưới</p></div>
         </div>
       </div>
     </div>
@@ -849,11 +849,11 @@ function refreshQuickGradeStats() {
     wrap.innerHTML = `
       <div class="grade-progress-box">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px">
-          <strong>📊 Tiến độ ${escapeHtml(sub.name)} — Lớp ${escapeHtml(cls.name)} (HK${sem}): ${gradedCount}/${total} HS (${pct}%)</strong>
+          <strong>${rmIcon('grades', 14)} Tiến độ ${escapeHtml(sub.name)} — Lớp ${escapeHtml(cls.name)} (HK${sem}): ${gradedCount}/${total} HS (${pct}%)</strong>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <span class="badge badge-success">✅ Đạt: ${dat}</span>
-            <span class="badge badge-danger">❌ Chưa đạt: ${chuaDat}</span>
-            <span class="badge">⏳ Chưa đánh giá: ${Math.max(0, total - gradedCount)}</span>
+            <span class="badge badge-success">${rmIcon('check', 12)} Đạt: ${dat}</span>
+            <span class="badge badge-danger">${rmIcon('cross', 12)} Chưa đạt: ${chuaDat}</span>
+            <span class="badge">${rmIcon('clock', 12)} Chưa đánh giá: ${Math.max(0, total - gradedCount)}</span>
           </div>
         </div>
         <div class="grade-progress-track"><div class="grade-progress-fill" style="width:${pct}%"></div></div>
@@ -881,12 +881,12 @@ function refreshQuickGradeStats() {
   wrap.innerHTML = `
     <div class="grade-progress-box">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px">
-        <strong>📈 Tiến độ ${escapeHtml(sub.name)} — Lớp ${escapeHtml(cls.name)} (HK${sem}): ${gradedCount}/${total} HS (${pct}%) • TB Lớp: <span style="color:var(--primary)">${classAvg}</span></strong>
+        <strong>${rmIcon('grades', 14)} Tiến độ ${escapeHtml(sub.name)} — Lớp ${escapeHtml(cls.name)} (HK${sem}): ${gradedCount}/${total} HS (${pct}%) • TB Lớp: <span style="color:var(--primary)">${classAvg}</span></strong>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <span class="badge badge-success">🌟 ≥8.0: ${gioi}</span>
-          <span class="badge badge-primary">📘 6.5–7.9: ${kha}</span>
-          <span class="badge badge-warning">📙 5.0–6.4: ${dat}</span>
-          <span class="badge badge-danger">🔻 &lt;5.0: ${chuaDat}</span>
+          <span class="badge badge-success">${rmIcon('star', 12)} ≥8.0: ${gioi}</span>
+          <span class="badge badge-primary">6.5–7.9: ${kha}</span>
+          <span class="badge badge-warning">5.0–6.4: ${dat}</span>
+          <span class="badge badge-danger">&lt;5.0: ${chuaDat}</span>
         </div>
       </div>
       <div class="grade-progress-track"><div class="grade-progress-fill" style="width:${pct}%"></div></div>
@@ -919,7 +919,7 @@ async function loadQuickSubjectGradeTable() {
 
   if (!classId || !sub) {
     if (progWrap) progWrap.innerHTML = '';
-    area.innerHTML = `<div class="empty-state"><span>✏️</span><p>Vui lòng chọn lớp và môn học</p></div>`;
+    area.innerHTML = `<div class="empty-state">${rmIconBadge('edit', 'blue', 26)}<p>Vui lòng chọn lớp và môn học</p></div>`;
     return;
   }
 
@@ -930,11 +930,11 @@ async function loadQuickSubjectGradeTable() {
 
   if (studentUids.length === 0) {
     if (progWrap) progWrap.innerHTML = '';
-    area.innerHTML = `<div class="empty-state"><span>🎓</span><p>Lớp ${escapeHtml(cls?.name || '')} chưa có học sinh nào!</p></div>`;
+    area.innerHTML = `<div class="empty-state">${rmIconBadge('student', 'blue', 26)}<p>Lớp ${escapeHtml(cls?.name || '')} chưa có học sinh nào!</p></div>`;
     return;
   }
 
-  area.innerHTML = `<div class="empty-state"><span>⏳</span><p>Đang tải danh sách điểm môn ${escapeHtml(sub.name)}...</p></div>`;
+  area.innerHTML = `<div class="empty-state">${rmIconBadge('refresh', 'blue', 26)}<p>Đang tải danh sách điểm môn ${escapeHtml(sub.name)}...</p></div>`;
 
   const res = await apiCall(`/api/grades/${classId}`);
   const allGrades = res.grades || {};
@@ -983,7 +983,7 @@ async function loadQuickSubjectGradeTable() {
           <input type="checkbox" id="ag-missing-only" onchange="filterQuickGradeRows()"/> Chỉ hiện HS chưa có kết quả
         </label>
       </div>
-      <span class="badge badge-success">💡 Enter: xuống dòng cùng cột • Tab: sang ô kế</span>
+      <span class="badge badge-success">${rmIcon('lightbulb', 12)} Enter: xuống dòng cùng cột • Tab: sang ô kế</span>
     </div>
     <div class="grades-wrapper">
       <table class="grades-table" id="quick-grade-table">
@@ -1031,7 +1031,7 @@ let lastFilteredAccounts = [];
 
 function renderAdminAccounts() {
   if (!isModOrAdmin()) {
-    document.getElementById('admin-content').innerHTML = `<div class="empty-state"><span>🔒</span><p>Chỉ Modder hoặc Admin mới có quyền quản lý tài khoản!</p></div>`;
+    document.getElementById('admin-content').innerHTML = `<div class="empty-state">${rmIconBadge('lock', 'amber', 26)}<p>Chỉ Modder hoặc Admin mới có quyền quản lý tài khoản!</p></div>`;
     return;
   }
 
@@ -1047,11 +1047,11 @@ function renderAdminAccounts() {
     <div class="admin-panel">
       <div class="admin-kpi-bar">
         <div class="admin-kpi-pill"><strong>${users.length}</strong><span>Tổng tài khoản</span></div>
-        <div class="admin-kpi-pill"><strong style="color:#0277BD">${stuCount}</strong><span>🎓 Học sinh</span></div>
-        <div class="admin-kpi-pill"><strong style="color:#00796B">${teacherCount}</strong><span>👩‍🏫 Giáo viên</span></div>
-        <div class="admin-kpi-pill"><strong style="color:#E65100">${modCount}</strong><span>🛡️ Modder</span></div>
-        <div class="admin-kpi-pill"><strong style="color:#4A148C">${adminCount}</strong><span>👑 Admin</span></div>
-        <div class="admin-kpi-pill"><strong style="color:${lockedCount ? 'var(--danger)' : 'var(--success)'}">${lockedCount}</strong><span>🔒 Đang bị khóa</span></div>
+        <div class="admin-kpi-pill"><strong style="color:#0277BD">${stuCount}</strong><span>${rmIcon('student', 13)} Học sinh</span></div>
+        <div class="admin-kpi-pill"><strong style="color:#00796B">${teacherCount}</strong><span>${rmIcon('teacher', 13)} Giáo viên</span></div>
+        <div class="admin-kpi-pill"><strong style="color:#E65100">${modCount}</strong><span>${rmIcon('modder', 13)} Modder</span></div>
+        <div class="admin-kpi-pill"><strong style="color:#4A148C">${adminCount}</strong><span>${rmIcon('crown', 13)} Admin</span></div>
+        <div class="admin-kpi-pill"><strong style="color:${lockedCount ? 'var(--danger)' : 'var(--success)'}">${lockedCount}</strong><span>${rmIcon('lock', 13)} Đang bị khóa</span></div>
       </div>
 
       <div class="admin-section">
@@ -1069,12 +1069,12 @@ function renderAdminAccounts() {
             <select id="acc-class-filter" class="form-select" onchange="filterAccountsTable()">
               <option value="">Tất cả lớp</option>
               <option value="__none__">Chưa vào lớp</option>
-              ${Object.values(allClasses).map(c => `<option value="${c.id}">🏫 ${escapeHtml(c.name)}</option>`).join('')}
+              ${Object.values(allClasses).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
             </select>
             <select id="acc-status-filter" class="form-select" onchange="filterAccountsTable()">
               <option value="">Tất cả trạng thái</option>
-              <option value="active">✅ Hoạt động</option>
-              <option value="locked">🔒 Đã khóa</option>
+              <option value="active">Hoạt động</option>
+              <option value="locked">Đã khóa</option>
             </select>
             <select id="acc-sort" class="form-select" onchange="filterAccountsTable()">
               <option value="login">Sắp xếp: Mới hoạt động</option>
@@ -1092,7 +1092,7 @@ function renderAdminAccounts() {
         </div>
 
         <div id="acc-bulk-bar" class="bulk-action-bar" style="display:none">
-          <strong style="font-size:13px;color:var(--primary-dark)">☑️ Đã chọn <span id="acc-selected-count">0</span> tài khoản</strong>
+          <strong style="font-size:13px;color:var(--primary-dark)">${rmIcon('check', 14)} Đã chọn <span id="acc-selected-count">0</span> tài khoản</strong>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn-secondary btn-sm" onclick="runBulkAccountAction('revoke')"><i class="fas fa-sign-out-alt"></i> Thu hồi phiên</button>
             <button type="button" class="btn-secondary btn-sm" onclick="runBulkAccountAction('unlock')"><i class="fas fa-unlock"></i> Mở khóa hàng loạt</button>
@@ -1179,12 +1179,12 @@ function filterAccountsTable() {
     const checked = selectable && selectedAccountUids.has(u.uid);
 
     const roleBadge = u.role === 'admin'
-      ? '<span class="role-badge role-admin">👑 Admin</span>'
+      ? `<span class="role-badge role-admin">${rmRoleIcon('admin', 11)} Admin</span>`
       : u.role === 'modder'
-        ? '<span class="role-badge role-modder">🛡️ Modder</span>'
+        ? `<span class="role-badge role-modder">${rmRoleIcon('modder', 11)} Modder</span>`
         : u.role === 'teacher'
-          ? '<span class="role-badge role-teacher">👩‍🏫 Giáo viên</span>'
-          : '<span class="role-badge role-student">🎓 Học sinh</span>';
+          ? `<span class="role-badge role-teacher">${rmRoleIcon('teacher', 11)} Giáo viên</span>`
+          : `<span class="role-badge role-student">${rmRoleIcon('student', 11)} Học sinh</span>`;
 
     return `
       <tr>
@@ -1193,12 +1193,12 @@ function filterAccountsTable() {
         </td>
         <td>
           <div style="display:flex;align-items:center;gap:8px">
-            <span style="width:32px;height:32px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${renderAvatarHtml(u, '🎓')}</span>
+            <span style="width:32px;height:32px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${renderAvatarHtml(u, 'student')}</span>
             <div>
               <strong>${escapeHtml(u.fullName || '—')}</strong> ${isSelf ? '<span class="badge badge-primary">Bạn</span>' : ''}
-              ${u.nickname ? `<span class="nickname-badge" style="margin-left:4px">🏷️ ${escapeHtml(u.nickname)}</span>` : ''}
+              ${u.nickname ? `<span class="nickname-badge" style="margin-left:4px">${rmIcon('tag', 11)} ${escapeHtml(u.nickname)}</span>` : ''}
               <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:2px">
-                ${clsName ? `<span class="badge badge-primary" style="font-size:10px">🏫 ${escapeHtml(clsName)}</span>` : ''}
+                ${clsName ? `<span class="badge badge-primary" style="font-size:10px">${rmIcon('school', 10)} ${escapeHtml(clsName)}</span>` : ''}
                 ${u.classRole ? getClassRoleBadge(u.classRole) : ''}
               </div>
             </div>
@@ -1206,13 +1206,13 @@ function filterAccountsTable() {
         </td>
         <td>
           <small style="display:block">${escapeHtml(u.email || '—')}</small>
-          <small class="text-muted" style="font-size:11px">🕒 ${lastLoginStr}</small>
+          <small class="text-muted" style="font-size:11px">${rmIcon('clock', 11)} ${lastLoginStr}</small>
         </td>
         <td>${roleBadge}</td>
         <td>
           ${u.disabled
-            ? `<span class="badge badge-danger" title="${escapeHtml(u.lockReason || '')}">🔒 Đã khóa</span>${u.lockReason ? `<div style="font-size:10.5px;color:var(--danger);margin-top:2px">${escapeHtml(u.lockReason)}</div>` : ''}`
-            : '<span class="badge badge-success">✅ Hoạt động</span>'}
+            ? `<span class="badge badge-danger" title="${escapeHtml(u.lockReason || '')}">${rmIcon('lock', 11)} Đã khóa</span>${u.lockReason ? `<div style="font-size:10.5px;color:var(--danger);margin-top:2px">${escapeHtml(u.lockReason)}</div>` : ''}`
+            : `<span class="badge badge-success">${rmIcon('check', 11)} Hoạt động</span>`}
         </td>
         <td class="actions" style="flex-wrap:wrap">
           ${!targetProtected ? `<button class="btn-secondary btn-sm" title="Chi tiết bảo mật &amp; phiên" onclick="openAdminAccountDetailModal('${u.uid}')"><i class="fas fa-shield-alt"></i></button>` : ''}
@@ -1296,7 +1296,7 @@ async function runBulkAccountAction(action) {
         }
       });
       selectedAccountUids.clear();
-      showToast(`Hoàn tất thao tác trên ${res.affected} tài khoản! ✅`, 'success');
+      showToast(`Hoàn tất thao tác trên ${res.affected} tài khoản!`, 'success');
       renderAdminAccounts();
     } else {
       showToast('Lỗi: ' + res.message, 'error');
@@ -1337,7 +1337,7 @@ function exportFilteredAccountsExcel() {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Tai Khoan');
   XLSX.writeFile(wb, `DanhSach_TaiKhoan_${new Date().toISOString().slice(0, 10)}.xlsx`);
-  showToast('Đã xuất danh sách tài khoản ra Excel! 📊', 'success');
+  showToast('Đã xuất danh sách tài khoản ra Excel!', 'success');
 }
 
 async function openAdminAccountDetailModal(uid) {
@@ -1347,18 +1347,18 @@ async function openAdminAccountDetailModal(uid) {
   openModal(`
     <div class="modal-title"><i class="fas fa-user-shield"></i> Hồ Sơ &amp; Bảo Mật Tài Khoản</div>
     <div style="display:flex;align-items:center;gap:12px;background:var(--card-surface);padding:12px;border-radius:10px;border:1.5px solid #CFE2F7;margin-bottom:14px">
-      <div class="podium-avatar" style="width:52px;height:52px;font-size:24px">${renderAvatarHtml(u, '🎓')}</div>
+      <div class="podium-avatar" style="width:52px;height:52px;font-size:24px">${renderAvatarHtml(u, 'student')}</div>
       <div style="min-width:0;flex:1">
         <div style="font-weight:800;font-size:16px;color:var(--primary-dark)">${escapeHtml(u.fullName || u.email)}</div>
         <div class="text-muted" style="font-size:12px">${escapeHtml(u.email || '—')} • Lớp: <strong>${escapeHtml(clsName)}</strong></div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px">
           <span class="badge badge-primary">${escapeHtml(u.role)}</span>
-          ${u.nickname ? `<span class="nickname-badge" style="margin:0">🏷️ ${escapeHtml(u.nickname)}</span>` : ''}
-          ${u.disabled ? `<span class="badge badge-danger">🔒 Đã khóa</span>` : `<span class="badge badge-success">✅ Hoạt động</span>`}
+          ${u.nickname ? `<span class="nickname-badge" style="margin:0">${rmIcon('tag', 11)} ${escapeHtml(u.nickname)}</span>` : ''}
+          ${u.disabled ? `<span class="badge badge-danger">${rmIcon('lock', 11)} Đã khóa</span>` : `<span class="badge badge-success">${rmIcon('check', 11)} Hoạt động</span>`}
         </div>
       </div>
     </div>
-    <div id="admin-user-sec-box" style="margin-bottom:14px"><p class="text-muted">⏳ Đang tải thông tin bảo mật...</p></div>
+    <div id="admin-user-sec-box" style="margin-bottom:14px"><p class="text-muted">${rmIcon('refresh', 13)} Đang tải thông tin bảo mật...</p></div>
     <div class="form-actions" style="flex-wrap:wrap">
       ${isAdmin() ? `<button class="btn-secondary btn-sm" onclick="openAdminRenameModal('${uid}')"><i class="fas fa-pen"></i> Đổi tên</button>` : ''}
       ${uid !== currentUser?.uid ? `
@@ -1384,10 +1384,10 @@ async function openAdminAccountDetailModal(uid) {
     const hist = sec.history || [];
     box.innerHTML = `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-        <span class="badge ${sec.emailVerified ? 'badge-success' : 'badge-warning'}">${sec.emailVerified ? '✅ Email đã xác minh' : '📧 Email chưa xác minh'}</span>
-        <span class="badge badge-primary">🕒 Login gần nhất: ${sec.lastLoginAt ? new Date(sec.lastLoginAt).toLocaleString('vi-VN') : 'Chưa có'}</span>
+        <span class="badge ${sec.emailVerified ? 'badge-success' : 'badge-warning'}">${sec.emailVerified ? `${rmIcon('check', 12)} Email đã xác minh` : `${rmIcon('warning', 12)} Email chưa xác minh`}</span>
+        <span class="badge badge-primary">${rmIcon('clock', 12)} Login gần nhất: ${sec.lastLoginAt ? new Date(sec.lastLoginAt).toLocaleString('vi-VN') : 'Chưa có'}</span>
       </div>
-      ${sec.lockReason ? `<div class="error-msg" style="margin-bottom:10px">🔒 Lý do khóa: ${escapeHtml(sec.lockReason)}</div>` : ''}
+      ${sec.lockReason ? `<div class="error-msg" style="margin-bottom:10px">${rmIcon('lock', 13)} Lý do khóa: ${escapeHtml(sec.lockReason)}</div>` : ''}
       <div style="font-size:12px;font-weight:700;color:var(--primary-dark);margin-bottom:6px">Nhật ký đăng nhập &amp; bảo mật gần đây:</div>
       ${hist.length === 0 ? `<p class="text-muted">Chưa có bản ghi.</p>` : `
         <div style="max-height:170px;overflow-y:auto">
@@ -1432,9 +1432,9 @@ function openAdminCreateUserModal() {
       <div class="form-group">
         <label>Vai trò hệ thống</label>
         <select id="admin-new-role" class="form-select" style="width:100%">
-          <option value="student">🎓 Học sinh</option>
-          <option value="teacher">👩‍🏫 Giáo viên</option>
-          <option value="modder">🛡️ Modder</option>
+          <option value="student">Học sinh</option>
+          <option value="teacher">Giáo viên</option>
+          <option value="modder">Modder</option>
         </select>
       </div>
       <div class="form-group">
@@ -1474,7 +1474,7 @@ async function submitAdminCreateUser() {
         allClasses[classId].students[res.user.uid] = { uid: res.user.uid, joinedAt: Date.now() };
       }
       closeModal();
-      showToast(`Đã tạo tài khoản "${fullName}" thành công! ✅`, 'success');
+      showToast(`Đã tạo tài khoản "${fullName}" thành công!`, 'success');
       renderAdminAccounts();
     } else {
       showToast('Lỗi: ' + res.message, 'error');
@@ -1498,7 +1498,7 @@ async function adminRevokeUserSessions(uid) {
   try {
     const res = await apiCall(`/api/admin/users/${uid}/revoke-sessions`, 'POST');
     if (res.success) {
-      showToast('Đã thu hồi toàn bộ phiên đăng nhập của tài khoản! 🛡️', 'success');
+      showToast('Đã thu hồi toàn bộ phiên đăng nhập của tài khoản!', 'success');
     } else {
       showToast('Lỗi: ' + res.message, 'error');
     }
@@ -1531,7 +1531,7 @@ async function submitLockAccountWithReason(uid) {
     if (res.success) {
       allUsers[uid] = { ...allUsers[uid], disabled: true, lockReason };
       closeModal();
-      showToast('Đã khóa tài khoản thành công! 🔒', 'success');
+      showToast('Đã khóa tài khoản thành công!', 'success');
       renderAdminAccounts();
     } else {
       showToast('Lỗi: ' + res.message, 'error');
@@ -1552,7 +1552,7 @@ async function assignRoleFromAdminTools() {
     const res = await apiCall(`/api/admin/users/${uid}/role`, 'PUT', { role });
     if (res.success) {
       allUsers[uid] = { ...allUsers[uid], role };
-      showToast(`Đã gán vai trò mới cho ${allUsers[uid]?.fullName || 'tài khoản'}! 🛡️`, 'success');
+      showToast(`Đã gán vai trò mới cho ${allUsers[uid]?.fullName || 'tài khoản'}!`, 'success');
       renderAdminTools();
     } else {
       showToast('Lỗi: ' + res.message, 'error');
@@ -1593,7 +1593,7 @@ async function submitAdminRename(uid) {
         currentUser.fullName = savedName;
         updateNavbar(currentUser);
       }
-      showToast(`Đã đổi tên tài khoản thành "${savedName}"! ✏️`, 'success');
+      showToast(`Đã đổi tên tài khoản thành "${savedName}"!`, 'success');
       closeModal();
       if (currentAdminTab === 'accounts') filterAccountsTable();
       if (currentAdminTab === 'admin-tools') renderAdminTools();
@@ -1629,7 +1629,7 @@ async function renameAccountFromAdminTools() {
         currentUser.fullName = savedName;
         updateNavbar(currentUser);
       }
-      showToast(`Đã đổi tên tài khoản thành "${savedName}"! ✏️`, 'success');
+      showToast(`Đã đổi tên tài khoản thành "${savedName}"!`, 'success');
       renderAdminTools();
     } else {
       showToast('Lỗi: ' + res.message, 'error');
@@ -1664,7 +1664,7 @@ async function submitResetPassword(uid) {
   try {
     const res = await apiCall(`/api/admin/users/${uid}/password`, 'PUT', { newPassword });
     if (res.success) {
-      showToast('Đã đặt lại mật khẩu thành công! 🔑', 'success');
+      showToast('Đã đặt lại mật khẩu thành công!', 'success');
       closeModal();
     } else {
       showToast('Lỗi: ' + res.message, 'error');
@@ -1759,7 +1759,7 @@ async function submitAutoDivideGroups(classId) {
     const res = await apiCall(`/api/class/${classId}/groups/auto-divide`, 'POST', { groupCount, shuffle });
     if (res.success) {
       allClasses[classId].groups = res.groups;
-      showToast(`Đã chia lớp thành ${groupCount} tổ thành công! 👥`, 'success');
+      showToast(`Đã chia lớp thành ${groupCount} tổ thành công!`, 'success');
       closeModal();
       if (document.getElementById('group-class-select')) {
         document.getElementById('group-class-select').value = classId;
@@ -1777,7 +1777,7 @@ async function submitAutoDivideGroups(classId) {
 function renderTeacherTools() {
   const classes = Object.values(allClasses);
   if (!adminSelectedClass && classes.length > 0) adminSelectedClass = classes[0].id;
-  const classesOpts = classes.map(c => `<option value="${c.id}" ${c.id === adminSelectedClass ? 'selected' : ''}>🏫 ${escapeHtml(c.name)}</option>`).join('');
+  const classesOpts = classes.map(c => `<option value="${c.id}" ${c.id === adminSelectedClass ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
   const subjectsOpts = Object.values(allSubjects).map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
 
   const focusCls = adminSelectedClass ? allClasses[adminSelectedClass] : classes[0];
@@ -1789,14 +1789,14 @@ function renderTeacherTools() {
       ${classes.length > 0 ? `
         <div class="teacher-snapshot-card">
           <div>
-            <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:4px">🎯 LỚP TRỌNG TÂM ĐANG CHỌN</div>
+            <div style="font-size:12px;font-weight:700;color:var(--text-secondary);margin-bottom:4px">${rmIcon('star', 12)} LỚP TRỌNG TÂM ĐANG CHỌN</div>
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
               <select id="tt-focus-class" class="form-select" style="font-weight:800" onchange="onTeacherFocusClassChange(this.value)">
                 ${classesOpts}
               </select>
-              <span class="badge badge-primary">🎓 ${stuCount} học sinh</span>
-              <span class="badge badge-success">👥 ${grpCount} tổ</span>
-              ${focusCls?.joinCode ? `<span class="badge badge-warning" style="font-family:monospace;cursor:pointer" title="Bấm để copy mã lớp" onclick="copyClassCode('${escapeHtml(focusCls.joinCode)}')">🔑 Mã lớp: ${escapeHtml(focusCls.joinCode)} 📋</span>` : ''}
+              <span class="badge badge-primary">${rmIcon('student', 12)} ${stuCount} học sinh</span>
+              <span class="badge badge-success">${rmIcon('users', 12)} ${grpCount} tổ</span>
+              ${focusCls?.joinCode ? `<span class="badge badge-warning" style="font-family:monospace;cursor:pointer" title="Bấm để copy mã lớp" onclick="copyClassCode('${escapeHtml(focusCls.joinCode)}')">${rmIcon('key', 12)} Mã lớp: ${escapeHtml(focusCls.joinCode)}</span>` : ''}
             </div>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
@@ -1817,8 +1817,8 @@ function renderTeacherTools() {
             <select id="tt-class" class="form-select">${classesOpts}</select>
             <select id="tt-subject" class="form-select">${subjectsOpts}</select>
             <select id="tt-sem" class="form-select">
-              <option value="1">📘 Học kỳ 1</option>
-              <option value="2">📗 Học kỳ 2</option>
+              <option value="1">Học kỳ 1</option>
+              <option value="2">Học kỳ 2</option>
             </select>
             <button class="btn-primary btn-sm" onclick="openClassSubjectBulkGrades()"><i class="fas fa-table"></i> Mở bảng nhập nhanh ngay</button>
           </div>
@@ -1890,7 +1890,7 @@ async function openClassSubjectBulkGrades() {
   const studentUids = Object.keys(cls.students || {});
 
   if (studentUids.length === 0) {
-    document.getElementById('tt-bulk-area').innerHTML = `<div class="empty-state"><span>🎓</span><p>Lớp chưa có học sinh!</p></div>`;
+    document.getElementById('tt-bulk-area').innerHTML = `<div class="empty-state">${rmIconBadge('student', 'blue', 26)}<p>Lớp chưa có học sinh!</p></div>`;
     return;
   }
 
@@ -1928,7 +1928,7 @@ async function openClassSubjectBulkGrades() {
   document.getElementById('tt-bulk-area').innerHTML = `
     <div class="admin-section">
       <div class="admin-section-header">
-        <div class="admin-section-title">📋 Nhập nhanh: ${sub.name} — Lớp ${cls.name} (Học kỳ ${sem})</div>
+        <div class="admin-section-title">${rmIcon('list', 15)} Nhập nhanh: ${sub.name} — Lớp ${cls.name} (Học kỳ ${sem})</div>
         <span class="badge badge-primary">Tự động lưu ngay khi nhập</span>
       </div>
       <div class="smas-notice"><i class="fas fa-exclamation-triangle"></i><span>${SMAS_DISCLAIMER}</span></div>
@@ -1956,7 +1956,7 @@ async function exportFullClassExcel() {
 // ===== TRUNG TÂM QUẢN TRỊ TỐI ƯU CHO ADMIN (1.3.1) =====
 async function renderAdminTools() {
   if (!isAdmin()) {
-    document.getElementById('admin-content').innerHTML = `<div class="empty-state"><span>🔒</span><p>Chỉ Admin mới có quyền sử dụng Tools Admin!</p></div>`;
+    document.getElementById('admin-content').innerHTML = `<div class="empty-state">${rmIconBadge('lock', 'amber', 26)}<p>Chỉ Admin mới có quyền sử dụng Tools Admin!</p></div>`;
     return;
   }
 
@@ -1980,7 +1980,7 @@ async function renderAdminTools() {
     secCount = secRes.value.logs.length;
   }
 
-  const classesOpts = Object.values(allClasses).map(c => `<option value="${c.id}">🏫 ${escapeHtml(c.name)}</option>`).join('');
+  const classesOpts = Object.values(allClasses).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
   const allAccountsList = Object.values(allUsers);
   const assignableUsers = allAccountsList.filter(u => u.role !== 'admin' && u.uid !== currentUser?.uid);
 
@@ -2010,11 +2010,11 @@ async function renderAdminTools() {
           <span class="badge badge-primary">Bấm nút để đổi trạng thái ngay</span>
         </div>
         <div class="admin-switch-grid">
-          ${switchItem('allowStudentGradeInput', '📝 Học sinh tự nhập điểm', 'Cho phép HS nhập vào ô điểm trống', true, '✅ Đang MỞ', '🔒 Đang KHÓA')}
-          ${switchItem('lockPrivilegedRegister', '🔐 Cổng tạo TK đặc quyền', 'Đăng ký TK Giáo viên / Admin', false, '🔒 Đang KHÓA', '✅ Đang MỞ')}
-          ${switchItem('lockChat', '💬 Khung Chat lớp', 'Khóa nhắn tin toàn hệ thống', false, '🔒 Đang KHÓA', '✅ Đang MỞ')}
-          ${switchItem('lockForum', '📰 Diễn đàn (Forum)', 'Khóa đăng bài & bình luận mới', false, '🔒 Đang KHÓA', '✅ Đang MỞ')}
-          ${switchItem('maintenanceMode', '🚧 Chế độ Bảo trì', 'Chỉ Admin truy cập API/Web', false, '🚧 ĐANG BẬT', '✅ Bình thường')}
+          ${switchItem('allowStudentGradeInput', `${rmIcon('edit', 14)} Học sinh tự nhập điểm`, 'Cho phép HS nhập vào ô điểm trống', true, `${rmIcon('check', 12)} Đang MỞ`, `${rmIcon('lock', 12)} Đang KHÓA`)}
+          ${switchItem('lockPrivilegedRegister', `${rmIcon('key', 14)} Cổng tạo TK đặc quyền`, 'Đăng ký TK Giáo viên / Admin', false, `${rmIcon('lock', 12)} Đang KHÓA`, `${rmIcon('check', 12)} Đang MỞ`)}
+          ${switchItem('lockChat', `${rmIcon('chat', 14)} Khung Chat lớp`, 'Khóa nhắn tin toàn hệ thống', false, `${rmIcon('lock', 12)} Đang KHÓA`, `${rmIcon('check', 12)} Đang MỞ`)}
+          ${switchItem('lockForum', `${rmIcon('forum', 14)} Diễn đàn (Forum)`, 'Khóa đăng bài & bình luận mới', false, `${rmIcon('lock', 12)} Đang KHÓA`, `${rmIcon('check', 12)} Đang MỞ`)}
+          ${switchItem('maintenanceMode', `${rmIcon('warning', 14)} Chế độ Bảo trì`, 'Chỉ Admin truy cập API/Web', false, `${rmIcon('warning', 12)} ĐANG BẬT`, `${rmIcon('check', 12)} Bình thường`)}
         </div>
       </div>
 
@@ -2026,14 +2026,14 @@ async function renderAdminTools() {
               <h4 style="margin:0"><i class="fas fa-user-cog" style="color:var(--primary)"></i> 2. Tài Khoản &amp; Phân Quyền Nhanh</h4>
               <button class="btn-success btn-sm" onclick="openAdminCreateUserModal()"><i class="fas fa-user-plus"></i> Tạo TK mới</button>
             </div>
-            <input type="text" id="at-user-filter" class="form-input" style="margin-bottom:10px;padding:7px 11px" placeholder="🔍 Lọc nhanh tên / email tài khoản..." oninput="filterAdminToolUserDropdowns()"/>
+            <input type="text" id="at-user-filter" class="form-input" style="margin-bottom:10px;padding:7px 11px" placeholder="Lọc nhanh tên / email tài khoản..." oninput="filterAdminToolUserDropdowns()"/>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
             <div style="font-size:12px;font-weight:700;color:var(--primary-dark)">Đổi tên tài khoản bất kỳ:</div>
             <select id="at-rename-uid" class="form-select" onchange="onAdminToolsRenameSelectChange()">
               <option value="">-- Chọn tài khoản cần đổi tên --</option>
               ${allAccountsList.map(u => {
-                const tag = u.role === 'admin' ? '👑 Admin' : u.role === 'modder' ? '🛡️ Modder' : u.role === 'teacher' ? '👩‍🏫 GV' : '🎓 HS';
+                const tag = u.role === 'admin' ? 'Admin' : u.role === 'modder' ? 'Modder' : u.role === 'teacher' ? 'GV' : 'HS';
                 return `<option value="${u.uid}" data-hay="${escapeHtml((u.fullName || '') + ' ' + (u.email || ''))}">${escapeHtml(u.fullName || u.email)} (${tag})</option>`;
               }).join('')}
             </select>
@@ -2047,14 +2047,14 @@ async function renderAdminTools() {
               <select id="at-role-uid" class="form-select" style="flex:1;min-width:160px">
                 <option value="">-- Chọn tài khoản --</option>
                 ${assignableUsers.map(u => {
-                  const tag = u.role === 'modder' ? '🛡️ Modder' : u.role === 'teacher' ? '👩‍🏫 GV' : '🎓 HS';
+                  const tag = u.role === 'modder' ? 'Modder' : u.role === 'teacher' ? 'GV' : 'HS';
                   return `<option value="${u.uid}" data-hay="${escapeHtml((u.fullName || '') + ' ' + (u.email || ''))}">${escapeHtml(u.fullName || u.email)} (${tag})</option>`;
                 }).join('')}
               </select>
               <select id="at-role-value" class="form-select">
-                <option value="student">🎓 Học sinh</option>
-                <option value="teacher">👩‍🏫 Giáo viên</option>
-                <option value="modder">🛡️ Modder</option>
+                <option value="student">Học sinh</option>
+                <option value="teacher">Giáo viên</option>
+                <option value="modder">Modder</option>
               </select>
               <button class="btn-primary btn-sm" onclick="assignRoleFromAdminTools()"><i class="fas fa-check"></i> Gán</button>
             </div>
@@ -2120,7 +2120,7 @@ async function toggleAdminSetting(key, val) {
     const res = await apiCall('/api/admin/settings', 'PUT', { [key]: val });
     if (res.success) {
       cachedAdminSettingsSnapshot = res.settings || { ...(cachedAdminSettingsSnapshot || {}), [key]: val };
-      showToast('Đã cập nhật cấu hình hệ thống! ✅', 'success');
+      showToast('Đã cập nhật cấu hình hệ thống!', 'success');
       renderStaffCommandBanner();
       renderAdminTools();
     } else {
@@ -2149,12 +2149,12 @@ async function openSecurityLogsModal() {
             <tbody>
               ${logs.map(l => {
                 const badge = l.result === 'SUCCESS'
-                  ? '<span class="badge badge-success">✅ Hợp lệ</span>'
+                  ? `<span class="badge badge-success">${rmIcon('check', 11)} Hợp lệ</span>`
                   : l.result === 'LOCKED_OUT'
-                    ? '<span class="badge badge-danger">🔒 Khóa IP 15p</span>'
+                    ? `<span class="badge badge-danger">${rmIcon('lock', 11)} Khóa IP 15p</span>`
                     : l.result === 'BLOCKED_BY_GATE'
-                      ? '<span class="badge badge-warning">🚧 Cổng khóa</span>'
-                      : '<span class="badge badge-danger">❌ Sai mã</span>';
+                      ? `<span class="badge badge-warning">${rmIcon('warning', 11)} Cổng khóa</span>`
+                      : `<span class="badge badge-danger">${rmIcon('cross', 11)} Sai mã</span>`;
                 return `
                   <tr>
                     <td><strong>${escapeHtml(l.scope || '—')}</strong></td>
@@ -2249,7 +2249,7 @@ async function downloadFullSystemBackup() {
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast('Đã tải bản sao lưu hệ thống! 💾', 'success');
+      showToast('Đã tải bản sao lưu hệ thống!', 'success');
     } else {
       showToast('Lỗi: ' + res.message, 'error');
     }

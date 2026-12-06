@@ -26,11 +26,11 @@ async function loadClassChat() {
 
   const cls = allClasses[classId] || {};
   const chatContent = document.getElementById('chat-content');
-  chatContent.innerHTML = `<div class="empty-state"><span>⏳</span><p>Đang kết nối phòng chat lớp ${escapeHtml(cls.name || '')}...</p></div>`;
+  chatContent.innerHTML = `<div class="empty-state">${rmIconBadge('refresh', 'blue', 26)}<p>Đang kết nối phòng chat lớp ${escapeHtml(cls.name || '')}...</p></div>`;
 
   const res = await apiCall(`/api/chat/${classId}`);
   if (!res.success) {
-    chatContent.innerHTML = `<div class="empty-state"><span>🔒</span><p>${escapeHtml(res.message || 'Bạn không thể truy cập chat lớp này!')}</p></div>`;
+    chatContent.innerHTML = `<div class="empty-state">${rmIconBadge('lock', 'amber', 26)}<p>${escapeHtml(res.message || 'Bạn không thể truy cập chat lớp này!')}</p></div>`;
     return;
   }
 
@@ -66,10 +66,10 @@ function renderChatShell(cls, initialMessages) {
     <div class="chat-container">
       <div class="chat-header-bar">
         <div>
-          <strong style="color:var(--primary-dark);font-size:15px">💬 Phòng Chat Lớp ${escapeHtml(cls.name || '')}</strong>
+          <strong style="color:var(--primary-dark);font-size:15px">${rmIcon('chat', 17)} Phòng Chat Lớp ${escapeHtml(cls.name || '')}</strong>
           <div style="font-size:12px;color:var(--text-secondary)">${stuCount} thành viên • Cập nhật tức thì</div>
         </div>
-        <span class="badge badge-success">🟢 Trực tuyến</span>
+        <span class="badge badge-success">${rmIcon('wifi', 13)} Trực tuyến</span>
       </div>
       <div class="chat-messages" id="chat-messages-box"></div>
       <div class="chat-input-bar">
@@ -81,7 +81,7 @@ function renderChatShell(cls, initialMessages) {
 
   const box = document.getElementById('chat-messages-box');
   if (!initialMessages || initialMessages.length === 0) {
-    box.innerHTML = `<div id="chat-empty-hint" class="empty-state" style="padding:40px 12px"><span>👋</span><p>Chưa có tin nhắn nào. Hãy gửi lời chào tới lớp!</p></div>`;
+    box.innerHTML = `<div id="chat-empty-hint" class="empty-state" style="padding:40px 12px">${rmIconBadge('chat', 'indigo', 26)}<p>Chưa có tin nhắn nào. Hãy gửi lời chào tới lớp!</p></div>`;
     return;
   }
 
@@ -101,11 +101,11 @@ function createChatMessageNode(m) {
   const isMine = m.senderUid === myUid;
   const uObj = allUsers[m.senderUid] || { avatar: m.senderAvatar, role: m.senderRole };
   const roleTag = m.senderRole === 'admin'
-    ? '<span class="role-badge role-admin" style="padding:1px 6px;font-size:10px">👑 Admin</span>'
+    ? `<span class="role-badge role-admin" style="padding:1px 6px;font-size:10px">${rmRoleIcon('admin', 11)} Admin</span>`
     : m.senderRole === 'modder'
-      ? '<span class="role-badge role-modder" style="padding:1px 6px;font-size:10px">🛡️ Modder</span>'
+      ? `<span class="role-badge role-modder" style="padding:1px 6px;font-size:10px">${rmRoleIcon('modder', 11)} Modder</span>`
       : m.senderRole === 'teacher'
-        ? '<span class="role-badge role-teacher" style="padding:1px 6px;font-size:10px">👩‍🏫 GV</span>'
+        ? `<span class="role-badge role-teacher" style="padding:1px 6px;font-size:10px">${rmRoleIcon('teacher', 11)} GV</span>`
         : m.senderClassRole
           ? `<span class="class-role-badge" style="padding:1px 6px;font-size:10px">${escapeHtml(getClassRoleLabel(m.senderClassRole))}</span>`
           : '';
@@ -118,11 +118,11 @@ function createChatMessageNode(m) {
   row.id = `chat-msg-${m.id}`;
   row.className = `chat-row ${isMine ? 'mine' : ''}`;
   row.innerHTML = `
-    <div class="chat-avatar">${renderAvatarHtml(uObj, '🎓')}</div>
+    <div class="chat-avatar">${renderAvatarHtml(uObj, 'student')}</div>
     <div class="chat-bubble">
       <div class="chat-sender">
         <span>${escapeHtml(m.senderName || 'Thành viên')}</span>
-        ${senderNick ? `<span class="nickname-badge" style="padding:1px 6px;font-size:10px">🏷️ ${escapeHtml(senderNick)}</span>` : ''}
+        ${senderNick ? `<span class="nickname-badge" style="padding:1px 6px;font-size:10px">${rmIcon('tag', 10)} ${escapeHtml(senderNick)}</span>` : ''}
         ${roleTag}
       </div>
       <div class="chat-text">${escapeHtml(m.text)}</div>

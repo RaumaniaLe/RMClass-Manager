@@ -114,25 +114,25 @@ async function loadGradesForClass() {
     const roleHint = isLT
       ? 'Bạn đang có quyền Lớp trưởng: có thể xem điểm tất cả thành viên trong lớp và tiếp nhận báo cáo sai điểm từ Tổ trưởng.'
       : isTT
-        ? 'Bạn đang có quyền Tổ trưởng: chọn từng tổ viên để kiểm tra điểm đã nhập; nếu phát hiện sai sót, bấm "🚨 Báo cáo sai điểm" để gửi lên Lớp trưởng trở lên.'
+        ? 'Bạn đang có quyền Tổ trưởng: chọn từng tổ viên để kiểm tra điểm đã nhập; nếu phát hiện sai sót, bấm "Báo cáo sai điểm" để gửi lên Lớp trưởng trở lên.'
         : 'Chọn học sinh để xem và nhập điểm';
 
     const chipsHtml = (isTT || isLT) && viewableUids.length > 0 ? `
       <div style="margin-top:14px;text-align:left;max-width:680px;margin-left:auto;margin-right:auto;background:white;padding:14px;border-radius:10px;border:1px solid var(--border-light)">
-        <strong style="font-size:13px;color:var(--primary-dark)">${isTT ? '🚩 Chọn nhanh tổ viên để kiểm tra điểm:' : '⭐ Chọn nhanh học sinh trong lớp:'}</strong>
+        <strong style="font-size:13px;color:var(--primary-dark)">${isTT ? `${rmIcon('flag', 13)} Chọn nhanh tổ viên để kiểm tra điểm:` : `${rmIcon('star', 13)} Chọn nhanh học sinh trong lớp:`}</strong>
         <div class="member-check-chips">
           ${viewableUids.map(uid => {
             const stu = allUsers[uid];
             if (!stu) return '';
             const label = (stu.fullName || stu.email) + (uid === currentUser?.uid ? ' (Bạn)' : '');
-            return `<button type="button" class="member-check-chip" onclick="selectGradeStudentQuick('${uid}')">🎓 ${escapeHtml(label)}</button>`;
+            return `<button type="button" class="member-check-chip" onclick="selectGradeStudentQuick('${uid}')">${rmIcon('student', 13)} ${escapeHtml(label)}</button>`;
           }).join('')}
         </div>
       </div>
     ` : '';
 
     document.getElementById('grades-content').innerHTML = `
-      <div class="empty-state"><span>🎓</span><p>${roleHint}</p>${chipsHtml}</div>`;
+      <div class="empty-state">${rmIconBadge('student', 'blue', 26)}<p>${roleHint}</p>${chipsHtml}</div>`;
   }
 }
 
@@ -156,17 +156,17 @@ async function loadStudentGrades() {
     ${reportPerm.isGroupLeader && !isSelfStudent ? `
       <div class="admin-notice" style="background:linear-gradient(135deg,#FFF8E1,#FFF3E0);border-color:#FFB74D;color:#BF360C;margin-bottom:14px">
         <i class="fas fa-flag"></i>
-        <span><strong>Chế độ Tổ trưởng kiểm tra điểm (${escapeHtml(reportPerm.groupName || 'Tổ của bạn')}):</strong> Đối chiếu các cột điểm tổ viên đã nhập; nếu phát hiện nhập sai, bấm nút <strong>🚨 Báo cáo sai điểm</strong> hoặc biểu tượng 🚨 cạnh tên môn để gửi thông báo cho <strong>Lớp trưởng trở lên</strong>.</span>
+        <span><strong>Chế độ Tổ trưởng kiểm tra điểm (${escapeHtml(reportPerm.groupName || 'Tổ của bạn')}):</strong> Đối chiếu các cột điểm tổ viên đã nhập; nếu phát hiện nhập sai, bấm nút <strong>Báo cáo sai điểm</strong> hoặc biểu tượng cảnh báo cạnh tên môn để gửi thông báo cho <strong>Lớp trưởng trở lên</strong>.</span>
       </div>
     ` : ''}
     <div class="student-info-bar">
-      <div class="student-avatar" style="width:56px;height:56px;border-radius:50%;background:#E3F2FD;display:flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(user, '🎓')}</div>
+      <div class="student-avatar" style="width:56px;height:56px;border-radius:50%;background:#E3F2FD;display:flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(user, 'student')}</div>
       <div class="student-info-text">
         <h3>${escapeHtml(user.fullName || user.email)} ${getClassRoleBadge(user.classRole)}</h3>
         <p>
           <i class="fas fa-id-card"></i> Mã HS: ${escapeHtml(user.studentCode || 'N/A')} &nbsp;|&nbsp;
           <i class="fas fa-chalkboard"></i> Lớp: ${escapeHtml(cls.name || '')}
-          ${user.nickname ? `&nbsp;|&nbsp;<span class="nickname-badge">🏷️ ${escapeHtml(user.nickname)}</span>` : ''}
+          ${user.nickname ? `&nbsp;|&nbsp;<span class="nickname-badge">${rmIcon('tag', 11)} ${escapeHtml(user.nickname)}</span>` : ''}
         </p>
         ${isSelfStudent ? `<p style="margin-top:6px;color:var(--info);font-size:12px"><i class="fas fa-info-circle"></i> Bạn có thể nhập điểm vào các ô trống và nhấn <strong>Enter</strong> (hoặc nút Lưu). Sau khi lưu, chỉ Admin/Giáo viên mới có quyền sửa.</p>` : ''}
       </div>
@@ -181,12 +181,12 @@ async function loadStudentGrades() {
     </div>
   `;
 
-  document.getElementById('grades-content').innerHTML = infoBar + `<div id="grades-table-container"><div class="empty-state"><span>⏳</span><p>Đang tải điểm...</p></div></div>`;
+  document.getElementById('grades-content').innerHTML = infoBar + `<div id="grades-table-container"><div class="empty-state">${rmIconBadge('refresh', 'blue', 26)}<p>Đang tải điểm...</p></div></div>`;
 
   // Kiểm tra quyền & lấy dữ liệu điểm qua backend bảo mật trước
   const res = await apiCall(`/api/grades/${currentGradesClassId}/${uid}`);
   if (!res.success) {
-    document.getElementById('grades-table-container').innerHTML = `<div class="empty-state"><span>🔒</span><p>${res.message || 'Không có quyền xem điểm!'}</p></div>`;
+    document.getElementById('grades-table-container').innerHTML = `<div class="empty-state">${rmIconBadge('lock', 'amber', 26)}<p>${res.message || 'Không có quyền xem điểm!'}</p></div>`;
     return;
   }
 
@@ -214,8 +214,8 @@ function renderGradesTable(uid, gradesData) {
 
   if (subjects.length === 0) {
     container.innerHTML = `
-      <div class="empty-state"><span>📚</span><p>Chưa có môn học. Admin cần khởi tạo môn học!</p>
-      ${staff ? '<button class="btn-primary mt-16" onclick="initDefaultSubjects()">🚀 Khởi tạo môn học mặc định</button>' : ''}</div>`;
+      <div class="empty-state">${rmIconBadge('subjects', 'blue', 26)}<p>Chưa có môn học. Admin cần khởi tạo môn học!</p>
+      ${staff ? `<button class="btn-primary mt-16" onclick="initDefaultSubjects()">${rmIcon('rocket', 15)} Khởi tạo môn học mặc định</button>` : ''}</div>`;
     return;
   }
 
@@ -224,9 +224,9 @@ function renderGradesTable(uid, gradesData) {
 
   let html = `
     <div class="semester-tabs no-print">
-      <button class="semester-tab ${activeSemesterFilter === 'all' ? 'active' : ''}" onclick="setSemesterFilter('all')">📚 Tất cả (HK1 + HK2 + Cả năm)</button>
-      <button class="semester-tab ${activeSemesterFilter === '1' ? 'active' : ''}" onclick="setSemesterFilter('1')">📘 Chỉ Học kỳ 1</button>
-      <button class="semester-tab ${activeSemesterFilter === '2' ? 'active' : ''}" onclick="setSemesterFilter('2')">📗 Chỉ Học kỳ 2</button>
+      <button class="semester-tab ${activeSemesterFilter === 'all' ? 'active' : ''}" onclick="setSemesterFilter('all')">${rmIcon('subjects', 14)} Tất cả (HK1 + HK2 + Cả năm)</button>
+      <button class="semester-tab ${activeSemesterFilter === '1' ? 'active' : ''}" onclick="setSemesterFilter('1')">${rmIcon('semester', 14)} Chỉ Học kỳ 1</button>
+      <button class="semester-tab ${activeSemesterFilter === '2' ? 'active' : ''}" onclick="setSemesterFilter('2')">${rmIcon('semester', 14)} Chỉ Học kỳ 2</button>
     </div>
   `;
 
@@ -237,7 +237,7 @@ function renderGradesTable(uid, gradesData) {
     html += `
       <div class="semester-card">
         <div class="semester-banner">
-          <h3>${sem === 1 ? '📘 HỌC KỲ 1' : '📗 HỌC KỲ 2'}</h3>
+          <h3>${rmIcon('semester', 16)} ${sem === 1 ? 'HỌC KỲ 1' : 'HỌC KỲ 2'}</h3>
           <span class="badge badge-primary">Hệ số: TX & Dự phòng (×1) | GK (×2) | CK (×3) | Điểm cộng (+ trực tiếp vào TB)</span>
         </div>
     `;
@@ -287,7 +287,7 @@ function buildVerticalScoreTable(subjects, gradesData, uid, sem, staff, isSelfSt
     const txMax = sc.thuongXuyen || 0;
     const subGrades = (gradesData[sub.id] || {})[`ky${sem}`] || {};
     const reportBtn = canReport
-      ? ` <button type="button" class="btn-icon no-print" title="Báo cáo sai điểm môn ${escapeHtml(sub.name)}" onclick="openGradeReportModal('${currentGradesClassId}', '${uid}', '${sub.id}', ${sem})" style="font-size:12px;padding:1px 4px">🚨</button>`
+      ? ` <button type="button" class="btn-icon no-print" title="Báo cáo sai điểm môn ${escapeHtml(sub.name)}" onclick="openGradeReportModal('${currentGradesClassId}', '${uid}', '${sub.id}', ${sem})" style="font-size:12px;padding:1px 4px;color:var(--danger)">${rmIcon('report', 13)}</button>`
       : '';
 
     html += `<tr>`;
@@ -364,7 +364,7 @@ function buildVerticalPassFailTable(subjects, gradesData, uid, sem, staff, isSel
     const txMax = sc.thuongXuyen || 0;
     const subGrades = (gradesData[sub.id] || {})[`ky${sem}`] || {};
     const reportBtn = canReport
-      ? ` <button type="button" class="btn-icon no-print" title="Báo cáo sai điểm môn ${escapeHtml(sub.name)}" onclick="openGradeReportModal('${currentGradesClassId}', '${uid}', '${sub.id}', ${sem})" style="font-size:12px;padding:1px 4px">🚨</button>`
+      ? ` <button type="button" class="btn-icon no-print" title="Báo cáo sai điểm môn ${escapeHtml(sub.name)}" onclick="openGradeReportModal('${currentGradesClassId}', '${uid}', '${sub.id}', ${sem})" style="font-size:12px;padding:1px 4px;color:var(--danger)">${rmIcon('report', 13)}</button>`
       : '';
 
     html += `<tr>`;
@@ -387,7 +387,7 @@ function buildVerticalPassFailTable(subjects, gradesData, uid, sem, staff, isSel
     const ckVal = subGrades.cuoiKy ?? '';
     html += `<td>${renderPassFailCell(sub.id, sem, 'cuoiKy', null, ckVal, uid, staff, isSelfStudent)}</td>`;
 
-    html += `<td><span class="${ckVal === 'D' ? 'grade-pass' : ckVal === 'CD' ? 'grade-fail' : ''}">${ckVal === 'D' ? '✅ Đạt' : ckVal === 'CD' ? '❌ Chưa đạt' : '—'}</span></td>`;
+    html += `<td><span class="${ckVal === 'D' ? 'grade-pass' : ckVal === 'CD' ? 'grade-fail' : ''}">${ckVal === 'D' ? `${rmIcon('check', 13)} Đạt` : ckVal === 'CD' ? `${rmIcon('cross', 13)} Chưa đạt` : '—'}</span></td>`;
     html += `</tr>`;
   });
 
@@ -421,7 +421,7 @@ function buildYearSummaryCard(scoreSubjects, gradesData) {
   return `
     <div class="semester-card">
       <div class="semester-banner">
-        <h3>🏆 TỔNG KẾT CẢ NĂM</h3>
+        <h3>${rmIcon('trophy', 17)} TỔNG KẾT CẢ NĂM</h3>
         <span class="badge badge-warning">Công thức: (TB HK1 + TB HK2 × 2) ÷ 3</span>
       </div>
       <div class="grades-wrapper">
@@ -489,12 +489,12 @@ function renderPassFailCell(subjectId, semester, colType, colIndex, value, uid, 
         data-col="${colType}" ${indexAttr}
         onchange="saveGrade(this, true)">
         <option value="" selected>—</option>
-        <option value="D">✅ Đạt</option>
-        <option value="CD">❌ Chưa đạt</option>
+        <option value="D">Đạt</option>
+        <option value="CD">Chưa đạt</option>
       </select>`;
     }
-    if (value === 'D') return '<span class="grade-pass">✅ Đạt</span>';
-    if (value === 'CD') return '<span class="grade-fail">❌ Chưa đạt</span>';
+    if (value === 'D') return `<span class="grade-pass">${rmIcon('check', 13)} Đạt</span>`;
+    if (value === 'CD') return `<span class="grade-fail">${rmIcon('cross', 13)} Chưa đạt</span>`;
     return '—';
   }
 
@@ -504,8 +504,8 @@ function renderPassFailCell(subjectId, semester, colType, colIndex, value, uid, 
     data-col="${colType}" ${indexAttr}
     onchange="saveGrade(this)">
     <option value="" ${!value ? 'selected' : ''}>—</option>
-    <option value="D" ${value === 'D' ? 'selected' : ''}>✅ Đạt</option>
-    <option value="CD" ${value === 'CD' ? 'selected' : ''}>❌ Chưa đạt</option>
+    <option value="D" ${value === 'D' ? 'selected' : ''}>Đạt</option>
+    <option value="CD" ${value === 'CD' ? 'selected' : ''}>Chưa đạt</option>
   </select>`;
 }
 
@@ -863,7 +863,7 @@ function buildWordDocumentHtml({ title, subtitle = '', landscape = false, bodyHt
   </table>
   <h1 class="doc-title">${escapeHtml(title)}</h1>
   ${subtitle ? `<p class="doc-subtitle">${escapeHtml(subtitle)}</p>` : ''}
-  <div class="smas-box">⚠️ LƯU Ý BẮT BUỘC: ${escapeHtml(SMAS_DISCLAIMER)}</div>
+  <div class="smas-box">LƯU Ý BẮT BUỘC: ${escapeHtml(SMAS_DISCLAIMER)}</div>
   ${bodyHtml}
   ${signatureHtml}
 </div>
@@ -921,17 +921,17 @@ function openStudentExportModal(mode) {
       <div class="form-group">
         <label>Phạm vi học kỳ</label>
         <select id="exp-stu-scope" class="form-select" style="width:100%">
-          <option value="all" ${activeSemesterFilter === 'all' ? 'selected' : ''}>📚 Cả năm (HK1 + HK2 + Tổng kết)</option>
-          <option value="1" ${activeSemesterFilter === '1' ? 'selected' : ''}>📘 Chỉ Học kỳ 1</option>
-          <option value="2" ${activeSemesterFilter === '2' ? 'selected' : ''}>📗 Chỉ Học kỳ 2</option>
+          <option value="all" ${activeSemesterFilter === 'all' ? 'selected' : ''}>Cả năm (HK1 + HK2 + Tổng kết)</option>
+          <option value="1" ${activeSemesterFilter === '1' ? 'selected' : ''}>Chỉ Học kỳ 1</option>
+          <option value="2" ${activeSemesterFilter === '2' ? 'selected' : ''}>Chỉ Học kỳ 2</option>
         </select>
       </div>
       ${isWord ? `
         <div class="form-group">
           <label>Khổ giấy in A4</label>
           <select id="exp-stu-orient" class="form-select" style="width:100%">
-            <option value="portrait">📄 Khổ dọc (Portrait)</option>
-            <option value="landscape">📃 Khổ ngang (Landscape)</option>
+            <option value="portrait">Khổ dọc (Portrait)</option>
+            <option value="landscape">Khổ ngang (Landscape)</option>
           </select>
         </div>
       ` : `
@@ -1107,7 +1107,7 @@ function executeStudentExcelExport(opts) {
   }
 
   XLSX.writeFile(wb, `${opts.fileName}.xlsx`);
-  showToast('Đã xuất file Excel định dạng chuẩn! 📊', 'success');
+  showToast('Đã xuất file Excel định dạng chuẩn!', 'success');
 }
 
 function executeStudentWordExport(opts) {
@@ -1275,7 +1275,7 @@ function executeStudentWordExport(opts) {
   });
 
   downloadWordBlob(docHtml, `${opts.fileName}.doc`);
-  showToast('Đã xuất file Word chuẩn A4 thành công! 📄', 'success');
+  showToast('Đã xuất file Word chuẩn A4 thành công!', 'success');
 }
 
 // ===== MỞ MODAL TÙY CHỈNH & XUẤT EXCEL / WORD TỔNG HỢP CẢ LỚP (GIÁO VIÊN / ADMIN) =====
@@ -1301,15 +1301,15 @@ function openClassExportModal(mode = 'excel', preselectClassId = '') {
       <div class="form-group">
         <label>Chọn lớp xuất báo cáo</label>
         <select id="cexp-class" class="form-select" style="width:100%" onchange="document.getElementById('cexp-filename').value='${isWord ? 'BaoCaoDiem' : 'BangDiem'}_Lop_' + sanitizeExportFilename(allClasses[this.value]?.name || '')">
-          ${classes.map(c => `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>🏫 ${escapeHtml(c.name)} (${Object.keys(c.students || {}).length} HS)</option>`).join('')}
+          ${classes.map(c => `<option value="${c.id}" ${c.id === selectedId ? 'selected' : ''}>${escapeHtml(c.name)} (${Object.keys(c.students || {}).length} HS)</option>`).join('')}
         </select>
       </div>
       <div class="form-group">
         <label>Phạm vi học kỳ</label>
         <select id="cexp-scope" class="form-select" style="width:100%">
-          <option value="all">📚 Cả năm (HK1 + HK2 + Tổng kết)</option>
-          <option value="1">📘 Chỉ Học kỳ 1</option>
-          <option value="2">📗 Chỉ Học kỳ 2</option>
+          <option value="all">Cả năm (HK1 + HK2 + Tổng kết)</option>
+          <option value="1">Chỉ Học kỳ 1</option>
+          <option value="2">Chỉ Học kỳ 2</option>
         </select>
       </div>
     </div>
@@ -1322,8 +1322,8 @@ function openClassExportModal(mode = 'excel', preselectClassId = '') {
         <div class="form-group">
           <label>Khổ giấy Word A4</label>
           <select id="cexp-orient" class="form-select" style="width:100%">
-            <option value="landscape" selected>📃 A4 Ngang (khuyên dùng cho nhiều cột môn)</option>
-            <option value="portrait">📄 A4 Dọc</option>
+            <option value="landscape" selected>A4 Ngang (khuyên dùng cho nhiều cột môn)</option>
+            <option value="portrait">A4 Dọc</option>
           </select>
         </div>
       ` : ''}
@@ -1533,7 +1533,7 @@ function executeClassExcelExport(opts, allGrades) {
   }
 
   XLSX.writeFile(wb, `${opts.fileName}.xlsx`);
-  showToast(`Đã xuất Excel tổng hợp Lớp ${cls.name || ''}! 📊`, 'success');
+  showToast(`Đã xuất Excel tổng hợp Lớp ${cls.name || ''}!`, 'success');
 }
 
 function executeClassWordExport(opts, allGrades) {
@@ -1628,14 +1628,14 @@ function executeClassWordExport(opts, allGrades) {
   });
 
   downloadWordBlob(docHtml, `${opts.fileName}.doc`);
-  showToast(`Đã xuất Word tổng hợp Lớp ${cls.name || ''}! 📄`, 'success');
+  showToast(`Đã xuất Word tổng hợp Lớp ${cls.name || ''}!`, 'success');
 }
 
 async function initDefaultSubjects() {
   try {
     const res = await apiCall('/api/admin/init-subjects', 'POST');
     if (res.success) {
-      showToast('Khởi tạo môn học thành công! 🎉', 'success');
+      showToast('Khởi tạo môn học thành công!', 'success');
       await loadGlobalData();
       loadStudentGrades();
     } else {
@@ -1671,7 +1671,7 @@ async function saveNickname(uid) {
       ? await apiCall('/api/user/profile', 'PUT', { nickname })
       : await apiCall(`/api/admin/users/${uid}`, 'PUT', { nickname });
     if (res.success) {
-      showToast('Đã cập nhật biệt danh! 🏷️', 'success');
+      showToast('Đã cập nhật biệt danh!', 'success');
       allUsers[uid] = { ...allUsers[uid], nickname };
       if (isSelf && currentUser) {
         currentUser.nickname = nickname;
@@ -1729,8 +1729,8 @@ function openGradeReportModal(classId, targetUid, preSubjectId = '', preSem = 1)
       Thông báo sẽ được gửi ngay tới <strong>Lớp trưởng, Giáo viên, Modder và Admin</strong> để kiểm tra và xử lý.
     </p>
     <div style="background:#FFF5F5;border:1px solid #FFCDD2;padding:10px 12px;border-radius:8px;margin-bottom:14px;font-size:13px">
-      <div>🎓 Học sinh: <strong>${escapeHtml(targetUser.fullName || targetUser.email || targetUid)}</strong> ${targetUser.studentCode ? `(${escapeHtml(targetUser.studentCode)})` : ''}</div>
-      <div>🏫 Lớp: <strong>${escapeHtml(cls.name || '')}</strong></div>
+      <div>${rmIcon('student', 13)} Học sinh: <strong>${escapeHtml(targetUser.fullName || targetUser.email || targetUid)}</strong> ${targetUser.studentCode ? `(${escapeHtml(targetUser.studentCode)})` : ''}</div>
+      <div>${rmIcon('school', 13)} Lớp: <strong>${escapeHtml(cls.name || '')}</strong></div>
     </div>
     <div class="form-row">
       <div class="form-group">
@@ -1743,8 +1743,8 @@ function openGradeReportModal(classId, targetUid, preSubjectId = '', preSem = 1)
       <div class="form-group">
         <label>Học kỳ</label>
         <select id="gr-semester" class="form-select" style="width:100%" onchange="onGradeReportFieldsChange()">
-          <option value="1" ${Number(preSem) === 1 ? 'selected' : ''}>📘 Học kỳ 1</option>
-          <option value="2" ${Number(preSem) === 2 ? 'selected' : ''}>📗 Học kỳ 2</option>
+          <option value="1" ${Number(preSem) === 1 ? 'selected' : ''}>Học kỳ 1</option>
+          <option value="2" ${Number(preSem) === 2 ? 'selected' : ''}>Học kỳ 2</option>
         </select>
       </div>
     </div>
@@ -1802,7 +1802,7 @@ async function submitGradeReport(classId, targetUid) {
     });
     if (res.success) {
       closeModal();
-      showToast('Đã gửi báo cáo sai điểm lên Lớp trưởng trở lên! 🚨', 'success', 4500);
+      showToast('Đã gửi báo cáo sai điểm lên Lớp trưởng trở lên!', 'success', 4500);
       if (typeof loadGradeReports === 'function') loadGradeReports();
     } else {
       showToast('Lỗi: ' + res.message, 'error');

@@ -37,13 +37,13 @@ async function handleLogin() {
   errEl.style.display = 'none';
 
   if (!email || !password) {
-    errEl.textContent = '⚠️ Vui lòng nhập đầy đủ thông tin!';
+    errEl.textContent = 'Vui lòng nhập đầy đủ thông tin!';
     errEl.style.display = 'flex'; return;
   }
 
   try {
     if (!firebaseAuth) {
-      errEl.textContent = '⚠️ Hệ thống đang kết nối Firebase, vui lòng thử lại sau vài giây!';
+      errEl.textContent = 'Hệ thống đang kết nối Firebase, vui lòng thử lại sau vài giây!';
       errEl.style.display = 'flex'; return;
     }
 
@@ -67,16 +67,16 @@ async function handleLogin() {
       currentUser = data.user;
       await onUserLoggedIn(data.user);
     } else {
-      errEl.textContent = '❌ ' + data.message;
+      errEl.textContent = data.message;
       errEl.style.display = 'flex';
     }
   } catch (err) {
-    let msg = '❌ Đăng nhập thất bại! Kiểm tra lại email hoặc mật khẩu.';
-    if (err.code === 'auth/user-not-found') msg = '❌ Email không tồn tại!';
-    if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') msg = '❌ Email hoặc mật khẩu không đúng!';
-    if (err.code === 'auth/user-disabled') msg = '🔒 Tài khoản này đã bị Admin tạm khóa!';
-    if (err.code === 'auth/invalid-email') msg = '❌ Email không hợp lệ!';
-    if (err.code === 'auth/too-many-requests') msg = '❌ Quá nhiều lần thử! Vui lòng thử lại sau.';
+    let msg = 'Đăng nhập thất bại! Kiểm tra lại email hoặc mật khẩu.';
+    if (err.code === 'auth/user-not-found') msg = 'Email không tồn tại!';
+    if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') msg = 'Email hoặc mật khẩu không đúng!';
+    if (err.code === 'auth/user-disabled') msg = 'Tài khoản này đã bị Admin tạm khóa!';
+    if (err.code === 'auth/invalid-email') msg = 'Email không hợp lệ!';
+    if (err.code === 'auth/too-many-requests') msg = 'Quá nhiều lần thử! Vui lòng thử lại sau.';
     errEl.textContent = msg;
     errEl.style.display = 'flex';
   }
@@ -94,15 +94,15 @@ async function handleRegister() {
   errEl.style.display = 'none'; sucEl.style.display = 'none';
 
   if (!fullName || !email || !password) {
-    errEl.textContent = '⚠️ Vui lòng nhập đầy đủ thông tin!';
+    errEl.textContent = 'Vui lòng nhập đầy đủ thông tin!';
     errEl.style.display = 'flex'; return;
   }
   if (!termsChecked) {
-    errEl.textContent = '⚠️ Vui lòng đồng ý với Chính sách Riêng tư & Điều khoản Dịch vụ!';
+    errEl.textContent = 'Vui lòng đồng ý với Chính sách Riêng tư & Điều khoản Dịch vụ!';
     errEl.style.display = 'flex'; return;
   }
   if (password.length < 6) {
-    errEl.textContent = '⚠️ Mật khẩu phải ít nhất 6 ký tự!';
+    errEl.textContent = 'Mật khẩu phải ít nhất 6 ký tự!';
     errEl.style.display = 'flex'; return;
   }
 
@@ -114,18 +114,18 @@ async function handleRegister() {
     });
     const data = await res.json();
     if (data.success) {
-      sucEl.textContent = '✅ Đăng ký thành công! Bạn có thể đăng nhập ngay.';
+      sucEl.textContent = 'Đăng ký thành công! Bạn có thể đăng nhập ngay.';
       sucEl.style.display = 'flex';
       document.getElementById('reg-name').value = '';
       document.getElementById('reg-code').value = '';
       document.getElementById('reg-email').value = '';
       document.getElementById('reg-password').value = '';
     } else {
-      errEl.textContent = '❌ ' + data.message;
+      errEl.textContent = data.message;
       errEl.style.display = 'flex';
     }
   } catch (err) {
-    errEl.textContent = '❌ Lỗi kết nối server!';
+    errEl.textContent = 'Lỗi kết nối server!';
     errEl.style.display = 'flex';
   }
 }
@@ -141,11 +141,11 @@ async function handleTeacherRegister() {
   errEl.style.display = 'none'; sucEl.style.display = 'none';
 
   if (!fullName || !email || !password || !teacherSecret) {
-    errEl.textContent = '⚠️ Vui lòng nhập đầy đủ thông tin!';
+    errEl.textContent = 'Vui lòng nhập đầy đủ thông tin!';
     errEl.style.display = 'flex'; return;
   }
   if (password.length < 6) {
-    errEl.textContent = '⚠️ Mật khẩu phải ít nhất 6 ký tự!';
+    errEl.textContent = 'Mật khẩu phải ít nhất 6 ký tự!';
     errEl.style.display = 'flex'; return;
   }
 
@@ -157,18 +157,18 @@ async function handleTeacherRegister() {
     });
     const data = await res.json();
     if (data.success) {
-      sucEl.textContent = '✅ Tạo tài khoản Giáo viên thành công! Bạn có thể đăng nhập ngay.';
+      sucEl.textContent = 'Tạo tài khoản Giáo viên thành công! Bạn có thể đăng nhập ngay.';
       sucEl.style.display = 'flex';
       document.getElementById('teacher-name').value = '';
       document.getElementById('teacher-email').value = '';
       document.getElementById('teacher-password').value = '';
       document.getElementById('teacher-secret').value = '';
     } else {
-      errEl.textContent = '❌ ' + data.message;
+      errEl.textContent = data.message;
       errEl.style.display = 'flex';
     }
   } catch (err) {
-    errEl.textContent = '❌ Lỗi kết nối server!';
+    errEl.textContent = 'Lỗi kết nối server!';
     errEl.style.display = 'flex';
   }
 }
@@ -184,7 +184,7 @@ async function handleAdminRegister() {
   errEl.style.display = 'none'; sucEl.style.display = 'none';
 
   if (!fullName || !email || !password || !adminSecret) {
-    errEl.textContent = '⚠️ Vui lòng nhập đầy đủ thông tin!';
+    errEl.textContent = 'Vui lòng nhập đầy đủ thông tin!';
     errEl.style.display = 'flex'; return;
   }
 
@@ -196,18 +196,18 @@ async function handleAdminRegister() {
     });
     const data = await res.json();
     if (data.success) {
-      sucEl.textContent = '✅ Tạo tài khoản Admin thành công!';
+      sucEl.textContent = 'Tạo tài khoản Admin thành công!';
       sucEl.style.display = 'flex';
       document.getElementById('admin-name').value = '';
       document.getElementById('admin-email').value = '';
       document.getElementById('admin-password').value = '';
       document.getElementById('admin-secret').value = '';
     } else {
-      errEl.textContent = '❌ ' + data.message;
+      errEl.textContent = data.message;
       errEl.style.display = 'flex';
     }
   } catch (err) {
-    errEl.textContent = '❌ Lỗi kết nối server!';
+    errEl.textContent = 'Lỗi kết nối server!';
     errEl.style.display = 'flex';
   }
 }

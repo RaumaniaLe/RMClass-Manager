@@ -30,5 +30,5 @@ npm run dist:win
 ```
 
 File đầu ra nằm trong `desktop-app/dist/`:
-- `RMClass Manager Setup 1.4.1.exe` (bộ cài đặt có shortcut Desktop & Start Menu)
-- `RMClass Manager 1.4.1.exe` (bản Portable chạy thẳng không cần cài)
+- `RMClass Manager Setup 1.4.3.exe` (bộ cài đặt có shortcut Desktop & Start Menu)
+- `RMClass Manager 1.4.3.exe` (bản Portable chạy thẳng không cần cài)

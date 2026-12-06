@@ -40,7 +40,7 @@ async function loadConductForClass() {
     // Cập nhật dropdown 4 tuần gần nhất
     weekSel.innerHTML = res.recentWeeks.map((w, idx) =>
       `<option value="${w.weekKey}" ${w.weekKey === res.targetWeekKey ? 'selected' : ''}>
-        ${idx === 0 ? '📅 Tuần này: ' : '📆 '}${w.label}
+        ${idx === 0 ? 'Tuần này: ' : ''}${w.label}
       </option>`
     ).join('');
 
@@ -87,16 +87,16 @@ function renderConductBoard(data) {
         <div class="admin-section-title">
           <i class="fas fa-clipboard-check"></i> Sổ Theo Dõi Trật Tự — Lớp ${cls.name || ''}
         </div>
-        <span class="badge badge-primary">📅 Chu kỳ: Thứ 6 → Thứ 5 (Tổng hợp Thứ 5)</span>
+        <span class="badge badge-primary">${rmIcon('semester', 14)} Chu kỳ: Thứ 6 → Thứ 5 (Tổng hợp Thứ 5)</span>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;font-size:12px">
-        <span class="badge badge-primary">💯 Điểm gốc: 100đ/tuần</span>
+        <span class="badge badge-primary">${rmIcon('conduct', 14)} Điểm gốc: 100đ/tuần</span>
         <span class="badge badge-success">≥ 90đ: Tốt</span>
         <span class="badge badge-primary">70–89đ: Khá</span>
         <span class="badge badge-warning">50–69đ: TB</span>
         <span class="badge badge-warning" style="background:#FFF3E0;color:#E65100">30–49đ: Yếu</span>
         <span class="badge badge-danger">&lt; 30đ: Kém</span>
-        <span class="badge" style="background:#EDE7F6;color:#4A148C">📊 Xếp loại tháng = TB 4 tuần</span>
+        <span class="badge" style="background:#EDE7F6;color:#4A148C">${rmIcon('grades', 14)} Xếp loại tháng = TB 4 tuần</span>
       </div>
       ${canManage
         ? `<p style="margin-top:10px;font-size:13px;color:var(--success);font-weight:600"><i class="fas fa-check-circle"></i> Bạn có quyền chấm điểm trật tự (Admin / Giáo viên / Ban cán sự).</p>`
@@ -105,7 +105,7 @@ function renderConductBoard(data) {
   `;
 
   if (studentUids.length === 0) {
-    html += `<div class="empty-state"><span>🎓</span><p>Lớp chưa có học sinh nào.</p></div>`;
+    html += `<div class="empty-state">${rmIconBadge('student', 'blue', 26)}<p>Lớp chưa có học sinh nào.</p></div>`;
     document.getElementById('conduct-content').innerHTML = html;
     return;
   }
@@ -142,10 +142,10 @@ function renderConductBoard(data) {
       <tr>
         <td>
           <div style="display:flex;align-items:center;gap:8px">
-            <span style="width:32px;height:32px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${renderAvatarHtml(u, '🎓')}</span>
+            <span style="width:32px;height:32px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${renderAvatarHtml(u, 'student')}</span>
             <div>
               <strong>${escapeHtml(u.fullName || u.email || uid)}</strong>
-              ${u.nickname ? `<span class="nickname-badge" style="margin-left:4px">🏷️ ${escapeHtml(u.nickname)}</span>` : ''}
+              ${u.nickname ? `<span class="nickname-badge" style="margin-left:4px">${rmIcon('tag', 11)} ${escapeHtml(u.nickname)}</span>` : ''}
               ${u.classRole ? `<div>${getClassRoleBadge(u.classRole)}</div>` : ''}
             </div>
           </div>
@@ -157,10 +157,10 @@ function renderConductBoard(data) {
         ${canManage ? `
           <td>
             <div class="conduct-actions-bar">
-              <button class="btn-conduct-minus" onclick="logQuickConduct('${uid}', -5, 'Nói chuyện', 'talk')">🗣️ Nói chuyện -5</button>
-              <button class="btn-conduct-minus" onclick="logQuickConduct('${uid}', -5, 'Ra khỏi chỗ', 'leave_seat')">🚶 Ra khỏi chỗ -5</button>
-              <button class="btn-conduct-plus" onclick="logQuickConduct('${uid}', 2, 'Phát biểu', 'speak_up')">✋ Phát biểu +2</button>
-              <button class="btn-secondary btn-sm" onclick="openCustomConductModal('${uid}')" title="Cộng/trừ điểm theo sổ theo dõi">📝 Sổ theo dõi</button>
+              <button class="btn-conduct-minus" onclick="logQuickConduct('${uid}', -5, 'Nói chuyện', 'talk')"><i class="fas fa-comment-slash"></i> Nói chuyện -5</button>
+              <button class="btn-conduct-minus" onclick="logQuickConduct('${uid}', -5, 'Ra khỏi chỗ', 'leave_seat')"><i class="fas fa-walking"></i> Ra khỏi chỗ -5</button>
+              <button class="btn-conduct-plus" onclick="logQuickConduct('${uid}', 2, 'Phát biểu', 'speak_up')"><i class="fas fa-hand-paper"></i> Phát biểu +2</button>
+              <button class="btn-secondary btn-sm" onclick="openCustomConductModal('${uid}')" title="Cộng/trừ điểm theo sổ theo dõi">${rmIcon('edit', 13)} Sổ theo dõi</button>
             </div>
           </td>
         ` : ''}
@@ -236,7 +236,7 @@ async function submitCustomConduct(uid) {
       weekKey: currentConductWeekKey
     });
     if (res.success) {
-      showToast('Đã ghi vào sổ theo dõi! 📝', 'success');
+      showToast('Đã ghi vào sổ theo dõi!', 'success');
       closeModal();
       await refreshConductSilently();
     } else {

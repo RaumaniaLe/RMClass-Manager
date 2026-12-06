@@ -1,6 +1,6 @@
 {
   "name": "rmclass-desktop",
-  "version": "1.4.1",
+  "version": "1.4.3",
   "description": "RMClass Manager Desktop App (vỏ Electron kiểu Discord đồng bộ trực tiếp với bản Web)",
   "main": "main.js",
   "author": "Raumania Le^",
