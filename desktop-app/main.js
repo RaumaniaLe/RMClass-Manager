@@ -5,17 +5,23 @@ const http = require('http');
 const https = require('https');
 const crypto = require('crypto');
 
-// V.1.5.0 APP UPGRADE:
-// 1. Đóng gói sẵn giao diện web nội bộ trong www/ để mở App là chạy ngay dù mất mạng (Offline)
-// 2. Tự động kiểm tra file version.json (OTA) trên Server tĩnh / GitHub Releases / Cloudflare R2 -> tải bundle mới đè lên userData/ota-www & hỗ trợ electron-updater
+// V.1.5.1 Desktop App (Bundled Offline + Tự cập nhật OTA qua .json & electron-updater, không dùng PWA):
+// - Gói sẵn giao diện trong www/ để mở app là chạy ngay kể cả khi mất mạng.
+// - Tách dữ liệu người dùng & bộ nhớ Offline vào AppData (userData/rmclass-offline-store.json).
+// - Luôn sao lưu bản OTA trước đó sang userData/ota-www-backup để fallback nếu lỗi cập nhật.
+// - Tắt các phím tắt mặc định của trình duyệt (F5, Ctrl+R, DevTools) và chuột phải Inspect Element.
 
 const PRESET_SERVER_URL = process.env.RMCLASS_URL || '';
 const PRESET_OTA_MANIFEST_URL = process.env.RMCLASS_OTA_URL || '';
+const PREFERRED_LOCAL_PORT = 45901;
 
-const CONFIG_PATH = path.join(app.getPath('userData'), 'rmclass-desktop-config.json');
+const USER_DATA_DIR = app.getPath('userData');
+const CONFIG_PATH = path.join(USER_DATA_DIR, 'rmclass-desktop-config.json');
+const OFFLINE_STORE_PATH = path.join(USER_DATA_DIR, 'rmclass-offline-store.json');
 const BUNDLED_WWW_DIR = path.join(__dirname, 'www');
-const OTA_WWW_DIR = path.join(app.getPath('userData'), 'ota-www');
-const OTA_STAGING_DIR = path.join(app.getPath('userData'), 'ota-www-staging');
+const OTA_WWW_DIR = path.join(USER_DATA_DIR, 'ota-www');
+const OTA_BACKUP_DIR = path.join(USER_DATA_DIR, 'ota-www-backup');
+const OTA_STAGING_DIR = path.join(USER_DATA_DIR, 'ota-www-staging');
 const ICON_PATH = path.join(__dirname, 'assets', 'icon.png');
 
 const MIME_TYPES = {
@@ -28,8 +34,7 @@ const MIME_TYPES = {
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon',
-  '.woff2': 'font/woff2',
-  '.webmanifest': 'application/manifest+json'
+  '.woff2': 'font/woff2'
 };
 
 let mainWindow = null;
@@ -44,23 +49,37 @@ let otaState = {
   checking: false,
   lastCheckedAt: 0,
   lastStatus: 'idle',
-  lastMessage: 'Đang dùng giao diện nội bộ',
+  lastMessage: 'Đang chạy giao diện đóng gói nội bộ',
   remoteVersion: ''
 };
 
-function readSavedConfig() {
+function readJsonFileSafe(filePath, fallback = {}) {
   try {
-    if (fs.existsSync(CONFIG_PATH)) {
-      return JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
+    if (fs.existsSync(filePath)) {
+      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
     }
   } catch {}
-  return {};
+  return fallback;
+}
+
+function writeJsonFileAtomic(filePath, data) {
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const tmpPath = filePath + '.tmp';
+    fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tmpPath, filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function readSavedConfig() {
+  return readJsonFileSafe(CONFIG_PATH, {});
 }
 
 function saveConfig(data) {
-  try {
-    fs.writeFileSync(CONFIG_PATH, JSON.stringify(data, null, 2), 'utf8');
-  } catch {}
+  return writeJsonFileAtomic(CONFIG_PATH, data);
 }
 
 function normalizeHttpUrl(rawUrl, requireOriginOnly = false) {
@@ -87,18 +106,41 @@ function getEffectiveOtaManifestUrl() {
   return serverUrl ? `${serverUrl}/ota/version.json` : '';
 }
 
-function getActiveWwwDir() {
-  const otaIndex = path.join(OTA_WWW_DIR, 'index.html');
-  if (fs.existsSync(otaIndex)) {
-    return OTA_WWW_DIR;
+function hasValidWwwDir(dir) {
+  try {
+    return fs.existsSync(path.join(dir, 'index.html')) && fs.existsSync(path.join(dir, 'js', 'app.js'));
+  } catch {
+    return false;
   }
+}
+
+function getActiveWwwDir() {
+  if (hasValidWwwDir(OTA_WWW_DIR)) return OTA_WWW_DIR;
+  if (hasValidWwwDir(OTA_BACKUP_DIR)) return OTA_BACKUP_DIR;
   return BUNDLED_WWW_DIR;
+}
+
+function rollbackOtaToFallback() {
+  try {
+    if (fs.existsSync(OTA_WWW_DIR)) {
+      fs.rmSync(OTA_WWW_DIR, { recursive: true, force: true });
+    }
+    if (hasValidWwwDir(OTA_BACKUP_DIR)) {
+      fs.renameSync(OTA_BACKUP_DIR, OTA_WWW_DIR);
+      return 'backup';
+    }
+  } catch {}
+  return 'bundled';
 }
 
 function getActiveWwwInfo() {
   const activeDir = getActiveWwwDir();
-  const isOta = activeDir === OTA_WWW_DIR;
-  let meta = { version: '1.5.0', bundleSha256: '', fileCount: 0 };
+  const source = activeDir === OTA_WWW_DIR
+    ? 'ota-downloaded'
+    : activeDir === OTA_BACKUP_DIR
+      ? 'ota-backup'
+      : 'bundled';
+  let meta = { version: '1.5.1', bundleSha256: '', fileCount: 0 };
   try {
     const vFile = path.join(activeDir, 'ota-version.json');
     if (fs.existsSync(vFile)) {
@@ -106,9 +148,11 @@ function getActiveWwwInfo() {
     }
   } catch {}
   return {
-    source: isOta ? 'ota-downloaded' : 'bundled',
+    source,
+    hasBackup: hasValidWwwDir(OTA_BACKUP_DIR),
     activeDir,
-    activeVersion: meta.version || '1.5.0',
+    userDataPath: USER_DATA_DIR,
+    activeVersion: meta.version || '1.5.1',
     bundleSha256: meta.bundleSha256 || '',
     fileCount: meta.fileCount || 0,
     serverUrl: getEffectiveServerUrl(),
@@ -150,7 +194,7 @@ function fetchJsonRemote(targetUrl, redirectDepth = 0) {
     const transport = u.protocol === 'https:' ? https : http;
     const req = transport.get(
       targetUrl,
-      { timeout: 10000, headers: { 'User-Agent': 'RMClass-Desktop-OTA/1.5.0' } },
+      { timeout: 10000, headers: { 'User-Agent': 'RMClass-Desktop-OTA/1.5.1' } },
       (res) => {
         if ([301, 302, 307, 308].includes(res.statusCode) && res.headers.location) {
           const nextUrl = new URL(res.headers.location, targetUrl).toString();
@@ -181,7 +225,7 @@ function fetchJsonRemote(targetUrl, redirectDepth = 0) {
 }
 
 function computeOtaBundleSha256(version, files) {
-  const sorted = [...files].sort((a, b) => String(a.path).localeCompare(String(b.path)));
+  const sorted = [...files].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const hash = crypto.createHash('sha256');
   hash.update(String(version || '') + '\n');
   for (const f of sorted) {
@@ -226,39 +270,48 @@ function applyOtaBundleAtomically(bundleData, manifest) {
     fs.writeFileSync(targetPath, buf);
   }
 
+  if (!fs.existsSync(path.join(OTA_STAGING_DIR, 'index.html'))) {
+    throw new Error('Gói OTA thiếu index.html — giữ nguyên bản cũ an toàn!');
+  }
+
   const meta = {
-    version: bundleData.version || manifest?.version || '1.5.0',
+    version: bundleData.version || manifest?.version || '1.5.1',
     bundleSha256: computedHash,
     fileCount: files.length,
     updatedAt: new Date().toISOString()
   };
   fs.writeFileSync(path.join(OTA_STAGING_DIR, 'ota-version.json'), JSON.stringify(meta, null, 2), 'utf8');
 
-  if (fs.existsSync(OTA_WWW_DIR)) {
-    fs.rmSync(OTA_WWW_DIR, { recursive: true, force: true });
+  // Luôn giữ lại bản cũ trong OTA_BACKUP_DIR để làm fallback trước khi thay bản mới
+  if (hasValidWwwDir(OTA_WWW_DIR)) {
+    if (fs.existsSync(OTA_BACKUP_DIR)) {
+      fs.rmSync(OTA_BACKUP_DIR, { recursive: true, force: true });
+    }
+    fs.renameSync(OTA_WWW_DIR, OTA_BACKUP_DIR);
   }
+
   fs.renameSync(OTA_STAGING_DIR, OTA_WWW_DIR);
   return meta;
 }
 
-async function checkWebOtaUpdate(interactive = false) {
+async function checkWebOtaUpdate(interactive = false, forceOverwrite = false) {
   if (otaCheckInFlight) return { ok: false, busy: true };
   const manifestUrl = getEffectiveOtaManifestUrl();
   if (!manifestUrl) {
-    emitOtaStatus('offline', 'Chưa cấu hình URL Server / file .json OTA — đang chạy gói Offline sẵn có.');
+    emitOtaStatus('offline', 'Chưa cấu hình URL Server / file .json OTA — đang chạy bản nội bộ.');
     if (interactive && mainWindow) {
       dialog.showMessageBox(mainWindow, {
         type: 'info',
         title: 'Chế độ Offline nội bộ',
         message: 'App đang chạy gói giao diện đóng gói sẵn.',
-        detail: 'Hãy cấu hình URL Server hoặc đường dẫn file .json trong "Ứng dụng → Cấu hình Server & OTA" để bật tự cập nhật.'
+        detail: 'Hãy cấu hình URL Server hoặc link tệp .json trong "Ứng dụng → Cấu hình Server & OTA" để bật tự cập nhật.'
       });
     }
     return { ok: false, noUrl: true };
   }
 
   otaCheckInFlight = true;
-  emitOtaStatus('checking', 'Đang kiểm tra bản cập nhật giao diện (.json)...', { checking: true });
+  emitOtaStatus('checking', 'Đang kiểm tra tệp .json cập nhật OTA...', { checking: true });
 
   try {
     const current = getActiveWwwInfo();
@@ -267,27 +320,31 @@ async function checkWebOtaUpdate(interactive = false) {
     if (!remoteVer) throw new Error('File version.json thiếu trường version');
 
     const isNewerVersion = compareSemver(remoteVer, current.activeVersion) > 0;
-    const isSameVerChangedHash =
-      remoteVer === current.activeVersion &&
-      manifest.bundleSha256 &&
-      manifest.bundleSha256 !== current.bundleSha256;
+    const isChangedHash = Boolean(manifest.bundleSha256 && manifest.bundleSha256 !== current.bundleSha256);
 
-    if (!isNewerVersion && !isSameVerChangedHash) {
+    if (!forceOverwrite && !isNewerVersion && !isChangedHash) {
       emitOtaStatus('up-to-date', `Giao diện đã ở bản mới nhất (v${current.activeVersion})`, {
         checking: false,
         remoteVersion: remoteVer
       });
       if (interactive && mainWindow) {
-        dialog.showMessageBox(mainWindow, {
+        const resChoice = dialog.showMessageBoxSync(mainWindow, {
           type: 'info',
+          buttons: ['Đóng', 'Ép tải lại giao diện mới nhất'],
+          defaultId: 0,
           title: 'Kiểm tra cập nhật OTA',
-          message: `Bạn đang sử dụng giao diện mới nhất (v${current.activeVersion})!`
+          message: `Bạn đang dùng bản mới nhất (v${current.activeVersion})!`,
+          detail: `Nguồn OTA: ${manifestUrl}\nMã băm hiện tại: ${(current.bundleSha256 || 'nội bộ').slice(0, 12)}`
         });
+        if (resChoice === 1) {
+          otaCheckInFlight = false;
+          return await checkWebOtaUpdate(true, true);
+        }
       }
       return { ok: true, updated: false, version: current.activeVersion };
     }
 
-    emitOtaStatus('downloading', `Tìm thấy bản mới v${remoteVer} — đang tải gói giao diện ngầm...`, {
+    emitOtaStatus('downloading', `Đang tải gói giao diện v${remoteVer}...`, {
       checking: true,
       remoteVersion: remoteVer
     });
@@ -296,7 +353,7 @@ async function checkWebOtaUpdate(interactive = false) {
     const bundleData = await fetchJsonRemote(bundleUrl);
     const meta = applyOtaBundleAtomically(bundleData, manifest);
 
-    emitOtaStatus('updated', `Đã tải xong gói giao diện v${meta.version}! Sẵn sàng áp dụng.`, {
+    emitOtaStatus('updated', `Đã cập nhật giao diện v${meta.version} (có bản sao lưu dự phòng)!`, {
       checking: false,
       remoteVersion: meta.version
     });
@@ -308,23 +365,25 @@ async function checkWebOtaUpdate(interactive = false) {
         defaultId: 0,
         cancelId: 1,
         title: 'Đã có bản cập nhật giao diện OTA mới!',
-        message: `RMClass Manager đã tải xong giao diện v${meta.version} về máy.`,
-        detail: manifest.notes || 'Khởi động lại ứng dụng ngay để áp dụng giao diện mới (dữ liệu đăng nhập vẫn giữ nguyên).'
+        message: `RMClass Manager đã tải xong giao diện v${meta.version} (đã lưu bản dự phòng).`,
+        detail: manifest.notes || 'Khởi động lại ngay để áp dụng giao diện mới (dữ liệu trong AppData được giữ nguyên).'
       });
       if (choice === 0) {
         app.relaunch();
         isQuitting = true;
         app.exit(0);
+      } else {
+        await loadActiveTarget();
       }
     }
     return { ok: true, updated: true, version: meta.version };
   } catch (err) {
-    emitOtaStatus('error', 'Không kiểm tra được OTA (đang dùng bản Offline sẵn có)', { checking: false });
+    emitOtaStatus('error', 'Không kiểm tra được OTA — tiếp tục dùng bản dự phòng sẵn có', { checking: false });
     if (interactive && mainWindow) {
       dialog.showMessageBox(mainWindow, {
         type: 'warning',
         title: 'Không kiểm tra được cập nhật OTA',
-        message: 'App vẫn tiếp tục hoạt động bình thường bằng giao diện đã gói sẵn Offline.',
+        message: 'App vẫn hoạt động bình thường với bản giao diện dự phòng đang lưu sẵn.',
         detail: err.message
       });
     }
@@ -342,7 +401,7 @@ function initElectronBinaryUpdater() {
     autoUpdater.autoInstallOnAppQuit = true;
 
     autoUpdater.on('update-available', (info) => {
-      emitOtaStatus('binary-downloading', `Phát hiện bản cài đặt App v${info?.version || ''} qua electron-updater...`);
+      emitOtaStatus('binary-downloading', `Đang tải bản cài đặt v${info?.version || ''} qua electron-updater...`);
     });
     autoUpdater.on('update-downloaded', (info) => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
@@ -359,9 +418,7 @@ function initElectronBinaryUpdater() {
         autoUpdater.quitAndInstall();
       }
     });
-    autoUpdater.on('error', () => {
-      // Bỏ qua lỗi mạng khi offline hoặc chưa publish GitHub Release nhị phân
-    });
+    autoUpdater.on('error', () => {});
 
     if (app.isPackaged) {
       setTimeout(() => {
@@ -394,15 +451,12 @@ function proxyRequestToServer(req, res, remoteBaseUrl) {
       targetUrl,
       { method: req.method, headers, timeout: 12000 },
       (proxyRes) => {
-        const respHeaders = { ...proxyRes.headers };
-        res.writeHead(proxyRes.statusCode || 200, respHeaders);
+        res.writeHead(proxyRes.statusCode || 200, { ...proxyRes.headers });
         proxyRes.pipe(res);
       }
     );
 
-    proxyReq.on('timeout', () => {
-      proxyReq.destroy(new Error('Request timeout'));
-    });
+    proxyReq.on('timeout', () => proxyReq.destroy(new Error('Request timeout')));
 
     proxyReq.on('error', () => {
       if (!res.headersSent) {
@@ -468,13 +522,9 @@ function serveStaticFileFromWww(req, res) {
   fs.createReadStream(targetPath).pipe(res);
 }
 
-function startLocalAppServer() {
+function listenOnPort(portNum) {
   return new Promise((resolve, reject) => {
-    if (localServer && localServerPort) {
-      resolve(localServerPort);
-      return;
-    }
-    localServer = http.createServer((req, res) => {
+    const srv = http.createServer((req, res) => {
       const urlPath = String(req.url || '/');
       if (urlPath.startsWith('/api/') || urlPath.startsWith('/ota/')) {
         const remoteBase = getEffectiveServerUrl();
@@ -495,13 +545,23 @@ function startLocalAppServer() {
       }
       serveStaticFileFromWww(req, res);
     });
-
-    localServer.listen(0, '127.0.0.1', () => {
-      localServerPort = localServer.address().port;
+    srv.once('error', reject);
+    srv.listen(portNum, '127.0.0.1', () => {
+      srv.removeListener('error', reject);
+      localServer = srv;
+      localServerPort = srv.address().port;
       resolve(localServerPort);
     });
-    localServer.on('error', reject);
   });
+}
+
+async function startLocalAppServer() {
+  if (localServer && localServerPort) return localServerPort;
+  try {
+    return await listenOnPort(PREFERRED_LOCAL_PORT);
+  } catch {
+    return await listenOnPort(0);
+  }
 }
 
 function showMainWindow() {
@@ -520,7 +580,13 @@ async function loadActiveTarget() {
     const port = await startLocalAppServer();
     await mainWindow.loadURL(`http://localhost:${port}/`);
   } catch {
-    mainWindow.loadFile(path.join(__dirname, 'offline.html'));
+    const mode = rollbackOtaToFallback();
+    try {
+      const port = await startLocalAppServer();
+      await mainWindow.loadURL(`http://localhost:${port}/`);
+    } catch {
+      mainWindow.loadFile(path.join(__dirname, 'offline.html'));
+    }
   }
 }
 
@@ -529,31 +595,34 @@ function buildAppMenu() {
     {
       label: 'Ứng dụng',
       submenu: [
-        { label: 'Mở App chính (Offline / OTA)', accelerator: 'CmdOrCtrl+H', click: () => loadActiveTarget() },
-        { label: 'Tải lại giao diện (F5)', accelerator: 'CmdOrCtrl+R', click: () => mainWindow?.reload() },
-        { label: 'Kiểm tra cập nhật OTA (.json)...', click: () => checkWebOtaUpdate(true) },
+        { label: 'Mở App chính', click: () => loadActiveTarget() },
+        { label: 'Kiểm tra cập nhật OTA (.json)...', click: () => checkWebOtaUpdate(true, false) },
+        { label: 'Ép tải lại gói giao diện mới nhất', click: () => checkWebOtaUpdate(true, true) },
         { label: 'Cấu hình URL Server & Nguồn OTA...', click: () => mainWindow?.loadFile(path.join(__dirname, 'connect.html')) },
         {
-          label: 'Khôi phục giao diện gốc đóng gói sẵn',
+          label: 'Quay về bản dự phòng (Fallback)',
           click: () => {
-            if (fs.existsSync(OTA_WWW_DIR)) {
-              fs.rmSync(OTA_WWW_DIR, { recursive: true, force: true });
-            }
-            emitOtaStatus('reverted', 'Đã quay về giao diện đóng gói gốc trong App');
+            const toMode = rollbackOtaToFallback();
+            emitOtaStatus('reverted', `Đã khôi phục giao diện từ bản ${toMode}`);
             loadActiveTarget();
           }
         },
         {
-          label: 'Giới thiệu RMClass Desktop 1.5.0',
+          label: 'Mở thư mục dữ liệu AppData',
+          click: () => shell.openPath(USER_DATA_DIR)
+        },
+        {
+          label: 'Giới thiệu RMClass Desktop 1.5.1',
           click: () => {
             const info = getActiveWwwInfo();
             dialog.showMessageBox(mainWindow, {
               type: 'info',
-              title: 'RMClass Desktop App V.1.5.0',
-              message: `RMClass Manager — Desktop App (V.1.5.0 • Kiến trúc Bundled + OTA)`,
+              title: 'RMClass Desktop App V.1.5.1',
+              message: `RMClass Manager — Desktop App (V.1.5.1 • Không dùng PWA)`,
               detail: [
                 `Tác giả: Raumania Le^`,
-                `Giao diện đang chạy: v${info.activeVersion} (${info.source === 'ota-downloaded' ? 'Bản OTA đã tải về' : 'Đóng gói sẵn trong App'})`,
+                `Giao diện đang chạy: v${info.activeVersion} (${info.source})`,
+                `Dữ liệu AppData: ${USER_DATA_DIR}`,
                 `URL Server API: ${info.serverUrl || 'Chưa cấu hình (Offline Mode)'}`,
                 `URL OTA .json: ${info.manifestUrl || 'Chưa cấu hình'}`
               ].join('\n')
@@ -584,8 +653,7 @@ function buildAppMenu() {
         { role: 'zoomOut', label: 'Thu nhỏ' },
         { role: 'resetZoom', label: 'Kích thước mặc định' },
         { type: 'separator' },
-        { role: 'togglefullscreen', label: 'Toàn màn hình' },
-        { role: 'toggleDevTools', label: 'Công cụ kiểm tra (DevTools)' }
+        { role: 'togglefullscreen', label: 'Toàn màn hình' }
       ]
     }
   ];
@@ -599,10 +667,10 @@ function createTray() {
     trayIcon = trayIcon.resize({ width: 16, height: 16 });
   }
   tray = new Tray(trayIcon);
-  tray.setToolTip('RMClass Manager V.1.5.0 — Offline & OTA Desktop');
+  tray.setToolTip('RMClass Manager V.1.5.1 — Offline & OTA Desktop');
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Mở RMClass Manager', click: showMainWindow },
-    { label: 'Kiểm tra cập nhật OTA', click: () => { showMainWindow(); checkWebOtaUpdate(true); } },
+    { label: 'Kiểm tra cập nhật OTA', click: () => { showMainWindow(); checkWebOtaUpdate(true, false); } },
     { label: 'Cấu hình Server & OTA', click: () => { showMainWindow(); mainWindow?.loadFile(path.join(__dirname, 'connect.html')); } },
     { type: 'separator' },
     { label: 'Thoát RMClass Desktop', click: () => { isQuitting = true; app.quit(); } }
@@ -617,7 +685,7 @@ function createMainWindow() {
     height: 800,
     minWidth: 400,
     minHeight: 600,
-    title: 'RMClass Manager — Desktop App V.1.5.0',
+    title: 'RMClass Manager — Desktop App V.1.5.1',
     icon: ICON_PATH,
     backgroundColor: '#E8F1FC',
     autoHideMenuBar: false,
@@ -625,7 +693,39 @@ function createMainWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: true
+      sandbox: true,
+      devTools: process.env.RMCLASS_DEVTOOLS === '1'
+    }
+  });
+
+  // Tắt phím tắt mặc định của trình duyệt (F5, Ctrl+R, Ctrl+Shift+R, DevTools) như trải nghiệm Desktop App thật
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    const key = String(input.key || '').toLowerCase();
+    const isReload = key === 'f5' || ((input.control || input.meta) && key === 'r');
+    const isDevKey = key === 'f12' || ((input.control || input.meta) && input.shift && ['i', 'j', 'c'].includes(key));
+    const isViewSource = (input.control || input.meta) && key === 'u';
+    if (isReload || isViewSource || (isDevKey && process.env.RMCLASS_DEVTOOLS !== '1')) {
+      event.preventDefault();
+    }
+  });
+
+  // Chặn chuột phải mặc định "Inspect Element / Reload", chỉ giữ Copy/Paste ở vùng nhập liệu
+  mainWindow.webContents.on('context-menu', (event, params) => {
+    if (params.isEditable || params.selectionText) {
+      const editMenu = Menu.buildFromTemplate([
+        ...(params.isEditable ? [{ role: 'cut', label: 'Cắt' }] : []),
+        { role: 'copy', label: 'Sao chép' },
+        ...(params.isEditable ? [{ role: 'paste', label: 'Dán' }, { role: 'selectAll', label: 'Chọn tất cả' }] : [])
+      ]);
+      editMenu.popup({ window: mainWindow });
+    }
+  });
+
+  mainWindow.webContents.on('did-fail-load', (_event, errorCode, _desc, validatedURL, isMainFrame) => {
+    if (!isMainFrame || errorCode === -3) return;
+    if (String(validatedURL || '').includes('localhost') && fs.existsSync(OTA_WWW_DIR)) {
+      rollbackOtaToFallback();
+      loadActiveTarget();
     }
   });
 
@@ -663,7 +763,7 @@ function createMainWindow() {
   });
 
   loadActiveTarget().then(() => {
-    setTimeout(() => checkWebOtaUpdate(false), 2500);
+    setTimeout(() => checkWebOtaUpdate(false, false), 2500);
   });
 }
 
@@ -686,7 +786,7 @@ ipcMain.handle('rmclass:save-server-url', async (event, payload) => {
     cfg.otaManifestUrl = otaUrl;
     saveConfig(cfg);
     await loadActiveTarget();
-    setTimeout(() => checkWebOtaUpdate(false), 1200);
+    setTimeout(() => checkWebOtaUpdate(false, false), 1200);
     return { ok: true, serverUrl: origin, otaManifestUrl: otaUrl };
   } catch (err) {
     return { ok: false, message: err.message };
@@ -710,7 +810,35 @@ ipcMain.handle('rmclass:open-setup', () => {
 
 ipcMain.handle('rmclass:get-ota-status', () => getActiveWwwInfo());
 
-ipcMain.handle('rmclass:check-ota-update', async (_event, interactive = true) => checkWebOtaUpdate(Boolean(interactive)));
+ipcMain.handle('rmclass:check-ota-update', async (_event, arg) => {
+  const interactive = typeof arg === 'object' ? arg?.interactive !== false : Boolean(arg);
+  const force = typeof arg === 'object' ? Boolean(arg?.force) : false;
+  return checkWebOtaUpdate(interactive, force);
+});
+
+ipcMain.handle('rmclass:rollback-ota', async () => {
+  const mode = rollbackOtaToFallback();
+  emitOtaStatus('reverted', `Đã khôi phục bản dự phòng (${mode})`);
+  await loadActiveTarget();
+  return { ok: true, mode };
+});
+
+// Tách dữ liệu người dùng & bộ nhớ Offline vào thư mục AppData (userData) độc lập với WebView
+ipcMain.handle('rmclass:read-offline-store', () => readJsonFileSafe(OFFLINE_STORE_PATH, { config: null, snapshots: {}, lastUid: '' }));
+
+ipcMain.handle('rmclass:write-offline-store', (_event, storeObj) => {
+  if (!storeObj || typeof storeObj !== 'object') return false;
+  return writeJsonFileAtomic(OFFLINE_STORE_PATH, storeObj);
+});
+
+ipcMain.handle('rmclass:clear-offline-store', () => {
+  try {
+    if (fs.existsSync(OFFLINE_STORE_PATH)) fs.unlinkSync(OFFLINE_STORE_PATH);
+    return true;
+  } catch {
+    return false;
+  }
+});
 
 ipcMain.handle('rmclass:restart-app', () => {
   app.relaunch();

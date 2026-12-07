@@ -1,0 +1,58 @@
+plugins {
+    id 'com.android.application'
+}
+
+def rawAppUrl = project.findProperty('RMCLASS_URL') ?: System.getenv('RMCLASS_URL') ?: 'https://rmclass-manager.up.railway.app'
+def safeAppUrl = rawAppUrl.toString().trim().replaceAll('/+$', '').replace('"', '\\"')
+
+android {
+    namespace 'com.raumania.rmclass'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.raumania.rmclass'
+        minSdk 23
+        targetSdk 34
+        versionCode 151
+        versionName '1.5.1'
+        buildConfigField 'String', 'APP_URL', "\"${safeAppUrl}\""
+    }
+
+    signingConfigs {
+        release {
+            def ksPath = System.getenv('RM_KEYSTORE_PATH') ?: (project.hasProperty('RM_KEYSTORE_PATH') ? project.property('RM_KEYSTORE_PATH') : '')
+            if (ksPath) {
+                storeFile file(ksPath)
+                storePassword System.getenv('RM_KEYSTORE_PASSWORD') ?: (project.hasProperty('RM_KEYSTORE_PASSWORD') ? project.property('RM_KEYSTORE_PASSWORD') : '')
+                keyAlias System.getenv('RM_KEY_ALIAS') ?: (project.hasProperty('RM_KEY_ALIAS') ? project.property('RM_KEY_ALIAS') : '')
+                keyPassword System.getenv('RM_KEY_PASSWORD') ?: (project.hasProperty('RM_KEY_PASSWORD') ? project.property('RM_KEY_PASSWORD') : '')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            signingConfig (System.getenv('RM_KEYSTORE_PATH') || project.hasProperty('RM_KEYSTORE_PATH'))
+                ? signingConfigs.release
+                : signingConfigs.debug
+        }
+        debug {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.7.0'
+}

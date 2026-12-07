@@ -283,6 +283,48 @@ router.post('/users/:uid/revoke-sessions', requireModOrAdmin, validateParams('ui
   }
 });
 
+async function cleanupUserReferences(db, uid) {
+  try {
+    const [clsSnap, logsSnap, pinSnap] = await Promise.all([
+      db.ref('classes').once('value'),
+      db.ref('weeklyGradeLogs').once('value'),
+      db.ref('pinnedHonors').once('value')
+    ]);
+    const tasks = [];
+    for (const [cid, cls] of Object.entries(clsSnap.val() || {})) {
+      if (cls?.students?.[uid]) {
+        tasks.push(db.ref(`classes/${cid}/students/${uid}`).remove());
+      }
+      for (const [gid, grp] of Object.entries(cls?.groups || {})) {
+        if (grp?.members?.[uid]) {
+          tasks.push(db.ref(`classes/${cid}/groups/${gid}/members/${uid}`).remove());
+        }
+      }
+      if (cls?.seating && typeof cls.seating === 'object') {
+        for (const [slotKey, slotVal] of Object.entries(cls.seating)) {
+          const assignedUid = typeof slotVal === 'string' ? slotVal : slotVal?.uid;
+          if (assignedUid === uid) {
+            tasks.push(db.ref(`classes/${cid}/seating/${slotKey}`).remove());
+          }
+        }
+      }
+    }
+    for (const [cid, weeks] of Object.entries(logsSnap.val() || {})) {
+      for (const [wk, stuLogs] of Object.entries(weeks || {})) {
+        if (stuLogs?.[uid]) {
+          tasks.push(db.ref(`weeklyGradeLogs/${cid}/${wk}/${uid}`).remove());
+        }
+      }
+    }
+    for (const [pid, pin] of Object.entries(pinSnap.val() || {})) {
+      if (pin?.uid === uid) {
+        tasks.push(db.ref(`pinnedHonors/${pid}`).remove());
+      }
+    }
+    if (tasks.length > 0) await Promise.all(tasks);
+  } catch {}
+}
+
 // Xóa user (Admin xóa mọi user trừ chính mình; Modder chỉ xóa được student/teacher)
 router.delete('/users/:uid', requireModOrAdmin, async (req, res) => {
   const { uid } = req.params;
@@ -299,6 +341,7 @@ router.delete('/users/:uid', requireModOrAdmin, async (req, res) => {
     }
     await auth.deleteUser(uid);
     await db.ref(`users/${uid}`).remove();
+    await cleanupUserReferences(db, uid);
     await logAdminAudit(db, req.session.user, 'DELETE_USER', uid, `Xóa tài khoản (role: ${targetRole})`);
     res.json({ success: true });
   } catch (err) {

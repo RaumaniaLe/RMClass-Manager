@@ -413,6 +413,11 @@ const RM_ICON_DEFS = {
     accent: '#93C5FD',
     svg: '<rect x="4" y="5" width="16" height="11" rx="2" fill="var(--rm-acc)" stroke="var(--rm-str)" stroke-width="2"/><path d="M2 18.5h20" stroke="var(--rm-str)" stroke-width="2.2" stroke-linecap="round"/>'
   },
+  mobile: {
+    stroke: '#15803D',
+    accent: '#86EFAC',
+    svg: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.2" fill="var(--rm-acc)" fill-opacity="0.6" stroke="var(--rm-str)" stroke-width="2"/><path d="M10.5 18h3M9.5 5.5h5" stroke="var(--rm-str)" stroke-width="1.9" stroke-linecap="round"/>'
+  },
   wrench: {
     stroke: '#0369A1',
     accent: '#BAE6FD',

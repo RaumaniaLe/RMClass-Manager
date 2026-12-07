@@ -953,7 +953,9 @@ async function loadQuickSubjectGradeTable() {
   adminSelectedClass = classId;
   currentGradesClassId = classId;
   const cls = allClasses[classId];
-  const studentUids = Object.keys(cls?.students || {});
+  const studentUids = typeof getValidClassStudentUids === 'function'
+    ? getValidClassStudentUids(cls)
+    : Object.keys(cls?.students || {});
 
   if (studentUids.length === 0) {
     if (progWrap) progWrap.innerHTML = '';
@@ -972,13 +974,16 @@ async function loadQuickSubjectGradeTable() {
   let rowsHtml = '';
   studentUids.forEach((uid, rowIndex) => {
     const u = allUsers[uid] || {};
+    const displayName = typeof formatStudentDisplayName === 'function'
+      ? formatStudentDisplayName(uid)
+      : (u.fullName || u.email || 'Thành viên');
     const g = ((allGrades[uid] || {})[sub.id] || {})[`ky${sem}`] || {};
-    const hay = escapeHtml(`${u.fullName || ''} ${u.nickname || ''} ${u.studentCode || ''}`);
+    const hay = escapeHtml(`${displayName} ${u.nickname || ''} ${u.studentCode || ''}`);
 
     if (sub.type === 'pass_fail') {
       rowsHtml += `<tr data-hay="${hay}">
         <td>${rowIndex + 1}</td>
-        <td style="text-align:left;font-weight:700;white-space:nowrap">${escapeHtml(u.fullName || u.email || uid)}</td>
+        <td style="text-align:left;font-weight:700;white-space:nowrap">${escapeHtml(displayName)}</td>
         <td><small>${escapeHtml(u.studentCode || '—')}</small></td>
         ${[0, 1].map(i => `<td>${renderPassFailCell(sub.id, sem, 'thuongXuyen', i, g.thuongXuyen?.[i] ?? '', uid, true, false)}</td>`).join('')}
         ${[0, 1].map(i => `<td>${renderPassFailCell(sub.id, sem, 'duPhong', i, g.duPhong?.[i] ?? '', uid, true, false)}</td>`).join('')}
@@ -987,7 +992,7 @@ async function loadQuickSubjectGradeTable() {
     } else {
       rowsHtml += `<tr data-hay="${hay}">
         <td>${rowIndex + 1}</td>
-        <td style="text-align:left;font-weight:700;white-space:nowrap">${escapeHtml(u.fullName || u.email || uid)}</td>
+        <td style="text-align:left;font-weight:700;white-space:nowrap">${escapeHtml(displayName)}</td>
         <td><small>${escapeHtml(u.studentCode || '—')}</small></td>
         ${[0, 1, 2, 3].map(i => i < txMax
           ? `<td>${renderScoreCell(sub.id, sem, 'thuongXuyen', i, g.thuongXuyen?.[i] ?? '', uid, true, false, 'grade-input')}</td>`

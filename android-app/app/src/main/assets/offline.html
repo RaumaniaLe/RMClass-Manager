@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mất kết nối mạng — RMClass Manager</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(155deg, #EFF6FF, #DBEAFE); padding: 24px; color: #1E293B;
+    }
+    .card {
+      max-width: 400px; width: 100%; background: #ffffff; border-radius: 20px; padding: 28px 22px;
+      text-align: center; box-shadow: 0 16px 40px rgba(21, 101, 192, 0.14); border-top: 6px solid #1565C0;
+    }
+    img { width: 72px; height: 72px; border-radius: 18px; box-shadow: 0 6px 16px rgba(21, 101, 192, 0.2); }
+    h2 { margin: 14px 0 8px; font-size: 19px; color: #0D47A1; }
+    p { font-size: 13.5px; color: #475569; line-height: 1.55; margin: 0 0 20px; }
+    button {
+      width: 100%; padding: 13px 18px; border: none; border-radius: 12px;
+      background: linear-gradient(135deg, #1565C0, #0D47A1); color: #ffffff;
+      font-size: 14.5px; font-weight: 700; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <img src="icon.png" alt="RMClass Logo" />
+    <h2>Chưa có kết nối Internet</h2>
+    <p>
+      <strong>RMClass Manager</strong> không kết nối được tới máy chủ. Vui lòng bật lại Wi-Fi hoặc dữ liệu 4G rồi nhấn thử lại bên dưới.
+    </p>
+    <button type="button" onclick="window.RMAndroidBridge && window.RMAndroidBridge.retryLoad()">
+      Thử kết nối lại ngay
+    </button>
+  </div>
+</body>
+</html>

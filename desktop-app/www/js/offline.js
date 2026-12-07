@@ -1,4 +1,4 @@
-// offline.js — Cấu hình & Động cơ Chạy Offline cho Web & App RMClass Manager (V.1.5.0)
+// offline.js — Cấu hình & Động cơ Chạy Offline cho Web & Desktop App RMClass Manager (V.1.5.1)
 
 const OFFLINE_CONFIG_KEY = 'rmclass_offline_config_v1';
 const OFFLINE_LAST_USER_KEY = 'rmclass_offline_last_uid_v1';
@@ -10,6 +10,44 @@ const DEFAULT_OFFLINE_CONFIG = {
   autoSyncOnline: true,
   offlineScope: 'full' // 'essential' | 'full'
 };
+
+let appDataSyncTimer = null;
+let appDataHydrated = false;
+
+function buildAppDataPayload() {
+  const snapshots = {};
+  let lastUserUid = '';
+  try {
+    lastUserUid = localStorage.getItem(OFFLINE_LAST_USER_KEY) || '';
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(OFFLINE_SNAPSHOT_PREFIX)) {
+        const uid = k.slice(OFFLINE_SNAPSHOT_PREFIX.length);
+        const raw = localStorage.getItem(k);
+        if (uid && raw) snapshots[uid] = JSON.parse(raw);
+      }
+    }
+  } catch {}
+  return {
+    schemaVersion: 1,
+    appVersion: '1.5.1',
+    config: readOfflineConfig(),
+    lastUserUid,
+    snapshots,
+    updatedAt: Date.now()
+  };
+}
+
+function scheduleAppDataPersist() {
+  if (!window.rmclassDesktop?.writeAppDataStore) return;
+  if (appDataSyncTimer) clearTimeout(appDataSyncTimer);
+  appDataSyncTimer = setTimeout(() => {
+    appDataSyncTimer = null;
+    try {
+      window.rmclassDesktop.writeAppDataStore(buildAppDataPayload()).catch(() => {});
+    } catch {}
+  }, 150);
+}
 
 function readOfflineConfig() {
   try {
@@ -26,6 +64,7 @@ function saveOfflineConfig(partial = {}) {
   try {
     localStorage.setItem(OFFLINE_CONFIG_KEY, JSON.stringify(next));
   } catch {}
+  scheduleAppDataPersist();
   renderOfflineModeBar();
   return next;
 }
@@ -61,6 +100,7 @@ function writeOfflineSnapshot(uid, snapshot) {
   try {
     localStorage.setItem(OFFLINE_SNAPSHOT_PREFIX + uid, JSON.stringify(snapshot));
     localStorage.setItem(OFFLINE_LAST_USER_KEY, uid);
+    scheduleAppDataPersist();
     return true;
   } catch {
     return false;
@@ -124,6 +164,59 @@ const RMClassOffline = {
     return saveOfflineConfig(partial);
   },
 
+  async purgeLegacyPwaCaches() {
+    try {
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker?.getRegistrations) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map(r => r.unregister().catch(() => false)));
+      }
+      if (typeof caches !== 'undefined' && caches.keys) {
+        const keys = await caches.keys();
+        await Promise.all(
+          keys
+            .filter(k => k.startsWith('rmclass-'))
+            .map(k => caches.delete(k).catch(() => false))
+        );
+      }
+    } catch {}
+  },
+
+  async hydrateFromDesktopAppData() {
+    if (appDataHydrated || !window.rmclassDesktop?.readAppDataStore) return false;
+    appDataHydrated = true;
+    try {
+      const store = await window.rmclassDesktop.readAppDataStore();
+      if (!store || typeof store !== 'object') return false;
+      if (store.config && typeof store.config === 'object') {
+        const mergedCfg = { ...DEFAULT_OFFLINE_CONFIG, ...store.config, ...readOfflineConfig() };
+        try { localStorage.setItem(OFFLINE_CONFIG_KEY, JSON.stringify(mergedCfg)); } catch {}
+      }
+      if (store.lastUserUid && !localStorage.getItem(OFFLINE_LAST_USER_KEY)) {
+        try { localStorage.setItem(OFFLINE_LAST_USER_KEY, store.lastUserUid); } catch {}
+      }
+      if (store.snapshots && typeof store.snapshots === 'object') {
+        for (const [uid, snap] of Object.entries(store.snapshots)) {
+          if (uid && snap && !localStorage.getItem(OFFLINE_SNAPSHOT_PREFIX + uid)) {
+            try { localStorage.setItem(OFFLINE_SNAPSHOT_PREFIX + uid, JSON.stringify(snap)); } catch {}
+          }
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  async syncToDesktopAppData() {
+    if (!window.rmclassDesktop?.writeAppDataStore) return false;
+    try {
+      await window.rmclassDesktop.writeAppDataStore(buildAppDataPayload());
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
   saveUserSession(user) {
     if (!this.isEnabled() || !user?.uid) return;
     const snap = readOfflineSnapshot(user.uid);
@@ -148,9 +241,8 @@ const RMClassOffline = {
       if (localStorage.getItem(OFFLINE_LAST_USER_KEY) === uid) {
         localStorage.removeItem(OFFLINE_LAST_USER_KEY);
       }
-      if (navigator.serviceWorker?.controller) {
-        navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_CACHE' });
-      }
+      this.purgeLegacyPwaCaches();
+      scheduleAppDataPersist();
     } catch {}
     renderOfflineModeBar();
   },
@@ -216,7 +308,8 @@ const RMClassOffline = {
       cachedEndpoints: Object.keys(snap.api || {}).length,
       queueCount: (snap.queue || []).length,
       lastSyncedAt: snap.lastSyncedAt || 0,
-      sizeKb: Math.max(1, Math.round(bytes / 1024))
+      sizeKb: Math.max(1, Math.round(bytes / 1024)),
+      appDataBacked: Boolean(window.rmclassDesktop?.writeAppDataStore)
     };
   },
 
@@ -262,12 +355,10 @@ const RMClassOffline = {
     }
     const statusBox = document.getElementById('offline-cfg-progress');
     if (statusBox) {
-      statusBox.innerHTML = `<span class="badge badge-warning">${rmIcon('refresh', 13)} Đang tải gói Offline &amp; đồng bộ Service Worker...</span>`;
+      statusBox.innerHTML = `<span class="badge badge-warning">${rmIcon('refresh', 13)} Đang tải gói dữ liệu Offline &amp; sao lưu vào bộ nhớ...</span>`;
     }
 
-    if (navigator.serviceWorker?.controller) {
-      navigator.serviceWorker.controller.postMessage({ type: 'PRECACHE_SHELL' });
-    }
+    await this.purgeLegacyPwaCaches();
 
     const cfg = readOfflineConfig();
     const targets = [
@@ -296,10 +387,11 @@ const RMClassOffline = {
     if (typeof currentUser !== 'undefined' && currentUser) {
       this.saveUserSession(currentUser);
     }
+    await this.syncToDesktopAppData();
 
     const stats = this.getStorageStats();
     if (statusBox) {
-      statusBox.innerHTML = `<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã đóng gói ${okCount}/${targets.length} nguồn dữ liệu (${stats.cachedEndpoints} mục • ~${stats.sizeKb} KB) sẵn sàng chạy Offline!</div>`;
+      statusBox.innerHTML = `<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã đóng gói ${okCount}/${targets.length} nguồn dữ liệu (${stats.cachedEndpoints} mục • ~${stats.sizeKb} KB${stats.appDataBacked ? ' • Đã lưu vào AppData' : ''}) sẵn sàng chạy Offline!</div>`;
     }
     showToast(`Đã tải xong gói Offline (${okCount} mục)!`, 'success');
     refreshOfflineModalStatsUI();
@@ -373,7 +465,7 @@ function refreshOfflineModalStatsUI() {
     <div class="admin-kpi-bar" style="margin:0">
       <div class="admin-kpi-pill"><strong style="color:${isOnline ? '#16A34A' : '#EA580C'}">${isOnline ? 'Online' : 'Offline'}</strong><span>Kết nối mạng</span></div>
       <div class="admin-kpi-pill"><strong style="color:#1565C0">${stats.cachedEndpoints}</strong><span>Mục đã lưu</span></div>
-      <div class="admin-kpi-pill"><strong style="color:#7E22CE">~${stats.sizeKb} KB</strong><span>Bộ nhớ Offline</span></div>
+      <div class="admin-kpi-pill"><strong style="color:#7E22CE">~${stats.sizeKb} KB</strong><span>${stats.appDataBacked ? 'AppData OS' : 'Bộ nhớ Web'}</span></div>
       <div class="admin-kpi-pill"><strong style="color:#B45309">${stats.queueCount}</strong><span>Hàng đợi đồng bộ</span></div>
     </div>
     <div style="font-size:12px;color:var(--text-secondary);margin-top:8px">Đồng bộ gần nhất: <strong>${escapeHtml(lastSyncStr)}</strong></div>
@@ -394,9 +486,42 @@ function clearAllOfflineStoragePrompt() {
   refreshOfflineModalStatsUI();
   const statusBox = document.getElementById('offline-cfg-progress');
   if (statusBox) {
-    statusBox.innerHTML = `<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã xóa toàn bộ bộ nhớ đệm Offline trên thiết bị này!</div>`;
+    statusBox.innerHTML = `<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã xóa toàn bộ bộ nhớ đệm Offline${window.rmclassDesktop?.isDesktopApp ? ' trong WebView & AppData' : ' trên thiết bị này'}!</div>`;
   }
   showToast('Đã dọn sạch dữ liệu Offline!', 'success');
+}
+
+async function handleManualOtaFromOfflineModal(forceReload = false) {
+  const statusBox = document.getElementById('offline-cfg-progress');
+  if (typeof checkManualAppUpdate === 'function') {
+    await checkManualAppUpdate(forceReload, statusBox);
+    return;
+  }
+  if (window.rmclassDesktop?.checkOtaUpdate) {
+    const res = await window.rmclassDesktop.checkOtaUpdate(true, forceReload);
+    if (statusBox) {
+      statusBox.innerHTML = `<div class="success-msg" style="margin:0">${rmIcon('check', 15)} ${escapeHtml(res?.message || 'Đã kiểm tra cập nhật OTA!')}</div>`;
+    }
+  }
+}
+
+async function handleRollbackOtaFromModal() {
+  if (!window.rmclassDesktop?.rollbackOta) return;
+  const statusBox = document.getElementById('offline-cfg-progress');
+  try {
+    const res = await window.rmclassDesktop.rollbackOta();
+    const restoredLabel = res?.mode === 'backup'
+      ? 'bản sao lưu trước đó'
+      : res?.mode === 'bundled'
+        ? 'bản gốc đóng gói trong App'
+        : (res?.mode || 'fallback');
+    if (statusBox) {
+      statusBox.innerHTML = `<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã khôi phục giao diện dự phòng (${escapeHtml(restoredLabel)})!</div>`;
+    }
+    showToast('Đã khôi phục bản dự phòng an toàn!', 'success');
+  } catch {
+    showToast('Không thể khôi phục bản dự phòng!', 'error');
+  }
 }
 
 async function openOfflineConfigModal() {
@@ -407,10 +532,16 @@ async function openOfflineConfigModal() {
     try { otaInfo = await window.rmclassDesktop.getOtaStatus(); } catch {}
   }
 
+  const sourceLabel = otaInfo?.source === 'ota-downloaded'
+    ? 'Bản tải OTA mới nhất'
+    : otaInfo?.source === 'ota-backup'
+      ? 'Bản dự phòng OTA Fallback'
+      : 'Bản đóng gói sẵn trong App';
+
   openModal(`
-    <div class="modal-title">${rmIcon('offline', 20)} Cấu Hình Chạy Offline &amp; Đồng Bộ (V.1.5.0)</div>
+    <div class="modal-title">${rmIcon('offline', 20)} Cấu Hình Chạy Offline &amp; Lưu Tạm (V.1.5.1)</div>
     <p class="text-muted" style="margin-bottom:12px">
-      Tùy chỉnh khả năng chạy không cần mạng trên Web / PWA và kiểm tra gói giao diện OTA trên Desktop App.
+      Bật tính năng này để vẫn mở xem lại Bảng điểm, Sơ đồ lớp, Điểm trật tự và nghe nhạc ngay cả khi mất mạng Wi-Fi / 4G.
     </p>
 
     <div id="offline-stats-summary" style="margin-bottom:14px"></div>
@@ -422,7 +553,7 @@ async function openOfflineConfigModal() {
       </label>
       <label class="confirm-check-row" style="margin:0">
         <input type="checkbox" id="off-cfg-autocache" ${cfg.autoCacheData ? 'checked' : ''} onchange="onToggleOfflineSettingInput()"/>
-        <span><strong>Tự động sao lưu dữ liệu đã xem theo tài khoản</strong><br/><small class="text-muted">Lưu bản sao cục bộ trong trình duyệt hiện tại và tự xóa khi bạn Đăng xuất.</small></span>
+        <span><strong>Tự động lưu dữ liệu đã xem theo tài khoản</strong><br/><small class="text-muted">Lưu riêng theo từng tài khoản và tự động xóa sạch khi bấm Đăng xuất để đảm bảo riêng tư.</small></span>
       </label>
       <label class="confirm-check-row" style="margin:0">
         <input type="checkbox" id="off-cfg-autosync" ${cfg.autoSyncOnline ? 'checked' : ''} onchange="onToggleOfflineSettingInput()"/>
@@ -440,15 +571,16 @@ async function openOfflineConfigModal() {
     ${isDesktop ? `
       <div style="background:linear-gradient(155deg,#EEF2FF,#E0E7FF);border:1.5px solid #A5B4FC;border-radius:12px;padding:12px 14px;margin-bottom:14px">
         <div style="font-weight:800;color:#3730A3;font-size:13.5px;margin-bottom:4px">
-          ${rmIcon('laptop', 15)} Gói Giao Diện Nội Bộ &amp; Tự Cập Nhật OTA (Desktop App)
+          ${rmIcon('laptop', 15)} Kiểm Tra Bản Mới &amp; Bảo Vệ Dữ Liệu (Desktop App)
         </div>
-        <div style="font-size:12.5px;color:#312E81;line-height:1.5">
-          • Giao diện đang dùng: <strong>v${escapeHtml(otaInfo?.activeVersion || '1.5.0')}</strong> (${otaInfo?.source === 'ota-downloaded' ? 'Bản tải OTA mới nhất' : 'Bản đóng gói sẵn trong App'})<br/>
-          • Máy chủ / Nguồn OTA: <code>${escapeHtml(otaInfo?.manifestUrl || 'Tự động theo URL Server')}</code>
+        <div style="font-size:12.5px;color:#312E81;line-height:1.55">
+          • Phiên bản ứng dụng: <strong>v${escapeHtml(otaInfo?.activeVersion || '1.5.1')}</strong> (${escapeHtml(sourceLabel)})<br/>
+          • Bộ nhớ Offline an toàn đã tách riêng khỏi trình duyệt nhúng.
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
-          <button type="button" class="btn-primary btn-sm" onclick="window.rmclassDesktop?.checkOtaUpdate(true)">${rmIcon('sync', 13)} Kiểm tra bản cập nhật OTA</button>
-          <button type="button" class="btn-secondary btn-sm" onclick="window.rmclassDesktop?.openServerSetup()">${rmIcon('wrench', 13)} Cấu hình Server &amp; Link .json OTA</button>
+          <button type="button" class="btn-primary btn-sm" onclick="handleManualOtaFromOfflineModal(false)">${rmIcon('sync', 13)} Kiểm tra bản mới</button>
+          <button type="button" class="btn-success btn-sm" onclick="handleManualOtaFromOfflineModal(true)">${rmIcon('refresh', 13)} Làm mới ứng dụng</button>
+          ${otaInfo?.hasBackup ? `<button type="button" class="btn-secondary btn-sm" onclick="handleRollbackOtaFromModal()">${rmIcon('wrench', 13)} Khôi phục bản dự phòng</button>` : ''}
         </div>
       </div>
     ` : ''}

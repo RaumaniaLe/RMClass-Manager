@@ -1,7 +1,7 @@
 {
   "name": "rmclass-desktop",
-  "version": "1.5.0",
-  "description": "RMClass Manager Desktop App V.1.5.0 (Đóng gói sẵn giao diện chạy Offline + Tự cập nhật OTA qua .json & electron-updater)",
+  "version": "1.5.1",
+  "description": "RMClass Manager Desktop App 1.5.1 (Đóng gói sẵn Offline + OTA .json + electron-updater + AppData Store, không dùng PWA)",
   "main": "main.js",
   "author": "Raumania Le^",
   "license": "MIT",
@@ -44,7 +44,7 @@
       }
     ],
     "win": {
-      "icon": "assets/icon.png",
+      "icon": "assets/icon.ico",
       "target": [
         {
           "target": "nsis",

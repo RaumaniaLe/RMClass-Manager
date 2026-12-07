@@ -180,7 +180,7 @@ function renderEntertainmentPage() {
   const headerTabs = `
     <div class="longmx-hero">
       <div>
-        <div class="release-banner-badge" style="margin-bottom:8px">GIẢI TRÍ • NHẠC HỌC ĐƯỜNG • 11 MINIGAME • V.1.5.0</div>
+        <div class="release-banner-badge" style="margin-bottom:8px">GIẢI TRÍ • NHẠC HỌC ĐƯỜNG • 11 MINIGAME • V.1.5.1</div>
         <h2 style="font-size:26px;font-weight:800;margin-bottom:4px">${rmIcon('jokes', 24)} Long MX, ${rmIcon('music', 24)} Nhạc Học Đường &amp; ${rmIcon('games', 24)} 11 Minigame</h2>
         <p style="font-size:13.5px;opacity:0.93">Truyện cười Long MX tự động hàng tuần (xóa sau 30 ngày) • Nghe nhạc học bài thư giãn • 11 Minigame T7–CN đủ các môn học!</p>
       </div>

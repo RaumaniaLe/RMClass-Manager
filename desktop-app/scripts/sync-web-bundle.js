@@ -45,8 +45,8 @@ function syncBundle() {
     throw new Error('Không tìm thấy thư mục public/ tại: ' + PUBLIC_DIR);
   }
   removeDirRecursive(DESKTOP_WWW_DIR);
-  const files = copyAndHashDir(PUBLIC_DIR, DESKTOP_WWW_DIR);
-  const version = ROOT_PKG.version || '1.5.0';
+  const files = copyAndHashDir(PUBLIC_DIR, DESKTOP_WWW_DIR).sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const version = ROOT_PKG.version || '1.5.1';
 
   const hash = crypto.createHash('sha256');
   hash.update(String(version) + '\n');

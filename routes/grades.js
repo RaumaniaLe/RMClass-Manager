@@ -113,8 +113,13 @@ router.get('/ranking/weekly', requireAuth, async (req, res) => {
     const db = getDB();
     const weekInfo = getWeekInfo();
     const targetClassId = req.query.classId || '';
-    const logsSnap = await db.ref('weeklyGradeLogs').once('value');
+    const [logsSnap, usersSnap] = await Promise.all([
+      db.ref('weeklyGradeLogs').once('value'),
+      db.ref('users').once('value')
+    ]);
     const allLogs = logsSnap.val() || {};
+    const usersMap = usersSnap.val() || {};
+    const hasUsers = Object.keys(usersMap).length > 0;
 
     const classIds = targetClassId ? [targetClassId] : Object.keys(allLogs);
     const rankings = [];
@@ -122,6 +127,7 @@ router.get('/ranking/weekly', requireAuth, async (req, res) => {
     for (const cid of classIds) {
       const weekData = (allLogs[cid] || {})[weekInfo.weekKey] || {};
       for (const [uid, cells] of Object.entries(weekData)) {
+        if (hasUsers && !usersMap[uid]) continue;
         const entries = Object.values(cells || {}).filter(
           e => e && typeof e.value === 'number' && !isNaN(e.value)
         );
@@ -129,8 +135,10 @@ router.get('/ranking/weekly', requireAuth, async (req, res) => {
         const sum = entries.reduce((acc, e) => acc + Number(e.value), 0);
         const avgScore = Math.round((sum / entries.length) * 100) / 100;
         const fairScore = Math.round(((sum + RANKING_PRIOR_WEIGHT * RANKING_PRIOR_MEAN) / (entries.length + RANKING_PRIOR_WEIGHT)) * 100) / 100;
+        const uInfo = usersMap[uid] || {};
         rankings.push({
           uid,
+          studentName: (uInfo.fullName || uInfo.nickname || uInfo.email || '').trim(),
           classId: cid,
           count: entries.length,
           avgScore,

@@ -11,7 +11,9 @@ let activeSemesterFilter = 'all'; // 'all' | '1' | '2'
 
 function getAllowedViewableStudents(cls) {
   const students = cls?.students || {};
-  const allUids = Object.keys(students);
+  const allUids = typeof getValidClassStudentUids === 'function'
+    ? getValidClassStudentUids(cls)
+    : Object.keys(students);
   if (isStaff()) return allUids;
 
   const myUid = currentUser?.uid;
@@ -1382,7 +1384,9 @@ async function submitClassExport(mode) {
 }
 
 function computeClassSemesterSummary(cls, allGrades, scoreSubjects, semKey) {
-  const studentUids = Object.keys(cls.students || {});
+  const studentUids = typeof getValidClassStudentUids === 'function'
+    ? getValidClassStudentUids(cls)
+    : Object.keys(cls.students || {});
   const perStudent = [];
   let sumAll = 0;
   let countValid = 0;
@@ -1435,7 +1439,7 @@ function executeClassExcelExport(opts, allGrades) {
     const statRows = [
       [`BÁO CÁO THỐNG KÊ CHẤT LƯỢNG HỌC TẬP — LỚP ${cls.name || ''}`],
       [`Lưu ý: ${SMAS_DISCLAIMER}`],
-      [`Niên khóa: ${cls.year || ''}–${(cls.year || 0) + 1}  |  Sĩ số: ${Object.keys(cls.students || {}).length} HS  |  Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}`],
+      [`Niên khóa: ${cls.year || ''}–${(cls.year || 0) + 1}  |  Sĩ số: ${(typeof getValidClassStudentUids === 'function' ? getValidClassStudentUids(cls) : Object.keys(cls.students || {})).length} HS  |  Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}`],
       [],
       ['Học kỳ / Giai đoạn', 'HS có điểm', 'TB Chung Lớp', 'Cao nhất', 'Thấp nhất', 'Tốt (≥8.0)', 'Khá (6.5-7.9)', 'Đạt (5.0-6.4)', 'Chưa đạt (<5.0)', 'Chưa nhập']
     ];
@@ -1463,7 +1467,7 @@ function executeClassExcelExport(opts, allGrades) {
     const rows = [
       [`BẢNG TỔNG HỢP ĐIỂM HỌC KỲ ${sem} — LỚP ${cls.name || ''}`],
       [`Lưu ý: ${SMAS_DISCLAIMER}`],
-      [`Sĩ số: ${Object.keys(cls.students || {}).length} học sinh  |  Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}`],
+      [`Sĩ số: ${(typeof getValidClassStudentUids === 'function' ? getValidClassStudentUids(cls) : Object.keys(cls.students || {})).length} học sinh  |  Ngày xuất: ${new Date().toLocaleDateString('vi-VN')}`],
       [],
       header
     ];
@@ -1474,7 +1478,7 @@ function executeClassExcelExport(opts, allGrades) {
       const gStu = allGrades[st.uid] || {};
       const row = [
         idx + 1,
-        u.fullName || u.email || st.uid,
+        typeof formatStudentDisplayName === 'function' ? formatStudentDisplayName(st.uid) : (u.fullName || u.email || 'Thành viên'),
         u.nickname || '',
         u.studentCode || '',
         u.classRole ? getClassRoleLabel(u.classRole) : 'Thành viên',
@@ -1522,7 +1526,7 @@ function executeClassExcelExport(opts, allGrades) {
       const u = allUsers[st.uid] || {};
       const row = [
         idx + 1,
-        u.fullName || u.email || st.uid,
+        typeof formatStudentDisplayName === 'function' ? formatStudentDisplayName(st.uid) : (u.fullName || u.email || 'Thành viên'),
         u.studentCode || '',
         ...st.subjValues,
         s1.perStudent[idx]?.overall ?? '',
@@ -1560,7 +1564,7 @@ function executeClassWordExport(opts, allGrades) {
       <tr>
         <td><strong>Lớp học:</strong> ${escapeHtml(cls.name || '—')}</td>
         <td><strong>Niên khóa:</strong> ${cls.year || ''}–${(cls.year || 0) + 1}</td>
-        <td><strong>Sĩ số:</strong> ${Object.keys(cls.students || {}).length} học sinh</td>
+        <td><strong>Sĩ số:</strong> ${(typeof getValidClassStudentUids === 'function' ? getValidClassStudentUids(cls) : Object.keys(cls.students || {})).length} học sinh</td>
       </tr>
     </table>
   `;
@@ -1601,7 +1605,7 @@ function executeClassWordExport(opts, allGrades) {
       const rk = getAcademicRankInfo(st.overall);
       return `<tr>
         <td>${idx + 1}</td>
-        <td style="text-align:left;font-weight:bold;white-space:nowrap">${escapeHtml(u.fullName || u.email || st.uid)}</td>
+        <td style="text-align:left;font-weight:bold;white-space:nowrap">${escapeHtml(typeof formatStudentDisplayName === 'function' ? formatStudentDisplayName(st.uid) : (u.fullName || u.email || 'Thành viên'))}</td>
         <td>${escapeHtml(u.studentCode || '—')}</td>
         ${st.subjValues.map(v => `<td>${typeof v === 'number' ? v.toFixed(1) : '—'}</td>`).join('')}
         ${opts.includePassFail ? pfSubjects.map(s => {

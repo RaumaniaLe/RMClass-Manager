@@ -82,12 +82,47 @@ function renderAvatarHtml(user, defaultIcon = 'student') {
   return rmIcon(legacyMap[defaultIcon] || defaultIcon || 'student', 18);
 }
 
-// ===== KHỞI ĐỘNG & PWA APP SHELL (Release 1.4.0 - App Update) =====
-let deferredInstallPrompt = null;
+// ===== KHỞI ĐỘNG, GỠ BỎ SERVICE WORKER PWA CŨ & ỨNG DỤNG ĐA NỀN TẢNG (PC PAKE + ANDROID APK + STANDALONE IOS 1.5.1) =====
+function isPakeApp() {
+  return Boolean(window.rmclassPake?.isPakeApp || window.__TAURI__ || window.__TAURI_INTERNALS__);
+}
+
+function isAndroidApp() {
+  return Boolean(window.RMAndroidBridge || /RMClassAndroidApp/i.test(navigator.userAgent || ''));
+}
+
+function isStandaloneDisplay() {
+  try {
+    return Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches || window.navigator?.standalone === true);
+  } catch {
+    return false;
+  }
+}
 
 function isRunningAsApp() {
-  if (window.rmclassDesktop?.isDesktopApp) return true;
-  return window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  return Boolean(isPakeApp() || isAndroidApp() || window.rmclassDesktop?.isDesktopApp || isStandaloneDisplay());
+}
+
+function initDesktopShellUXGuards() {
+  if (!(isPakeApp() || window.rmclassDesktop?.isDesktopApp) || window.__rmDesktopUxGuardsBound) return;
+  window.__rmDesktopUxGuardsBound = true;
+  window.addEventListener('keydown', (e) => {
+    const key = String(e.key || '').toLowerCase();
+    const isReload = key === 'f5' || ((e.ctrlKey || e.metaKey) && key === 'r');
+    const isDevTools = key === 'f12' || ((e.ctrlKey || e.metaKey) && e.shiftKey && ['i', 'j', 'c'].includes(key));
+    const isViewSource = (e.ctrlKey || e.metaKey) && key === 'u';
+    if (isReload || isDevTools || isViewSource) {
+      e.preventDefault();
+    }
+  }, true);
+  window.addEventListener('contextmenu', (e) => {
+    const tag = e.target?.tagName;
+    const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable;
+    const hasSelection = Boolean(window.getSelection && window.getSelection().toString().trim());
+    if (!isInput && !hasSelection) {
+      e.preventDefault();
+    }
+  }, true);
 }
 
 function isInAppBrowser() {
@@ -95,92 +130,286 @@ function isInAppBrowser() {
   return /FBAN|FBAV|Messenger|Zalo|Instagram|Line\/|MicroMessenger|; wv\)/i.test(ua);
 }
 
+async function cleanupLegacyPwaServiceWorkers() {
+  try {
+    if (window.RMClassOffline?.purgeLegacyPwaCaches) {
+      await window.RMClassOffline.purgeLegacyPwaCaches();
+      return;
+    }
+    if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistrations) {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister().catch(() => false)));
+    }
+    if ('caches' in window && caches.keys) {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter(k => k.startsWith('rmclass-')).map(k => caches.delete(k).catch(() => false)));
+    }
+  } catch {}
+}
+
 function updateInstallAppButton() {
-  const btn = document.getElementById('btn-install-pwa');
+  const btn = document.getElementById('btn-download-app') || document.getElementById('btn-install-pwa');
   if (!btn) return;
-  // Luôn hiển thị nút Cài App trên web (kể cả In-App Browser Messenger/Zalo), chỉ ẩn khi đã chạy trong App
-  btn.style.display = isRunningAsApp() ? 'none' : 'flex';
+  btn.style.display = 'flex';
+  const label = btn.querySelector('.install-btn-label');
+  if (isRunningAsApp()) {
+    if (label) label.textContent = 'App';
+    btn.title = 'Thông tin ứng dụng RMClass & Kiểm tra bản mới';
+  } else {
+    if (label) label.textContent = 'Tải App';
+    btn.title = 'Tải App RMClass (Máy tính / Android .apk) & Hướng dẫn iPhone toàn màn hình';
+  }
 }
 
 function copyAppInstallUrl() {
   const url = window.location.origin;
   navigator.clipboard?.writeText(url).then(() => {
-    showToast(`Đã sao chép link web: ${url}`, 'success');
+    showToast(`Đã sao chép địa chỉ trang web: ${url}`, 'success');
   }).catch(() => {
-    showToast(`Link web: ${url}`, 'info');
+    showToast(`Địa chỉ trang web: ${url}`, 'info');
   });
 }
 
-async function triggerInstallApp() {
-  if (deferredInstallPrompt) {
-    deferredInstallPrompt.prompt();
-    const { outcome } = await deferredInstallPrompt.userChoice;
-    deferredInstallPrompt = null;
-    updateInstallAppButton();
-    if (outcome === 'accepted') {
-      showToast('Đã cài đặt RMClass thành Ứng dụng trên thiết bị!', 'success');
+async function checkManualAppUpdate(forceReload = false, targetBox = null) {
+  const box = targetBox || document.getElementById('settings-ota-status') || document.getElementById('offline-cfg-progress');
+  const setMsg = (html) => {
+    if (box) {
+      box.innerHTML = html;
+      box.style.display = 'block';
     }
-    return;
+  };
+  setMsg(`<span class="badge badge-warning">${rmIcon('refresh', 13)} Đang kiểm tra phiên bản mới từ máy chủ...</span>`);
+
+  if (window.rmclassDesktop?.checkOtaUpdate) {
+    try {
+      const res = await window.rmclassDesktop.checkOtaUpdate(true, Boolean(forceReload));
+      if (res?.updated === true) {
+        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã cập nhật lên bản mới <strong>v${escapeHtml(res.version || '1.5.1')}</strong>!</div>`);
+        showToast(`Đã cập nhật bản mới v${res.version || '1.5.1'}!`, 'success');
+      } else if (res?.ok && res?.updated === false) {
+        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Bạn đang dùng phiên bản mới nhất (<strong>v${escapeHtml(res.version || '1.5.1')}</strong>).</div>`);
+        showToast('Bạn đang dùng bản mới nhất!', 'info');
+      } else if (res?.noUrl) {
+        setMsg(`<div class="error-msg" style="margin:0">${rmIcon('warning', 15)} Ứng dụng đang chạy bản nội bộ (chưa gắn địa chỉ máy chủ).</div>`);
+      } else if (res?.busy) {
+        setMsg(`<span class="badge badge-warning">${rmIcon('refresh', 13)} Đang kiểm tra ở tiến trình khác, vui lòng đợi...</span>`);
+      } else {
+        setMsg(`<div class="error-msg" style="margin:0">${rmIcon('warning', 15)} ${escapeHtml(res?.message || 'Chưa kiểm tra được bản mới lúc này, ứng dụng giữ bản dự phòng an toàn.')}</div>`);
+      }
+      return res;
+    } catch {
+      setMsg(`<div class="error-msg" style="margin:0">${rmIcon('cross', 15)} Không kết nối được máy chủ để kiểm tra!</div>`);
+      return null;
+    }
   }
+
+  try {
+    const r = await fetch(`/ota/version.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    const v = escapeHtml(data.version || '1.5.1');
+    setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Máy chủ đang chạy phiên bản mới nhất <strong>V.${v}</strong>. ${forceReload ? 'Đang làm mới giao diện...' : 'Ứng dụng tự động cập nhật trực tiếp từ máy chủ!'}</div>`);
+    if (forceReload) {
+      if (window.rmclassPake?.forceRefreshFromServer) {
+        setTimeout(() => window.rmclassPake.forceRefreshFromServer(), 500);
+      } else {
+        setTimeout(() => window.location.reload(), 500);
+      }
+    } else {
+      showToast(`Đang ở phiên bản mới nhất: V.${v}`, 'success');
+    }
+    return data;
+  } catch {
+    setMsg(`<div class="error-msg" style="margin:0">${rmIcon('warning', 15)} Không thể kết nối tới máy chủ để kiểm tra!</div>`);
+    return null;
+  }
+}
+
+function triggerInstallApp() {
   openInstallGuideModal();
 }
 
-function openInstallGuideModal() {
-  const isDesktop = Boolean(window.rmclassDesktop?.isDesktopApp);
-  const canOneClick = Boolean(deferredInstallPrompt);
+async function openInstallGuideModal() {
+  const isApp = isRunningAsApp();
+  const isDesktopElectron = Boolean(window.rmclassDesktop?.isDesktopApp);
   const inApp = isInAppBrowser();
+  const ua = navigator.userAgent || '';
+  const isAndroidDevice = /Android/i.test(ua);
+  const isIosDevice = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  let otaStatus = null;
+  if (isDesktopElectron && window.rmclassDesktop?.getOtaStatus) {
+    try { otaStatus = await window.rmclassDesktop.getOtaStatus(); } catch {}
+  }
+
+  const deviceBadge = '<span class="badge badge-primary" style="font-size:11px;margin-left:auto">Thiết bị của bạn</span>';
+  const orderAndroid = isAndroidDevice ? 1 : (isIosDevice ? 2 : 2);
+  const orderIos = isIosDevice ? 1 : (isAndroidDevice ? 2 : 3);
+  const orderPc = (!isAndroidDevice && !isIosDevice) ? 1 : 3;
+
   openModal(`
-    <div class="modal-title"><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm"/> Cài RMClass Thành Ứng Dụng (Kiểu Discord)</div>
-    ${isDesktop ? `<div class="success-msg">${rmIcon('check', 16)} Bạn đang chạy trên ứng dụng <strong>RMClass Desktop App</strong>!</div>` : ''}
-    ${inApp ? `
-      <div class="error-msg" style="background:#FFF8E1;border-color:#FFB300;color:#BF360C;flex-direction:column;align-items:flex-start;margin-bottom:12px">
-        <strong>${rmIcon('warning', 15)} Bạn đang mở trong trình duyệt nội bộ (Messenger / Zalo / Facebook)</strong>
-        <span>Trình duyệt nội bộ chặn nút cài App trực tiếp. Hãy bấm nút <strong>⋮</strong> (góc trên phải) → chọn <strong>"Mở bằng Chrome / Trình duyệt"</strong> (hoặc Safari trên iPhone), rồi bấm lại nút <strong>Cài App</strong>!</span>
-        <button type="button" class="btn-primary btn-sm" style="margin-top:6px" onclick="copyAppInstallUrl()"><i class="fas fa-copy"></i> Sao chép link web để mở bằng Chrome/Safari</button>
+    <div class="modal-title"><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm"/> Tải &amp; Cài Đặt Ứng Dụng RMClass Manager</div>
+
+    ${isApp ? `
+      <div class="success-msg" style="flex-direction:column;align-items:flex-start;gap:4px">
+        <div>${rmIcon('check', 16)} Bạn đang sử dụng <strong>Ứng dụng RMClass Manager (V.${escapeHtml(otaStatus?.activeVersion || '1.5.1')})</strong>.</div>
+        <small>Mỗi lần mở ứng dụng khi có mạng, bạn sẽ tự động nhận được bản mới nhất từ máy chủ mà không cần cài đặt lại.</small>
+      </div>
+      <div style="background:linear-gradient(155deg,#EEF2FF,#E0E7FF);border:1.5px solid #A5B4FC;border-radius:12px;padding:12px 14px;margin-bottom:12px">
+        <strong style="color:#3730A3;font-size:13.5px">${rmIcon('sync', 14)} Kiểm Tra Phiên Bản Mới</strong>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+          <button type="button" class="btn-primary btn-sm" onclick="checkManualAppUpdate(false, document.getElementById('install-modal-ota-msg'))">${rmIcon('sync', 13)} Kiểm tra bản mới</button>
+          <button type="button" class="btn-success btn-sm" onclick="checkManualAppUpdate(true, document.getElementById('install-modal-ota-msg'))">${rmIcon('refresh', 13)} Làm mới ứng dụng</button>
+        </div>
+        <div id="install-modal-ota-msg" style="margin-top:8px"></div>
       </div>
     ` : ''}
-    <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.55">
-      <div style="background:var(--card-surface);border:1.5px solid #BBDEFB;border-radius:10px;padding:12px 14px">
-        <strong style="color:var(--primary-dark);font-size:14px">${rmIcon('install', 15)} Cách 1: Cài App Trực Tiếp Từ Trình Duyệt (PWA — PC &amp; Điện thoại)</strong>
-        <p class="text-muted" style="margin:6px 0 8px">Giữ nguyên 100% web, tự động cập nhật, không mất dung lượng store và có icon riêng trên màn hình chính.</p>
-        ${canOneClick ? `
-          <button type="button" class="btn-primary btn-sm" onclick="closeModal(); triggerInstallApp()"><i class="fas fa-download"></i> Bấm Cài App Ngay (1 chạm)</button>
-        ` : `
-          <ul style="padding-left:18px;margin:0">
-            <li><strong>Android / PC (Chrome / Edge):</strong> Mở bằng Chrome/Edge → Bấm biểu tượng <strong>Cài đặt</strong> trên thanh địa chỉ hoặc menu ⋮ → <em>Cài đặt ứng dụng / Thêm vào màn hình chính</em>.</li>
-            <li><strong>iPhone / iPad (Safari):</strong> Mở bằng Safari → Bấm nút <strong>Chia sẻ</strong> → chọn <strong>Thêm vào Màn hình chính (Add to Home Screen)</strong>.</li>
-          </ul>
-          <button type="button" class="btn-secondary btn-sm" style="margin-top:8px" onclick="copyAppInstallUrl()"><i class="fas fa-link"></i> Sao chép URL Web (${escapeHtml(window.location.origin)})</button>
-        `}
+
+    ${inApp ? `
+      <div class="error-msg" style="background:#FFF8E1;border-color:#FFB300;color:#BF360C;flex-direction:column;align-items:flex-start;margin-bottom:12px">
+        <strong>${rmIcon('warning', 15)} Bạn đang mở trong Messenger / Zalo / Facebook</strong>
+        <span>Hãy mở liên kết bằng <strong>Chrome (Android)</strong> hoặc <strong>Safari (iPhone)</strong> để tải tệp cài đặt hoặc ghim app mượt mà nhất!</span>
+        <button type="button" class="btn-primary btn-sm" style="margin-top:6px" onclick="copyAppInstallUrl()"><i class="fas fa-copy"></i> Sao chép liên kết (${escapeHtml(window.location.origin)})</button>
       </div>
-      <div style="background:linear-gradient(155deg,#FFFDF5,#FFF4D4);border:1.5px solid #FFE082;border-radius:10px;padding:12px 14px">
-        <strong style="color:#BF360C;font-size:14px">${rmIcon('laptop', 15)} Cách 2: Bản Desktop App Độc Lập (Electron kiểu Discord)</strong>
-        <p class="text-muted" style="margin:6px 0 0">Mã nguồn vỏ Desktop nằm trong thư mục <code>desktop-app/</code> (hỗ trợ System Tray thu nhỏ khay hệ thống, lưu file Excel/Word mượt mà và tự động cập nhật giao diện theo server web).</p>
+    ` : ''}
+
+    <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.6">
+      <!-- ANDROID APK -->
+      <div style="order:${orderAndroid};background:linear-gradient(155deg,#ECFDF5,#D1FAE5);border:1.5px solid #6EE7B7;border-radius:12px;padding:14px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800;color:#065F46;font-size:14.5px;margin-bottom:6px">
+          <span>${rmIcon('mobile', 16)} Điện Thoại Android: Tải File Cài Đặt <code>.apk</code> 1 Chạm</span>
+          ${isAndroidDevice ? deviceBadge : ''}
+        </div>
+        <p style="margin:0 0 10px;color:#047857">
+          Cài như ứng dụng Android thông thường, giữ icon ngoài màn hình chính, hỗ trợ tải bài/xuất Excel-Word và <strong>tự động cập nhật</strong> mỗi khi Web nâng cấp!
+        </p>
+        <div id="install-android-download-box">
+          <span class="badge badge-warning">${rmIcon('refresh', 13)} Đang kiểm tra tệp APK...</span>
+        </div>
+        <div style="margin-top:10px;padding-top:8px;border-top:1px dashed #6EE7B7;font-size:12px;color:#064E3B">
+          <strong>Hướng dẫn nhanh khi mở file <code>.apk</code>:</strong> Tải xong → bấm mở tệp → nếu Android hỏi quyền, chọn <strong>Cài đặt → Cho phép từ nguồn này</strong> (1 lần duy nhất) → bấm <strong>Cài đặt</strong> là xong!
+        </div>
       </div>
+
+      <!-- IPHONE / IPAD STANDALONE (NO SW.JS) -->
+      <div style="order:${orderIos};background:linear-gradient(155deg,#FFF7ED,#FFEDD5);border:1.5px solid #FDBA74;border-radius:12px;padding:14px;color:#7C2D12">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800;color:#9A3412;font-size:14.5px;margin-bottom:6px">
+          <span>${rmIcon('sparkles', 16)} iPhone / iPad (iOS): Mở Toàn Màn Hình Chuẩn App</span>
+          ${isIosDevice ? deviceBadge : ''}
+        </div>
+        <p style="margin:0 0 8px;font-size:12.5px">
+          Do Apple chỉ cho cài app ngoài qua App Store, hãy ghim bằng Safari trong 10 giây — mở lên sẽ <strong>ẩn hoàn toàn thanh địa chỉ</strong> hệt như app thật và không bao giờ dính cache lỗi:
+        </p>
+        <ol style="padding-left:18px;margin:0;line-height:1.65">
+          <li>Mở trang web này bằng trình duyệt <strong>Safari</strong> trên iPhone / iPad.</li>
+          <li>Bấm biểu tượng <strong>Chia sẻ (ô vuông có mũi tên lên ↑)</strong> ở cạnh dưới màn hình.</li>
+          <li>Kéo xuống chọn <strong>Thêm vào MH chính</strong> (<em>Add to Home Screen</em>) → bấm <strong>Thêm</strong>.</li>
+        </ol>
+      </div>
+
+      <!-- PC WINDOWS / MACOS (PAKE) -->
+      <div style="order:${orderPc};background:linear-gradient(155deg,#EFF6FF,#E0F2FE);border:1.5px solid #93C5FD;border-radius:12px;padding:14px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800;color:#1E3A8A;font-size:14.5px;margin-bottom:6px">
+          <span>${rmIcon('laptop', 16)} Máy Tính Windows / macOS: Tải App 1 Chạm (Pake)</span>
+          ${(!isAndroidDevice && !isIosDevice) ? deviceBadge : ''}
+        </div>
+        <p class="text-muted" style="margin:0 0 10px">
+          Tải 1 tệp duy nhất (<code>.exe</code> / <code>.msi</code>) và cài đặt như phần mềm bình thường — không cần cấu hình gì thêm, tự cập nhật mỗi lần mở!
+        </p>
+        <div id="install-ota-download-box">
+          <span class="badge badge-warning">${rmIcon('refresh', 13)} Đang kiểm tra liên kết tải về...</span>
+        </div>
+        <div style="background:rgba(255,251,235,0.92);border:1px solid #FCD34D;border-radius:10px;padding:10px 12px;color:#78350F;margin-top:10px;font-size:12.5px">
+          <strong style="color:#92400E">${rmIcon('check', 13)} Lưu ý mở file lần đầu trên Windows (SmartScreen):</strong>
+          <ol style="padding-left:18px;margin:4px 0 0;line-height:1.6">
+            <li>Tải tệp cài đặt (<code>.exe</code> / <code>.msi</code>) về máy tính và nhấn đúp để mở.</li>
+            <li>Nếu Windows hiện bảng xanh <em>"Windows protected your PC"</em>, bấm chữ <strong>More info</strong> → chọn <strong>Run anyway</strong>.</li>
+            <li>Hoặc trên Chrome/Edge bấm <strong>⋮ → Lưu và chia sẻ → Tạo lối tắt</strong> (tích <em>Mở dưới dạng cửa sổ</em>).</li>
+          </ol>
+        </div>
+      </div>
+
+      <details style="order:4;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;padding:10px 12px;font-size:12px;color:#475569">
+        <summary style="cursor:pointer;font-weight:700;color:#1E293B">${rmIcon('code', 13)} Dành cho Quản trị viên (Đóng gói App Máy Tính Pake &amp; Android APK miễn phí)</summary>
+        <div style="margin-top:8px;line-height:1.6">
+          <div><strong>• Máy tính (Pake CLI — <code>pake-app/</code>):</strong> Cài <code>npm install -g pake-cli</code>, kiểm tra <code>pake --version</code>, chạy <code>pake ${escapeHtml(window.location.origin)} --name RMClassManager --icon ./icon.ico --width 1280 --height 820 --inject ./pake-inject.js</code> → up file lên GitHub Releases/Drive → gán <code>DESKTOP_DOWNLOAD_URL</code>.</div>
+          <div style="margin-top:4px"><strong>• Điện thoại Android (GitHub Actions — không cần Android Studio):</strong> Trên repo GitHub vào tab <strong>Actions → Build RMClass Android APK → Run workflow</strong>, nhập link Railway <code>${escapeHtml(window.location.origin)}</code> → tải file <code>RMClassManager-v1.5.1.apk</code> hoặc lấy link Release dán vào biến môi trường <code>ANDROID_DOWNLOAD_URL</code>.</div>
+          <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+            <a href="/ota/download/desktop-app.zip" class="btn-secondary btn-sm" style="text-decoration:none" download><i class="fas fa-file-archive"></i> Gói dự phòng Offline Electron (.zip)</a>
+            ${isDesktopElectron ? `<button type="button" class="btn-secondary btn-sm" onclick="window.rmclassDesktop?.openServerSetup()">${rmIcon('wrench', 12)} Cấu hình Server App</button>` : ''}
+          </div>
+        </div>
+      </details>
     </div>
+
     <div class="form-actions">
-      <button type="button" class="btn-primary" onclick="closeModal()">Đã hiểu</button>
+      <button type="button" class="btn-secondary btn-sm" onclick="copyAppInstallUrl()"><i class="fas fa-link"></i> Sao chép link Web</button>
+      <button type="button" class="btn-primary" onclick="closeModal()">Đóng</button>
     </div>
   `);
+
+  try {
+    const res = await fetch(`/ota/download-info?t=${Date.now()}`, { cache: 'no-store' });
+    const pcBox = document.getElementById('install-ota-download-box');
+    const androidBox = document.getElementById('install-android-download-box');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const info = await res.json();
+
+    if (androidBox) {
+      if (info.androidAvailable && info.androidUrl) {
+        const aSize = info.androidSizeLabel ? ` (${escapeHtml(info.androidSizeLabel)})` : '';
+        androidBox.innerHTML = `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <a href="${escapeHtml(info.androidUrl)}" target="_blank" rel="noopener" class="btn-success" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px;font-weight:700" download>
+              <i class="fab fa-android"></i> Tải App Android (${escapeHtml(info.androidName || 'RMClassManager.apk')}${aSize})
+            </a>
+          </div>
+          <div style="font-size:12px;color:#065F46;margin-top:6px">
+            • Phiên bản <strong>V.${escapeHtml(info.version || '1.5.1')}</strong> — Cài đặt 1 chạm, không cần Chrome hay tài khoản lập trình viên.
+          </div>
+        `;
+      } else {
+        androidBox.innerHTML = `
+          <div style="background:white;border:1px dashed #6EE7B7;border-radius:10px;padding:10px 12px;color:#065F46;font-size:12.5px">
+            <strong>${rmIcon('about', 14)} File <code>.apk</code> Android đang chờ Quản trị viên đính kèm!</strong><br/>
+            Hiện tại bạn có thể dùng ngay <strong>Chrome</strong> trên Android → bấm nút <strong>⋮</strong> góc trên phải → <strong>Thêm vào màn hình chính</strong>: biểu tượng <strong>RMClass</strong> sẽ mở toàn màn hình hệt như App thật!
+          </div>
+        `;
+      }
+    }
+
+    if (pcBox) {
+      if (info.installerAvailable && info.installerUrl) {
+        const sizeStr = info.installerSizeLabel ? ` (${escapeHtml(info.installerSizeLabel)})` : '';
+        pcBox.innerHTML = `
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <a href="${escapeHtml(info.installerUrl)}" target="_blank" rel="noopener" class="btn-primary" style="text-decoration:none;display:inline-flex;align-items:center;gap:8px;font-weight:700" download>
+              <i class="fas fa-download"></i> Tải App Máy Tính (${escapeHtml(info.installerName || 'Setup.exe')}${sizeStr})
+            </a>
+          </div>
+          <div style="font-size:12px;color:#1E3A8A;margin-top:6px">
+            • Phiên bản <strong>V.${escapeHtml(info.version || '1.5.1')}</strong> — Mở tệp lên là dùng ngay, tự cập nhật khi có mạng.
+          </div>
+        `;
+      } else {
+        pcBox.innerHTML = `
+          <div style="background:white;border:1px dashed #93C5FD;border-radius:10px;padding:10px 12px;color:#1E3A8A;font-size:12.5px">
+            <strong>${rmIcon('about', 14)} Link tải máy tính (<code>DESKTOP_DOWNLOAD_URL</code>) đang được Admin cập nhật!</strong><br/>
+            Trong lúc chờ file <code>.exe</code>/<code>.msi</code>, bạn có thể bấm nút <strong>⋮</strong> trên Chrome/Edge → <strong>Lưu và chia sẻ → Tạo lối tắt</strong> để dùng ngay thành cửa sổ riêng.
+          </div>
+        `;
+      }
+    }
+  } catch {
+    const pcBox = document.getElementById('install-ota-download-box');
+    const androidBox = document.getElementById('install-android-download-box');
+    if (androidBox) {
+      androidBox.innerHTML = `<div style="font-size:12.5px;color:#065F46">Chưa tải được liên kết APK từ máy chủ. Bạn có thể bấm <strong>⋮ → Thêm vào màn hình chính</strong> trên Chrome để mở toàn màn hình ngay.</div>`;
+    }
+    if (pcBox) {
+      pcBox.innerHTML = `<div style="font-size:12.5px;color:#1E3A8A">Không tải được thông tin máy chủ. Bạn vẫn có thể ghim trực tiếp trang web ra Màn hình chính theo hướng dẫn bên trên.</div>`;
+    }
+  }
 }
-
-if ('serviceWorker' in navigator && !window.rmclassDesktop?.isDesktopApp) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
-  });
-}
-
-window.addEventListener('beforeinstallprompt', (e) => {
-  e.preventDefault();
-  deferredInstallPrompt = e;
-  updateInstallAppButton();
-});
-
-window.addEventListener('appinstalled', () => {
-  deferredInstallPrompt = null;
-  updateInstallAppButton();
-  showToast('Cài ứng dụng RMClass thành công!', 'success');
-});
 
 window.addEventListener('offline', () => {
   showToast('Mất kết nối mạng! Vui lòng kiểm tra Wi-Fi/4G.', 'warning', 5000);
@@ -395,8 +624,14 @@ async function quickDisableMaintenance() {
 
 window.addEventListener('load', async () => {
   updateInstallAppButton();
+  initDesktopShellUXGuards();
+  // Dọn Service Worker PWA cũ & đồng bộ dữ liệu Offline từ OS AppData (Desktop App) trước khi kiểm tra phiên
+  cleanupLegacyPwaServiceWorkers();
+  if (window.RMClassOffline?.hydrateFromDesktopAppData) {
+    await window.RMClassOffline.hydrateFromDesktopAppData();
+  }
   // Chờ Firebase init
-  await new Promise(r => setTimeout(r, 1200));
+  await new Promise(r => setTimeout(r, 950));
   
   const [, user] = await Promise.all([loadPublicSystemSettings(), checkSession()]);
   
@@ -589,10 +824,31 @@ function openMobileMoreSheet() {
   const body = document.getElementById('mobile-more-sheet-body');
   if (!overlay || !body) return;
 
+  if (!currentUser) {
+    body.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+        <strong style="font-size:15px;color:var(--primary-dark)">${rmIcon('sparkles', 16)} Menu &amp; Tiện Ích Nhanh</strong>
+        <button type="button" class="btn-icon" onclick="closeMobileMoreSheet()"><i class="fas fa-times"></i></button>
+      </div>
+      <div class="mobile-sheet-grid">
+        <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickAuthTab('login')"><span class="tile-emoji">${rmIconBadge('user', 'blue', 20)}</span><span>Đăng nhập</span></button>
+        <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickAuthTab('register')"><span class="tile-emoji">${rmIconBadge('edit', 'green', 20)}</span><span>Đăng ký TK</span></button>
+        <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openEntertainmentMusicTab()"><span class="tile-emoji">${rmIconBadge('music', 'teal', 20)}</span><span>Nghe nhạc</span></button>
+        <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">${rmIconBadge('about', 'cyan', 20)}</span><span>Giới thiệu</span></button>
+        <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openOfflineConfigModal()"><span class="tile-emoji">${rmIconBadge('offline', 'indigo', 20)}</span><span>Chạy Offline</span></button>
+        <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">${rmIconBadge('wrench', 'blue', 20)}</span><span>Sửa lỗi nhanh</span></button>
+        <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal('all')"><span class="tile-emoji">${rmIconBadge('file', 'green', 20)}</span><span>Điều khoản</span></button>
+        <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); openInstallGuideModal()"><span class="tile-emoji">${rmIconBadge('laptop', 'amber', 20)}</span><span>Tải App</span></button>
+      </div>
+    `;
+    overlay.classList.remove('hidden');
+    return;
+  }
+
   const staff = isStaff();
   body.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
-      <strong style="font-size:15px;color:var(--primary-dark)">${rmIcon('install', 16)} Tiện Ích &amp; Điều Hướng</strong>
+      <strong style="font-size:15px;color:var(--primary-dark)">${rmIcon('sparkles', 16)} Tiện Ích &amp; Điều Hướng</strong>
       <button type="button" class="btn-icon" onclick="closeMobileMoreSheet()"><i class="fas fa-times"></i></button>
     </div>
     <div class="mobile-sheet-grid">
@@ -606,7 +862,7 @@ function openMobileMoreSheet() {
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">${rmIconBadge('wrench', 'blue', 20)}</span><span>Sửa lỗi nhanh</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openOfflineConfigModal()"><span class="tile-emoji">${rmIconBadge('offline', 'indigo', 20)}</span><span>Chạy Offline</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal('all')"><span class="tile-emoji">${rmIconBadge('file', 'green', 20)}</span><span>Chính sách &amp; ĐK</span></button>
-      <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); triggerInstallApp()"><span class="tile-emoji">${rmIconBadge('install', 'amber', 20)}</span><span>Cài App</span></button>
+      <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); openInstallGuideModal()"><span class="tile-emoji">${rmIconBadge('laptop', 'amber', 20)}</span><span>Tải App</span></button>
       <button type="button" class="mobile-sheet-tile" style="background:#FFF1F2;border-color:#FFCDD2;color:#C62828" onclick="closeMobileMoreSheet(); handleLogout()"><span class="tile-emoji"><span class="rm-ico-badge tone-coral"><i class="fas fa-sign-out-alt"></i></span></span><span>Đăng xuất</span></button>
     </div>
   `;
@@ -695,6 +951,38 @@ function navigateTo(pageName) {
   }
 }
 
+const DESKTOP_STUDY_QUOTES = [
+  { text: 'Học tập không phải là đổ đầy một chiếc bình, mà là thắp sáng một ngọn lửa.', author: 'Góc Học Đường RMClass' },
+  { text: 'Mỗi con điểm tích lũy đều là kết quả của sự chăm chỉ đều đặn từng ngày.', author: 'Raumania Class Manager' },
+  { text: 'Cùng bạn bè giữ nề nếp, sẻ chia bài giảng hay và chinh phục 11 Minigame cuối tuần!', author: 'V.1.5.1 Desktop & Web' },
+  { text: 'Một tập thể lớp vững mạnh bắt đầu từ sự trung thực, tôn trọng và cùng nhau tiến bộ.', author: 'Nội quy lớp học' }
+];
+
+function renderDesktopQuoteStrip() {
+  const strip = document.getElementById('desktop-quote-strip');
+  if (!strip) return;
+  const now = new Date();
+  const vnTime = new Date(now.getTime() + (now.getTimezoneOffset() + 420) * 60000);
+  const dayNames = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+  const dayLabel = `${dayNames[vnTime.getDay()]}, ${String(vnTime.getDate()).padStart(2, '0')}/${String(vnTime.getMonth() + 1).padStart(2, '0')}/${vnTime.getFullYear()}`;
+  const quote = DESKTOP_STUDY_QUOTES[vnTime.getDate() % DESKTOP_STUDY_QUOTES.length];
+  const isWeekend = vnTime.getDay() === 0 || vnTime.getDay() === 6;
+
+  strip.innerHTML = `
+    <div class="desktop-quote-main">
+      <span class="desktop-quote-icon">${rmIcon('sparkles', 16)}</span>
+      <span class="desktop-quote-text">“${escapeHtml(quote.text)}”</span>
+      <span class="desktop-quote-author">— ${escapeHtml(quote.author)}</span>
+    </div>
+    <div class="desktop-quote-meta">
+      <span class="badge badge-primary">${rmIcon('semester', 12)} ${escapeHtml(dayLabel)}</span>
+      <span class="badge ${isWeekend ? 'badge-success' : 'badge-warning'}" style="cursor:pointer" onclick="openEntertainmentGamesTab()">
+        ${rmIcon('games', 12)} ${isWeekend ? '11 Minigame ĐANG MỞ!' : '11 Minigame mở T7–CN'}
+      </span>
+    </div>
+  `;
+}
+
 // ===== HOME =====
 function renderHome() {
   if (!currentUser) return;
@@ -708,6 +996,8 @@ function renderHome() {
         : currentUser.role === 'teacher'
           ? `Bạn đang đăng nhập với quyền Giáo viên ${rmRoleIcon('teacher', 14)}`
           : `Đây là trang quản lý điểm học tập của lớp ${rmIcon('book', 14)}`;
+
+  renderDesktopQuoteStrip();
 
   // Stats
   const classCount = Object.keys(allClasses).length;
@@ -751,7 +1041,7 @@ function renderHome() {
   } else {
     const staffView = isStaff();
     container.innerHTML = joinHintHtml + Object.values(allClasses).map(cls => {
-      const studentCount = Object.keys(cls.students || {}).length;
+      const studentCount = getValidClassStudentUids(cls).length;
       return `
         <div class="class-card" onclick="navigateTo('grades'); setTimeout(()=>{ document.getElementById('grades-class-select').value='${cls.id}'; loadGradesForClass(); }, 200)">
           <div class="class-card-name">${rmIcon('school', 16)} ${escapeHtml(cls.name)}</div>
@@ -773,15 +1063,13 @@ function renderHome() {
 function renderReleaseBanner() {
   const el = document.getElementById('release-announcement-banner');
   if (!el || !currentUser) return;
-  if (localStorage.getItem('release_1_5_0_banner_hidden') === '1') {
+  if (localStorage.getItem('release_1_5_1_banner_hidden') === '1') {
     el.innerHTML = '';
     return;
   }
-  const appBadge = window.rmclassDesktop?.isDesktopApp
-    ? `${rmIcon('laptop', 13)} RMClass Desktop V.1.5.0 (Bundled + OTA)`
-    : isRunningAsApp()
-      ? `${rmIcon('install', 13)} Đang chạy ở chế độ Ứng dụng PWA Offline-Ready`
-      : `${rmIcon('sparkles', 13)} BẢN CHÍNH THỨC • V.1.5.0 APP UPGRADE`;
+  const appBadge = isRunningAsApp()
+    ? `${rmIcon('laptop', 13)} RMClass Desktop V.1.5.1 (Bundled + OTA • No PWA)`
+    : `${rmIcon('sparkles', 13)} BẢN CẬP NHẬT • V.1.5.1`;
 
   el.innerHTML = `
     <div class="release-banner-card">
@@ -789,19 +1077,19 @@ function renderReleaseBanner() {
         <span class="release-banner-badge">${appBadge}</span>
         <button type="button" class="release-banner-dismiss" onclick="dismissReleaseBanner()"><i class="fas fa-times"></i> Ẩn thông báo</button>
       </div>
-      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> V.1.5.0 APP UPGRADE — Chạy Offline Toàn Hệ Thống &amp; App Tải Về Tự Cập Nhật OTA!</h3>
+      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Release 1.5.1 — App 1 Chạm (PC Pake + Android APK), Toàn Màn Hình iPhone &amp; UI Tối Ưu!</h3>
       <p>
-        Bổ sung <strong>Cấu hình Chạy Offline</strong> cho Web/PWA (tải sẵn dữ liệu lớp &amp; tự đồng bộ khi có mạng), nâng cấp <strong>Desktop App</strong> đóng gói sẵn giao diện nội bộ kèm cập nhật <strong>OTA (.json + electron-updater)</strong> và cập nhật đầy đủ Chính sách &amp; Điều khoản V.1.5.0!
+        Gỡ Service Worker PWA (không còn lỗi cache dính) và bổ sung trọn bộ cài đặt 1 chạm cho mọi thiết bị: <strong>Máy tính Pake (.exe/.msi)</strong>, <strong>Android (.apk)</strong> cùng <strong>iPhone toàn màn hình</strong>; đồng thời sửa lỗi hiện mã UID học sinh đã xóa và tinh gọn UI Mobile + trang trí Web PC!
       </p>
       <div class="release-banner-actions">
-        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openOfflineConfigModal()">
-          ${rmIcon('offline', 14)} Cấu hình Offline
+        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openInstallGuideModal()">
+          ${rmIcon('laptop', 14)} Tải App (PC / Android)
         </button>
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openEntertainmentGamesTab()">
-          ${rmIcon('games', 14)} 11 Minigame
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openOfflineConfigModal()">
+          ${rmIcon('offline', 14)} Offline &amp; OTA
         </button>
         <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openTermsModal('all')">
-          ${rmIcon('file', 14)} Điều khoản V.1.5.0
+          ${rmIcon('file', 14)} Điều khoản 1.5.1
         </button>
       </div>
     </div>
@@ -809,7 +1097,7 @@ function renderReleaseBanner() {
 }
 
 function dismissReleaseBanner() {
-  localStorage.setItem('release_1_5_0_banner_hidden', '1');
+  localStorage.setItem('release_1_5_1_banner_hidden', '1');
   const el = document.getElementById('release-announcement-banner');
   if (el) el.innerHTML = '';
 }
@@ -1311,6 +1599,21 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function getValidClassStudentUids(cls) {
+  const rawUids = Object.keys(cls?.students || {});
+  if (!allUsers || Object.keys(allUsers).length === 0) return rawUids;
+  return rawUids.filter(uid => Boolean(allUsers[uid]));
+}
+
+function formatStudentDisplayName(uid, fallbackLabel = 'Thành viên chưa đồng bộ') {
+  const u = allUsers?.[uid];
+  if (u) {
+    const name = (u.fullName || u.nickname || u.email || '').trim();
+    if (name) return name;
+  }
+  return fallbackLabel;
+}
+
 // ===== GHIM VINH DANH & XẾP HẠNG THEO TUẦN =====
 async function renderWeeklyHonorBoard() {
   const board = document.getElementById('weekly-honor-board');
@@ -1337,15 +1640,18 @@ async function renderWeeklyHonorBoard() {
     const top3 = rankings.slice(0, 3);
     const rest = rankings.slice(3, 15);
 
-    const pinnedHtml = cachedPinnedHonors.length > 0 ? `
+    const hasLoadedUsers = Boolean(allUsers && Object.keys(allUsers).length > 0);
+    const validPinned = cachedPinnedHonors.filter(h => !hasLoadedUsers || Boolean(allUsers[h.uid]));
+    const pinnedHtml = validPinned.length > 0 ? `
       <div style="margin-bottom:20px">
         <div style="font-size:14px;font-weight:700;color:#B71C1C;margin-bottom:10px;display:flex;align-items:center;gap:6px">
           ${rmIcon('pin', 14)} Học Sinh Được Ghim Vinh Danh
         </div>
         <div class="pinned-honors-grid">
-          ${cachedPinnedHonors.map(h => {
+          ${validPinned.map(h => {
             const u = allUsers[h.uid] || {};
             const clsName = allClasses[h.classId]?.name || (u.classId ? allClasses[u.classId]?.name : '');
+            const pinDisplayName = formatStudentDisplayName(h.uid, h.studentName || 'Học sinh');
             return `
               <div class="pinned-honor-card">
                 <div class="pin-badge">
@@ -1354,7 +1660,7 @@ async function renderWeeklyHonorBoard() {
                 </div>
                 <div class="podium-avatar" style="width:48px;height:48px;border:2px solid #FFB300">${renderAvatarHtml(u, 'star')}</div>
                 <div style="flex:1;min-width:0;padding-top:2px">
-                  <div style="font-weight:800;font-size:14px;color:var(--primary-dark)">${escapeHtml(u.fullName || h.uid)}</div>
+                  <div style="font-weight:800;font-size:14px;color:var(--primary-dark)">${escapeHtml(pinDisplayName)}</div>
                   <div style="font-size:12px;font-weight:700;color:#E65100;margin:2px 0">${rmIcon('trophy', 12)} ${escapeHtml(h.title)}</div>
                   ${h.reason ? `<div style="font-size:12px;color:var(--text-secondary)">${escapeHtml(h.reason)}</div>` : ''}
                   <div style="font-size:11px;color:var(--text-light);margin-top:4px">${clsName ? `Lớp ${escapeHtml(clsName)} • ` : ''}Bởi ${escapeHtml(h.byName || 'GV/Admin')}</div>
@@ -1383,12 +1689,13 @@ async function renderWeeklyHonorBoard() {
               const u = allUsers[r.uid] || {};
               const clsName = allClasses[r.classId]?.name || '';
               const showScore = Number(r.fairScore ?? r.avgScore).toFixed(2);
+              const rankName = formatStudentDisplayName(r.uid, r.studentName || 'Thành viên');
               return `
                 <div class="podium-item rank-${idx + 1}">
                   <div class="podium-medal">${medals[idx]}</div>
                   <div class="podium-avatar">${renderAvatarHtml(u, 'student')}</div>
                   <div class="podium-info">
-                    <div class="podium-name">${escapeHtml(u.fullName || r.uid)}</div>
+                    <div class="podium-name">${escapeHtml(rankName)}</div>
                     <div class="podium-sub">${clsName ? `Lớp ${escapeHtml(clsName)} • ` : ''}${r.count} con điểm • TB gốc ${r.avgScore.toFixed(1)}</div>
                   </div>
                   <div class="podium-score" title="Điểm xếp hạng công bằng: ${showScore} (TB gốc: ${r.avgScore.toFixed(2)})">${showScore}</div>
@@ -1405,13 +1712,14 @@ async function renderWeeklyHonorBoard() {
                     const u = allUsers[r.uid] || {};
                     const clsName = allClasses[r.classId]?.name || '—';
                     const fairVal = Number(r.fairScore ?? r.avgScore);
+                    const restName = formatStudentDisplayName(r.uid, r.studentName || 'Thành viên');
                     return `
                       <tr>
                         <td><strong>#${idx + 4}</strong></td>
                         <td>
                           <div style="display:flex;align-items:center;gap:8px">
                             <span style="width:28px;height:28px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(u, 'student')}</span>
-                            <span><strong>${escapeHtml(u.fullName || r.uid)}</strong> ${getClassRoleBadge(u.classRole)}</span>
+                            <span><strong>${escapeHtml(restName)}</strong> ${getClassRoleBadge(u.classRole)}</span>
                           </div>
                         </td>
                         <td>${escapeHtml(clsName)}</td>
@@ -1613,7 +1921,7 @@ async function openAccountSettings() {
       </button>
     </div>
 
-    <div style="background:linear-gradient(155deg,#FFF5F5,#FFFDF5);padding:14px;border-radius:12px;border:1.5px solid #FFCDD2">
+    <div style="background:linear-gradient(155deg,#FFF5F5,#FFFDF5);padding:14px;border-radius:12px;border:1.5px solid #FFCDD2;margin-bottom:14px">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <div style="font-weight:700;font-size:14px;color:#B71C1C"><i class="fas fa-shield-alt"></i> Trung Tâm Bảo Mật Tài Khoản</div>
         <button type="button" class="btn-danger btn-sm" onclick="revokeAllMySessions()">
@@ -1623,6 +1931,22 @@ async function openAccountSettings() {
       <div id="settings-security-activity">
         <p class="text-muted">${rmIcon('refresh', 14)} Đang tải lịch sử đăng nhập &amp; trạng thái bảo mật...</p>
       </div>
+    </div>
+
+    <div style="background:linear-gradient(155deg,#EEF2FF,#EFF6FF);padding:14px;border-radius:12px;border:1.5px solid #A5B4FC">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <div style="font-weight:700;font-size:14px;color:#312E81">${rmIcon('sync', 15)} Cập Nhật Ứng Dụng &amp; Chế Độ Offline</div>
+        <span class="version-pill-dark">V.1.5.1</span>
+      </div>
+      <p class="text-muted" style="margin:0 0 10px;font-size:12px">
+        Kiểm tra phiên bản mới nhất từ máy chủ hoặc bật lưu tạm dữ liệu để vẫn xem được bảng điểm khi mất mạng.
+      </p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn-primary btn-sm" onclick="checkManualAppUpdate(false)">${rmIcon('sync', 13)} Kiểm tra bản mới</button>
+        <button type="button" class="btn-success btn-sm" onclick="checkManualAppUpdate(true)">${rmIcon('refresh', 13)} Làm mới ứng dụng</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="closeModal(); openOfflineConfigModal()">${rmIcon('offline', 13)} Cài đặt Offline</button>
+      </div>
+      <div id="settings-ota-status" style="margin-top:8px;display:none"></div>
     </div>
   `);
   loadAccountSecurityActivity();
@@ -1851,7 +2175,7 @@ async function saveAccountSettings() {
   }
 }
 
-// ===== CHÍNH SÁCH RIÊNG TƯ & ĐIỀU KHOẢN DỊCH VỤ ĐẦY ĐỦ (V.1.5.0 APP UPGRADE) =====
+// ===== CHÍNH SÁCH RIÊNG TƯ & ĐIỀU KHOẢN DỊCH VỤ ĐẦY ĐỦ (V.1.5.1) =====
 let activeLegalTab = 'all';
 
 function setTermsModalTab(tab) {
@@ -1865,15 +2189,15 @@ function openTermsModal(section = 'all') {
   const privacySectionHtml = `
     <div style="background:linear-gradient(155deg,#F2FBF3,#E8F5E9);border:1.5px solid #A5D6A7;border-radius:10px;padding:12px 14px;margin-bottom:14px">
       <h4 style="color:#1B5E20;margin:0 0 8px;font-size:14.5px"><i class="fas fa-user-shield"></i> PHẦN I — CHÍNH SÁCH RIÊNG TƯ (PRIVACY POLICY)</h4>
-      <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Chính sách cập nhật theo bản chính thức <strong>V.1.5.0</strong> nhằm giải thích rõ cách <strong>RMClass Manager</strong> thu thập, lưu trữ Offline, cập nhật OTA và bảo vệ dữ liệu cá nhân trong phạm vi lớp học.</p>
+      <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Chính sách cập nhật theo bản <strong>V.1.5.1</strong> nhằm giải thích rõ cách <strong>RMClass Manager</strong> thu thập, lưu trữ Offline (tách biệt vào AppData trên Desktop App), cập nhật OTA và bảo vệ dữ liệu cá nhân trong phạm vi lớp học.</p>
       <ol style="padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.6">
         <li><strong>Phạm vi thu thập thông tin:</strong> Hệ thống chỉ lưu trữ các thông tin phục vụ quản lý lớp học nội bộ, bao gồm: họ tên, email, mã học sinh, biệt danh, ảnh đại diện/khẩu hiệu, lớp học, tổ nhóm, chức vụ ban cán sự, điểm học tập, điểm trật tự, sơ đồ lớp, tin nhắn chat theo lớp, bài viết diễn đàn, video bài giảng YouTube/nhạc cộng đồng chia sẻ và lịch sử 11 minigame học đường.</li>
         <li><strong>Dữ liệu kỹ thuật &amp; Nhật ký bảo mật:</strong> Để bảo vệ tài khoản và chống truy cập trái phép, máy chủ ghi nhận tối đa 15 lần đăng nhập/thu hồi phiên gần nhất (<code>securityHistory</code>), địa chỉ IP kiểm tra bảo mật 3 lớp (<code>securityLogs</code>) và nhật ký quản trị (<code>adminAuditLogs</code>). Hệ thống không thu thập vị trí GPS, danh bạ hay micro/camera.</li>
         <li><strong>Mục đích sử dụng &amp; Cam kết phi thương mại:</strong> Dữ liệu chỉ dùng phục vụ học tập, thống kê lớp học nội bộ và hiển thị xếp hạng công bằng; tuyệt đối không bán, cho thuê, quảng cáo hay trao đổi với bên thứ ba.</li>
         <li><strong>Bảo mật mật khẩu &amp; Đặc quyền 3 lớp:</strong> Mật khẩu do Firebase Authentication quản lý và mã hóa một chiều (Admin/Dev không thể xem mật khẩu gốc). Các mã đặc quyền Giáo viên, Admin, Master được bảo vệ bằng HMAC-SHA256, PBKDF2-SHA512 (120.000 vòng) và khóa IP tạm 15 phút khi sai quá 5 lần.</li>
         <li><strong>Phân quyền truy cập dữ liệu theo vai trò:</strong> Học sinh xem điểm cá nhân và chat đúng lớp đã tham gia; Tổ trưởng xem điểm tổ mình và gửi báo cáo sai điểm; Lớp trưởng xem điểm trong lớp; Giáo viên quản lý lớp, nhập điểm &amp; xuất báo cáo; Modder điều hành lớp/môn/TK; chỉ Admin xem được nhật ký kiểm toán và điều chỉnh công tắc hệ thống.</li>
-        <li><strong>Phiên đăng nhập &amp; Bộ nhớ Chạy Offline cục bộ (Mới V.1.5.0):</strong> Ứng dụng dùng Session Cookie bảo mật (<code>httpOnly</code>, <code>sameSite: 'lax'</code>). Khi người dùng bật <em>Chế độ Chạy Offline</em>, trình duyệt (<code>localStorage</code> theo UID &amp; Service Worker shell) sẽ giữ bản sao đọc cục bộ để dùng khi mất mạng; toàn bộ bộ nhớ đệm tài khoản này tự động bị xóa sạch ngay khi người dùng bấm <strong>Đăng xuất</strong> hoặc chọn <em>Xóa cache Offline</em>.</li>
-        <li><strong>Thời hạn lưu trữ, Tệp xuất &amp; Cập nhật OTA Desktop App:</strong> Truyện Cười Long MX tự động xóa vĩnh viễn sau <strong>30 ngày</strong>; điểm 11 Minigame lưu theo tuần. Desktop App khi kiểm tra tệp <code>.json</code> OTA (<code>electron-updater</code> &amp; gói giao diện <code>ota-www</code> có xác thực SHA-256) chỉ tải giao diện ứng dụng mới từ nguồn đã cấu hình, hoàn toàn không đọc dữ liệu cá nhân ngoài phạm vi ứng dụng.</li>
+        <li><strong>Phiên đăng nhập &amp; Bộ nhớ Chạy Offline cục bộ (AppData &amp; Web Storage):</strong> Ứng dụng dùng Session Cookie bảo mật (<code>httpOnly</code>, <code>sameSite: 'lax'</code>). Khi bật <em>Chế độ Chạy Offline</em>, Web lưu bản sao theo UID trong <code>localStorage</code> và Desktop App sao lưu tách biệt khỏi bộ cài vào thư mục <code>AppData</code> (<code>rmclass-offline-store.json</code>); toàn bộ dữ liệu bộ nhớ đệm tài khoản tự động bị xóa sạch ngay khi người dùng bấm <strong>Đăng xuất</strong> hoặc chọn <em>Xóa cache Offline</em>.</li>
+        <li><strong>Thời hạn lưu trữ, Tệp xuất &amp; Cập nhật OTA Desktop App:</strong> Truyện Cười Long MX tự động xóa vĩnh viễn sau <strong>30 ngày</strong>; điểm 11 Minigame lưu theo tuần. Desktop App khi kiểm tra tệp <code>.json</code> OTA (<code>electron-updater</code> &amp; gói giao diện <code>ota-www</code> có xác thực SHA-256 và luôn giữ bản dự phòng <code>ota-www-backup</code>) chỉ tải giao diện ứng dụng mới từ nguồn đã cấu hình, hoàn toàn không đọc dữ liệu cá nhân ngoài phạm vi ứng dụng.</li>
         <li><strong>Quyền kiểm soát &amp; Xóa dữ liệu:</strong> Người dùng có toàn quyền chỉnh sửa hồ sơ, thu hồi phiên trên mọi thiết bị (<code>revoke-sessions</code>), tắt lưu trữ Offline, xóa cache thiết bị hoặc yêu cầu Admin xóa vĩnh viễn tài khoản khỏi hệ thống.</li>
       </ol>
     </div>
@@ -1882,16 +2206,16 @@ function openTermsModal(section = 'all') {
   const termsSectionHtml = `
     <div style="background:linear-gradient(155deg,#F0F7FF,#E6F0FD);border:1.5px solid #90CAF9;border-radius:10px;padding:12px 14px">
       <h4 style="color:#0D47A1;margin:0 0 8px;font-size:14.5px"><i class="fas fa-file-contract"></i> PHẦN II — ĐIỀU KHOẢN DỊCH VỤ (TERMS OF SERVICE)</h4>
-      <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Bằng việc tạo tài khoản, đăng nhập hoặc sử dụng Web, PWA hay Desktop App <strong>RMClass Manager</strong>, bạn đồng ý tuân thủ 10 điều khoản dịch vụ sau:</p>
+      <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Bằng việc tạo tài khoản, đăng nhập hoặc sử dụng Web hay Desktop App <strong>RMClass Manager</strong>, bạn đồng ý tuân thủ 10 điều khoản dịch vụ sau:</p>
       <ol style="padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.6">
-        <li><strong>Chấp thuận điều khoản (Hiệu lực V.1.5.0):</strong> Khi đăng ký hoặc tiếp tục sử dụng từ phiên bản chính thức <strong>V.1.5.0 APP UPGRADE</strong> (06/12/2026), bạn xác nhận đã đọc kỹ và chấp thuận toàn bộ Chính sách Riêng tư và Điều khoản Dịch vụ cập nhật này.</li>
+        <li><strong>Chấp thuận điều khoản (Hiệu lực V.1.5.1):</strong> Khi đăng ký hoặc tiếp tục sử dụng từ phiên bản <strong>V.1.5.1</strong> (06/12/2026), bạn xác nhận đã đọc kỹ và chấp thuận toàn bộ Chính sách Riêng tư và Điều khoản Dịch vụ cập nhật này.</li>
         <li><strong>Tuyên bố miễn trừ về SMAS &amp; Phúc khảo (Bắt buộc):</strong> Toàn bộ bảng điểm, điểm trung bình, xếp loại hiển thị trên trang web cũng như trong tệp Excel (<code>.xlsx</code>), Word (<code>.doc</code>) và bản in đều tuân theo quy định: <em>"Điểm số hiện thị ở đây ko liên quan đến SMAS, vui lòng không sử dụng để phúc khảo trong bất kì trường hợp nào!"</em>. Hệ thống chỉ là sổ tay ghi chú học tập tham khảo cá nhân, không phải sổ điểm chính thức của nhà trường hay hệ thống SMAS.</li>
         <li><strong>Định danh trung thực &amp; Giữ bí mật truy cập:</strong> Người dùng đăng ký đúng họ tên thật, tự bảo vệ mật khẩu và giữ bí mật <strong>Mã lớp</strong>; nghiêm cấm mạo danh, tiết lộ mã lớp ra ngoài hoặc cố tình thử dò mã đặc quyền Giáo viên/Admin.</li>
         <li><strong>Quy định nhập điểm, Xếp hạng công bằng &amp; Ban cán sự:</strong> Học sinh chỉ nhập điểm trung thực vào các ô trống của chính mình (nếu Admin mở công tắc cho phép). Hệ thống áp dụng thuật toán xếp hạng tuần Bayesian công bằng theo độ ổn định nhiều đầu điểm. Tổ trưởng, Lớp trưởng, Lớp phó, Bí thư chịu trách nhiệm công tâm khi báo cáo sai điểm và chấm trật tự (Thứ 6 → Thứ 5, gốc 100đ/tuần).</li>
         <li><strong>Chuẩn mực cộng đồng, Video Bài Giảng &amp; Phòng Nhạc:</strong> Chat theo lớp đã tham gia, Forum, Avatar, Long MX, Video Bài Giảng YouTube và Nhạc cộng đồng phải lành mạnh, đúng thuần phong mỹ tục và phục vụ học tập; nghiêm cấm spam, xúc phạm thầy cô/bạn bè hoặc chia sẻ link độc hại, vi phạm bản quyền.</li>
         <li><strong>Quy định Sân chơi Giải trí &amp; 11 Minigame cuối tuần:</strong> 11 Minigame (Toán, KHTN, Tiếng Anh, Ngữ văn, Lịch sử, Địa lý, Tin học, GDCD, Công nghệ, Vẽ, Âm nhạc) mở cố định vào <strong>Thứ 7 &amp; Chủ Nhật hàng tuần</strong> theo giờ Việt Nam; nghiêm cấm dùng bot, tool tự động hoặc can thiệp token để gian lận Bảng Vàng.</li>
-        <li><strong>Trách nhiệm thiết bị khi dùng Chế độ Offline &amp; Tệp xuất:</strong> Không tự ý phát tán danh sách điểm, email bạn học từ tệp Excel/Word hoặc ảnh chụp ra ngoài lớp. Khi sử dụng máy tính dùng chung ở trường/quán, hãy <strong>Đăng xuất</strong> và xóa cache Offline trước khi rời máy để bảo vệ thông tin cá nhân.</li>
-        <li><strong>Quyền điều hành, Bảo trì &amp; Cập nhật OTA App tự động:</strong> Admin có quyền kích hoạt <em>Chế độ Bảo trì toàn trang</em>, khóa Chat/Forum/Tự nhập điểm hoặc khóa cổng tạo TK đặc quyền bất cứ lúc nào khi cần bảo trì hoặc xử lý sự cố. Desktop App sẽ tự kiểm tra tệp <code>.json</code> và cập nhật giao diện OTA từ máy chủ/kho phát hành chính thức nhằm vá lỗi và đồng bộ tính năng mới nhất.</li>
+        <li><strong>Trách nhiệm thiết bị khi dùng Chế độ Offline &amp; Tệp xuất:</strong> Không tự ý phát tán danh sách điểm, email bạn học từ tệp Excel/Word hoặc ảnh chụp ra ngoài lớp. Khi sử dụng máy tính dùng chung ở trường/quán, hãy <strong>Đăng xuất</strong> và xóa cache Offline (bao gồm AppData trên Desktop App) trước khi rời máy để bảo vệ thông tin cá nhân.</li>
+        <li><strong>Quyền điều hành, Bảo trì &amp; Cập nhật OTA App tự động:</strong> Admin có quyền kích hoạt <em>Chế độ Bảo trì toàn trang</em>, khóa Chat/Forum/Tự nhập điểm hoặc khóa cổng tạo TK đặc quyền bất cứ lúc nào khi cần bảo trì hoặc xử lý sự cố. Desktop App tự kiểm tra tệp <code>.json</code> và cập nhật giao diện OTA (luôn có bản dự phòng Fallback) từ máy chủ chính thức nhằm vá lỗi và đồng bộ tính năng mới nhất.</li>
         <li><strong>Khuyến khích báo lỗi &amp; Cấm khai thác lỗ hổng:</strong> Người dùng được hoan nghênh phản ánh lỗi tại mục <strong>Báo lỗi</strong> trên Forum; nghiêm cấm khai thác lỗi kỹ thuật để sửa điểm hoặc truy cập dữ liệu trái phép.</li>
         <li><strong>Giới hạn trách nhiệm hạ tầng &amp; Sửa đổi điều khoản:</strong> Hệ thống phát triển phi lợi nhuận phục vụ học đường; đội ngũ luôn cố gắng duy trì độ ổn định, chế độ chạy Offline dự phòng và công cụ <strong>Sửa lỗi nhanh</strong> nhưng không chịu trách nhiệm pháp lý nếu gián đoạn phát sinh từ mạng Internet hoặc dịch vụ hạ tầng bên thứ ba. Điều khoản có thể được điều chỉnh theo từng bản nâng cấp và có hiệu lực ngay khi phát hành.</li>
       </ol>
@@ -1913,7 +2237,7 @@ function openTermsModal(section = 'all') {
         <button type="button" class="subject-pill ${activeLegalTab === 'privacy' ? 'active' : ''}" onclick="setTermsModalTab('privacy')">${rmIcon('lock', 13)} Chính sách Riêng tư (8 điều)</button>
         <button type="button" class="subject-pill ${activeLegalTab === 'terms' ? 'active' : ''}" onclick="setTermsModalTab('terms')">${rmIcon('file', 13)} Điều khoản Dịch vụ (10 điều)</button>
       </div>
-      <span class="version-pill-dark">V.1.5.0 (App Upgrade)</span>
+      <span class="version-pill-dark">V.1.5.1</span>
     </div>
     <div style="max-height:60vh;overflow-y:auto;padding-right:6px">
       ${shownHtml}
@@ -1928,7 +2252,7 @@ function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm"/> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">V.1.5.0</span> là hệ thống quản lý lớp học đa nền tảng chạy được Offline (Web, PWA Mobile &amp; Desktop App Bundled + OTA tự cập nhật) dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">V.1.5.1</span> là hệ thống quản lý lớp học trên Web, App Máy tính 1 chạm (<code>pake-app/</code> .exe/.msi), App Android (<code>android-app/</code> .apk) và mở toàn màn hình iOS/Android dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
       <div style="background:var(--card-surface);border:1.5px solid #C8DDF4;padding:10px 12px;border-radius:8px;margin-bottom:10px">
         <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">${rmIcon('code', 14)} Dev Team:</div>
         <div>• Leader Dev: <strong>Raumania Le^</strong></div>
@@ -2113,10 +2437,16 @@ function quickFixHardReset() {
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
   {
+    version: 'Release 1.5.1',
+    topic: 'App 1 chạm cho PC (Pake) & Android (.apk), Toàn màn hình iOS (bỏ sw.js), Sửa UID & UI Mobile/Web',
+    date: '07/12/2026',
+    changes: '• Gỡ bỏ hoàn toàn Service Worker PWA (sw.js, beforeinstallprompt) và tự động hủy Service Worker / cache rmclass-* cũ để tránh lỗi kẹt bản cũ; đồng thời giữ lại manifest.json siêu nhẹ (display: standalone) giúp iPhone Safari và Chrome mở toàn màn hình chuẩn App.\n• Cho Máy tính (pake-app/): Đóng gói App 1 chạm bằng Pake CLI (.exe/.msi trỏ thẳng Railway URL qua DESKTOP_DOWNLOAD_URL) kèm hướng dẫn SmartScreen (More info -> Run anyway) và giữ nguyên vỏ Electron Bundled OTA trong desktop-app/.\n• Cho Điện thoại Android (android-app/ + GitHub Actions): Bổ sung dự án Android WebView gọn nhẹ biên dịch ra tệp .apk miễn phí trên GitHub Actions (.github/workflows/build-android-apk.yml), hỗ trợ tải file xuất Excel/Word (blob/data URI) vào Downloads, upload ảnh Forum và gắn nút tải 1 chạm qua ANDROID_DOWNLOAD_URL.\n• Bảo mật & Tiện ích: Tách dữ liệu Offline sang OS AppData (trên Desktop), thêm nút Kiểm tra bản mới & Làm mới ứng dụng, chặn F5/Ctrl+R/F12 & Inspect Element trong vỏ Desktop.\n• Sửa lỗi bảng nhập điểm / lớp học / BXH hiển thị mã UID thô sau khi tài khoản đã bị xóa; tự động dọn sạch UID mồ côi khi xóa tài khoản và đồng bộ lớp.\n• Tối ưu lại giao diện Mobile gọn gàng (thu gọn thanh trên vào nút Menu, ẩn mô tả thừa trên 4 mục, cuộn ngang thanh tab con) và trang trí thêm ruy-băng câu nói học đường + họa tiết góc cho bản Web PC.'
+  },
+  {
     version: 'V.1.5.0 (App Upgrade)',
     topic: 'Cấu hình Chạy Offline cho Web, Desktop App gói sẵn giao diện tự cập nhật OTA (.json) & Điều chỉnh Terms',
     date: '06/12/2026',
-    changes: '• Thêm động cơ & Cấu hình Chạy Offline cho Web/PWA (public/js/offline.js + mở rộng sw.js precache toàn bộ SPA & CDN thiết yếu): lưu bản sao dữ liệu lớp học, bảng điểm, sơ đồ, trật tự, Long MX và tự đồng bộ khi có mạng trở lại.\n• Nâng cấp toàn bộ kiến trúc Desktop App (desktop-app/) theo mô hình Bundled Offline + OTA Auto-Update: đóng gói sẵn toàn bộ giao diện Web trong www/ kết hợp Local Server & API Proxy giúp mở App chạy ngay không cần mạng; tích hợp cả electron-updater lẫn OTA kiểm tra file /ota/version.json + /ota/web-bundle.json (SHA-256) tự tải đè bản mới & khởi động lại.\n• Điều chỉnh hoàn chỉnh Chính sách Riêng tư (8 điều) & Điều khoản Dịch vụ (10 điều) lên phiên bản V.1.5.0 bao gồm Offline Storage, OTA App, 11 Minigame, Video Bài Giảng YouTube và Xếp hạng Bayesian.\n• Khắc phục triệt để lỗi CSS làm kẹt màn hình Bảo trì & nâng z-index để hộp thoại Đăng nhập Admin luôn hiển thị phía trên.'
+    changes: '• Thêm động cơ & Cấu hình Chạy Offline (public/js/offline.js): lưu bản sao dữ liệu lớp học, bảng điểm, sơ đồ, trật tự, Long MX và tự đồng bộ khi có mạng trở lại.\n• Nâng cấp kiến trúc Desktop App (desktop-app/) theo mô hình Bundled Offline + OTA Auto-Update: đóng gói sẵn toàn bộ giao diện Web trong www/ kết hợp Local Server & API Proxy giúp mở App chạy ngay không cần mạng; tích hợp cả electron-updater lẫn OTA kiểm tra file /ota/version.json + /ota/web-bundle.json (SHA-256) tự tải đè bản mới & khởi động lại.\n• Điều chỉnh hoàn chỉnh Chính sách Riêng tư (8 điều) & Điều khoản Dịch vụ (10 điều) bao gồm Offline Storage, OTA App, 11 Minigame, Video Bài Giảng YouTube và Xếp hạng Bayesian.\n• Khắc phục triệt để lỗi CSS làm kẹt màn hình Bảo trì & nâng z-index để hộp thoại Đăng nhập Admin luôn hiển thị phía trên.'
   },
   {
     version: 'Release 1.4.5 (Minigame Expansion)',
@@ -2337,7 +2667,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="V.1.5.0" placeholder="VD: V.1.5.0"/>
+        <input type="text" id="ul-version" class="form-input" value="V.1.5.1" placeholder="VD: V.1.5.1"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>

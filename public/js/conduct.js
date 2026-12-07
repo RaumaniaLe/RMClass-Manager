@@ -79,7 +79,9 @@ async function refreshConductSilently() {
 function renderConductBoard(data) {
   const { currentWeek, targetWeekKey, canManage, summaries } = data;
   const cls = allClasses[currentConductClassId] || {};
-  const studentUids = Object.keys(cls.students || {});
+  const studentUids = typeof getValidClassStudentUids === 'function'
+    ? getValidClassStudentUids(cls)
+    : Object.keys(cls.students || {});
 
   let html = `
     <div class="admin-section" style="margin-bottom:20px">

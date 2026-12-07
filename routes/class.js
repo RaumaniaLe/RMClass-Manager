@@ -137,12 +137,44 @@ router.post('/join-by-code', requireAuth, joinCodeLimiter, async (req, res) => {
   }
 });
 
-// Lấy tất cả lớp học (chỉ Giáo viên trở lên mới thấy joinCode)
+// Lấy tất cả lớp học (tự lọc bỏ UID học sinh mồ côi đã xóa khỏi users; chỉ Giáo viên trở lên mới thấy joinCode)
 router.get('/', requireAuth, async (req, res) => {
   try {
     const db = getDB();
-    const snap = await db.ref('classes').once('value');
+    const [snap, usersSnap] = await Promise.all([
+      db.ref('classes').once('value'),
+      db.ref('users').once('value')
+    ]);
     const classes = snap.val() || {};
+    const usersMap = usersSnap.val() || {};
+    const hasUsers = Object.keys(usersMap).length > 0;
+    const orphanDeletes = [];
+
+    if (hasUsers) {
+      for (const [cid, cls] of Object.entries(classes)) {
+        if (cls?.students && typeof cls.students === 'object') {
+          for (const stUid of Object.keys(cls.students)) {
+            if (!usersMap[stUid]) {
+              delete cls.students[stUid];
+              orphanDeletes.push(db.ref(`classes/${cid}/students/${stUid}`).remove().catch(() => {}));
+            }
+          }
+        }
+        if (cls?.groups && typeof cls.groups === 'object') {
+          for (const [gid, grp] of Object.entries(cls.groups)) {
+            if (grp?.members && typeof grp.members === 'object') {
+              for (const mUid of Object.keys(grp.members)) {
+                if (!usersMap[mUid]) {
+                  delete grp.members[mUid];
+                  orphanDeletes.push(db.ref(`classes/${cid}/groups/${gid}/members/${mUid}`).remove().catch(() => {}));
+                }
+              }
+            }
+          }
+        }
+      }
+      if (orphanDeletes.length > 0) Promise.all(orphanDeletes).catch(() => {});
+    }
 
     if (isStaffUser(req.session.user)) {
       const secretsSnap = await db.ref('classSecrets').once('value');
