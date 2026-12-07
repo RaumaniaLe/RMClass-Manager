@@ -9,7 +9,7 @@ Cách này giúp học sinh & giáo viên **không rành kỹ thuật** chỉ c�
 
 ## Bước 1 — Đẩy Web RMClass Manager lên Railway
 Đảm bảo trang web của bạn đã chạy ổn định trên domain Railway, ví dụ:
-`https://rmclass-manager.up.railway.app`
+`https://rmclass-manager-production.up.railway.app`
 
 ## Bước 2 — Cài điều kiện nền cho Pake *(Chỉ làm 1 lần trên máy phát triển)*
 1. Cài **Node.js** (nếu máy chưa có) để dùng `npm`.
@@ -34,9 +34,9 @@ pake --version
 ```bash
 cd C:\Users\lebin\.gemini\antigravity\scratch\diem-lop-hoc\pake-app
 
-pake https://ten-app.up.railway.app --name RMClassManager --icon ./icon.ico --width 1280 --height 820 --inject ./pake-inject.js
+pake https://rmclass-manager-production.up.railway.app --name RMClassManager --icon ./icon.ico --width 1280 --height 820 --inject ./pake-inject.js
 ```
-*(Hoặc chạy nhanh bằng script Windows: `powershell -ExecutionPolicy Bypass -File .\build-pake.ps1 -Url https://ten-app.up.railway.app`)*
+*(Hoặc chạy nhanh bằng script Windows: `powershell -ExecutionPolicy Bypass -File .\build-pake.ps1 -Url https://rmclass-manager-production.up.railway.app`)*
 
 Đợi biên dịch xong và lấy file cài đặt sinh ra (`.msi` / `.exe`).
 

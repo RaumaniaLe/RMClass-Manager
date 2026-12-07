@@ -7,11 +7,12 @@ let lastConductData = null;
 
 function initConductPage() {
   const sel = document.getElementById('conduct-class-select');
+  const sortedClasses = sortClassesAZ(Object.values(allClasses));
   sel.innerHTML = '<option value="">-- Chọn lớp --</option>' +
-    Object.values(allClasses).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    sortedClasses.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
 
   // Nếu user thuộc 1 lớp cụ thể thì tự chọn lớp đó
-  const defaultClass = currentUser?.classId || Object.keys(allClasses)[0] || '';
+  const defaultClass = currentUser?.classId || sortedClasses[0]?.id || '';
   if (defaultClass && allClasses[defaultClass]) {
     sel.value = defaultClass;
     loadConductForClass();

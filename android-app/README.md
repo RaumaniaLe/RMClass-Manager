@@ -11,7 +11,7 @@ Vỏ ứng dụng Android WebView siêu nhẹ trỏ thẳng về link Railway c�
 
 1. Đẩy mã nguồn (bao gồm workflow `.github/workflows/build-android-apk.yml` và thư mục `android-app/`) lên repository GitHub của bạn.
 2. Vào **GitHub Repository → Actions → Build RMClass Android APK** → bấm **Run workflow**.
-3. Điền **URL Web Railway** của bạn (ví dụ `https://rmclass-manager.up.railway.app`) rồi bấm **Run workflow**.
+3. Điền **URL Web Railway** của bạn (mặc định `https://rmclass-manager-production.up.railway.app`) rồi bấm **Run workflow**.
 4. Chờ ~2 phút chạy xong → tải tệp **`RMClassManager-v1.5.1.apk`** ở mục **Artifacts** (hoặc trong **GitHub Releases** nếu bật `publish_release`).
 5. Upload file `.apk` lên GitHub Releases hoặc Google Drive, rồi dán link tải trực tiếp vào biến môi trường **`ANDROID_DOWNLOAD_URL`** trên Railway để nút **Tải App** trên trang web hiện nút tải `.apk` 1 chạm cho cả lớp!
 
@@ -23,7 +23,7 @@ Vỏ ứng dụng Android WebView siêu nhẹ trỏ thẳng về link Railway c�
 
 ```bash
 cd android-app
-gradle assembleRelease -PRMCLASS_URL=https://ten-app.up.railway.app
+gradle assembleRelease -PRMCLASS_URL=https://rmclass-manager-production.up.railway.app
 ```
 
 File `.apk` đầu ra nằm tại:

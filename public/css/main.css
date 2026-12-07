@@ -2790,27 +2790,25 @@ body {
   }
 }
 
-/* ===== UNIFIED VECTOR ICON SYSTEM (REDESIGNED 1.4.4) ===== */
+/* ===== UNIFIED COLORFUL VECTOR ICON SYSTEM (V.1.5.1) ===== */
 .rm-svg-ico {
   display: inline-block;
   vertical-align: -0.2em;
   flex-shrink: 0;
+  filter: drop-shadow(0 1px 1.2px rgba(15, 23, 42, 0.14));
 }
-/* Auto-adapt icons inside dark/solid interactive controls */
+/* Giữ nguyên đa sắc rực rỡ kể cả trên thanh Navbar & nút bấm màu */
+.navbar .rm-svg-ico,
+.longmx-hero .rm-svg-ico,
+.release-banner .rm-svg-ico,
 .btn-primary .rm-svg-ico,
 .btn-success .rm-svg-ico,
 .btn-danger .rm-svg-ico,
-.navbar .nav-link.active .rm-svg-ico,
-.subject-pill.active .rm-svg-ico,
-.semester-tab.active .rm-svg-ico,
-.admin-switch-btn .rm-svg-ico,
-.hub-sub-btn.active .rm-svg-ico {
-  --rm-str: currentColor !important;
-  --rm-acc: rgba(255, 255, 255, 0.35) !important;
+.mobile-bottom-nav .rm-svg-ico {
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.9)) drop-shadow(0 1.5px 2px rgba(15, 23, 42, 0.35));
 }
 .navbar .nav-link:not(.active) .rm-svg-ico {
-  --rm-str: #E0F2FE !important;
-  --rm-acc: rgba(255, 255, 255, 0.25) !important;
+  opacity: 0.95;
 }
 .rm-ico-badge {
   width: 46px;
@@ -2820,16 +2818,17 @@ body {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  border: 1.5px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  border: 2px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.95);
 }
-.rm-ico-badge.tone-blue { background: linear-gradient(145deg, #EFF6FF, #BFDBFE); color: #1D4ED8; }
-.rm-ico-badge.tone-green { background: linear-gradient(145deg, #ECFDF5, #A7F3D0); color: #047857; }
-.rm-ico-badge.tone-amber { background: linear-gradient(145deg, #FFFBEB, #FDE68A); color: #B45309; }
-.rm-ico-badge.tone-coral { background: linear-gradient(145deg, #FFF1F2, #FECDD3); color: #BE123C; }
-.rm-ico-badge.tone-indigo { background: linear-gradient(145deg, #F5F3FF, #DDD6FE); color: #5B21B6; }
-.rm-ico-badge.tone-teal { background: linear-gradient(145deg, #F0FDFA, #99F6E4); color: #0F766E; }
-.rm-ico-badge.tone-cyan { background: linear-gradient(145deg, #F0F9FF, #BAE6FD); color: #0369A1; }
+.rm-ico-badge.tone-blue { background: linear-gradient(145deg, #DBEAFE, #93C5FD); color: #1D4ED8; }
+.rm-ico-badge.tone-green { background: linear-gradient(145deg, #DCFCE7, #86EFAC); color: #047857; }
+.rm-ico-badge.tone-amber { background: linear-gradient(145deg, #FEF3C7, #FCD34D); color: #B45309; }
+.rm-ico-badge.tone-coral { background: linear-gradient(145deg, #FFE4E6, #FDA4AF); color: #BE123C; }
+.rm-ico-badge.tone-indigo { background: linear-gradient(145deg, #EDE9FE, #C4B5FD); color: #5B21B6; }
+.rm-ico-badge.tone-purple { background: linear-gradient(145deg, #F3E8FF, #D8B4FE); color: #7E22CE; }
+.rm-ico-badge.tone-teal { background: linear-gradient(145deg, #CCFBF1, #5EEAD4); color: #0F766E; }
+.rm-ico-badge.tone-cyan { background: linear-gradient(145deg, #E0F2FE, #7DD3FC); color: #0369A1; }
 .stat-card .stat-icon {
   display: flex;
   align-items: center;

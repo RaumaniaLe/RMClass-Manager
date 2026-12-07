@@ -1,5 +1,5 @@
 param(
-  [string]$Url = $env:RAILWAY_URL,
+  [string]$Url = $(if ($env:RAILWAY_URL) { $env:RAILWAY_URL } else { "https://rmclass-manager-production.up.railway.app" }),
   [string]$Name = "RMClassManager",
   [int]$Width = 1280,
   [int]$Height = 820
@@ -9,7 +9,7 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 
 if (-not $Url) {
-  $Url = Read-Host "Nhap URL web Railway cua ban (VD: https://rmclass.up.railway.app)"
+  $Url = Read-Host "Nhap URL web Railway cua ban (VD: https://rmclass-manager-production.up.railway.app)"
 }
 $Url = $Url.Trim().TrimEnd('/')
 if (-not ($Url -match '^https?://')) {

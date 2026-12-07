@@ -124,7 +124,7 @@ function switchAdminTab(tab) {
 
 // ===== QUẢN LÝ LỚP =====
 function renderAdminClasses() {
-  const classes = Object.values(allClasses);
+  const classes = sortClassesAZ(Object.values(allClasses));
   document.getElementById('admin-content').innerHTML = `
     <div class="admin-panel">
       <div class="admin-section">
@@ -343,7 +343,7 @@ function buildAdminStudentsRowsHtml(filtered) {
 }
 
 function getFilteredAdminStudents() {
-  const allStudents = Object.values(allUsers).filter(u => u.role === 'student');
+  const allStudents = sortUsersAZ(Object.values(allUsers).filter(u => u.role === 'student'));
   const q = (document.getElementById('stu-search')?.value || '').trim().toLowerCase();
   const classFilter = adminStudentClassFilter;
   const filtered = allStudents.filter(u => {
@@ -373,7 +373,8 @@ function filterAdminStudentsTable() {
 
 function renderAdminStudents() {
   const prevQ = document.getElementById('stu-search')?.value || '';
-  const allStudents = Object.values(allUsers).filter(u => u.role === 'student');
+  const allStudents = sortUsersAZ(Object.values(allUsers).filter(u => u.role === 'student'));
+  const sortedClasses = sortClassesAZ(Object.values(allClasses));
   const classFilter = adminStudentClassFilter;
   const assignedCount = allStudents.filter(u => u.classId && allClasses[u.classId]).length;
   const unassignedCount = allStudents.length - assignedCount;
@@ -394,7 +395,7 @@ function renderAdminStudents() {
             <select id="filter-class-students" class="form-select" onchange="adminStudentClassFilter=this.value; filterAdminStudentsTable()">
               <option value="">Tất cả lớp</option>
               <option value="__none__" ${classFilter === '__none__' ? 'selected' : ''}>Chưa xếp lớp (${unassignedCount})</option>
-              ${Object.values(allClasses).map(c => `<option value="${c.id}" ${classFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              ${sortedClasses.map(c => `<option value="${c.id}" ${classFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
             </select>
           </div>
         </div>
@@ -408,7 +409,7 @@ function renderAdminStudents() {
             </select>
             <select id="add-student-class" class="form-select">
               <option value="">-- Chọn lớp --</option>
-              ${Object.values(allClasses).map(c => `<option value="${c.id}" ${classFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
+              ${sortedClasses.map(c => `<option value="${c.id}" ${classFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}
             </select>
             <button class="btn-primary btn-sm" onclick="addStudentToClass()"><i class="fas fa-plus"></i> Thêm vào lớp</button>
           </div>
@@ -560,7 +561,7 @@ function renderAdminGroups() {
           <div class="admin-section-title"><i class="fas fa-layer-group"></i> Quản lý tổ nhóm</div>
           <select id="group-class-select" class="form-select" onchange="loadGroupsForClass()">
             <option value="">-- Chọn lớp --</option>
-            ${Object.values(allClasses).map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
+            ${sortClassesAZ(Object.values(allClasses)).map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
           </select>
         </div>
         <div id="groups-content"><div class="empty-state">${rmIconBadge('users', 'blue', 26)}<p>Chọn lớp để quản lý tổ nhóm</p></div></div>
@@ -574,8 +575,8 @@ function loadGroupsForClass() {
   if (!classId) return;
   adminSelectedClass = classId;
   const cls = allClasses[classId];
-  const groups = Object.values(cls.groups || {});
-  const students = Object.keys(cls.students || {}).map(uid => allUsers[uid]).filter(Boolean);
+  const groups = sortGroupsAZ(Object.values(cls.groups || {}));
+  const students = sortUsersAZ(Object.keys(cls.students || {}).map(uid => allUsers[uid]).filter(Boolean));
 
   document.getElementById('groups-content').innerHTML = `
     <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
@@ -585,7 +586,7 @@ function loadGroupsForClass() {
     </div>
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px">
       ${groups.map(group => {
-        const members = Object.keys(group.members || {}).map(uid => allUsers[uid]).filter(Boolean);
+        const members = sortUsersAZ(Object.keys(group.members || {}).map(uid => allUsers[uid]).filter(Boolean));
         return `
           <div class="card" style="border-left:4px solid var(--primary)">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
@@ -706,7 +707,7 @@ async function removeMemberFromGroup(classId, groupId, uid) {
 
 // ===== QUẢN LÝ MÔN HỌC =====
 function renderAdminSubjects() {
-  const subjects = Object.values(allSubjects);
+  const subjects = sortSubjectsAZ(Object.values(allSubjects));
   document.getElementById('admin-content').innerHTML = `
     <div class="admin-panel">
       <div class="admin-section">
@@ -791,9 +792,9 @@ let quickSubjectId = '';
 let cachedQuickTableMeta = null; // { classId, sem, sub, studentUids }
 
 function renderAdminGrades() {
-  const subjects = Object.values(allSubjects);
+  const subjects = sortSubjectsAZ(Object.values(allSubjects));
   if (!quickSubjectId && subjects.length > 0) quickSubjectId = subjects[0].id;
-  const classList = Object.values(allClasses);
+  const classList = sortClassesAZ(Object.values(allClasses));
   const defaultClassId = adminSelectedClass || classList[0]?.id || '';
 
   document.getElementById('admin-content').innerHTML = `
@@ -1101,7 +1102,7 @@ function renderAdminAccounts() {
             <select id="acc-class-filter" class="form-select" onchange="filterAccountsTable()">
               <option value="">Tất cả lớp</option>
               <option value="__none__">Chưa vào lớp</option>
-              ${Object.values(allClasses).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+              ${sortClassesAZ(Object.values(allClasses)).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
             </select>
             <select id="acc-status-filter" class="form-select" onchange="filterAccountsTable()">
               <option value="">Tất cả trạng thái</option>
@@ -1109,8 +1110,9 @@ function renderAdminAccounts() {
               <option value="locked">Đã khóa</option>
             </select>
             <select id="acc-sort" class="form-select" onchange="filterAccountsTable()">
+              <option value="name" selected>Sắp xếp: Tên A → Z</option>
+              <option value="fullname">Sắp xếp: Họ &amp; Tên A → Z</option>
               <option value="login">Sắp xếp: Mới hoạt động</option>
-              <option value="name">Sắp xếp: Tên A → Z</option>
               <option value="role">Sắp xếp: Theo vai trò</option>
             </select>
             <select id="acc-limit" class="form-select" onchange="filterAccountsTable()">
@@ -1160,7 +1162,7 @@ function filterAccountsTable() {
   const roleFilter = document.getElementById('acc-role-filter')?.value || '';
   const classFilter = document.getElementById('acc-class-filter')?.value || '';
   const statusFilter = document.getElementById('acc-status-filter')?.value || '';
-  const sortMode = document.getElementById('acc-sort')?.value || 'login';
+  const sortMode = document.getElementById('acc-sort')?.value || 'name';
   const limitVal = Number(document.getElementById('acc-limit')?.value || 30);
   const tbody = document.getElementById('acc-table-body');
   if (!tbody) return;
@@ -1181,9 +1183,10 @@ function filterAccountsTable() {
 
   const roleWeight = { admin: 0, modder: 1, teacher: 2, student: 3 };
   filtered.sort((a, b) => {
-    if (sortMode === 'name') return (a.fullName || a.email || '').localeCompare(b.fullName || b.email || '', 'vi');
-    if (sortMode === 'role') return (roleWeight[a.role] ?? 9) - (roleWeight[b.role] ?? 9);
-    return (b.lastLoginAt || b.createdAt || 0) - (a.lastLoginAt || a.createdAt || 0);
+    if (sortMode === 'fullname') return compareUserNameAZ(a, b, true);
+    if (sortMode === 'role') return (roleWeight[a.role] ?? 9) - (roleWeight[b.role] ?? 9) || compareUserNameAZ(a, b, false);
+    if (sortMode === 'login') return (b.lastLoginAt || b.createdAt || 0) - (a.lastLoginAt || a.createdAt || 0);
+    return compareUserNameAZ(a, b, false);
   });
 
   lastFilteredAccounts = filtered;
@@ -1473,7 +1476,7 @@ function openAdminCreateUserModal() {
         <label>Gán vào lớp (tùy chọn)</label>
         <select id="admin-new-class" class="form-select" style="width:100%">
           <option value="">-- Chưa xếp lớp --</option>
-          ${Object.values(allClasses).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+          ${sortClassesAZ(Object.values(allClasses)).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
         </select>
       </div>
     </div>
@@ -1807,10 +1810,10 @@ async function submitAutoDivideGroups(classId) {
 
 // ===== TOOLS QUẢN LÝ TRỰC QUAN CHO GIÁO VIÊN (1.3.1) =====
 function renderTeacherTools() {
-  const classes = Object.values(allClasses);
+  const classes = sortClassesAZ(Object.values(allClasses));
   if (!adminSelectedClass && classes.length > 0) adminSelectedClass = classes[0].id;
   const classesOpts = classes.map(c => `<option value="${c.id}" ${c.id === adminSelectedClass ? 'selected' : ''}>${escapeHtml(c.name)}</option>`).join('');
-  const subjectsOpts = Object.values(allSubjects).map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
+  const subjectsOpts = sortSubjectsAZ(Object.values(allSubjects)).map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('');
 
   const focusCls = adminSelectedClass ? allClasses[adminSelectedClass] : classes[0];
   const stuCount = focusCls ? Object.keys(focusCls.students || {}).length : 0;
@@ -1919,7 +1922,9 @@ async function openClassSubjectBulkGrades() {
 
   const res = await apiCall(`/api/grades/${classId}`);
   const allGrades = res.grades || {};
-  const studentUids = Object.keys(cls.students || {});
+  const studentUids = typeof getValidClassStudentUids === 'function'
+    ? getValidClassStudentUids(cls)
+    : Object.keys(cls.students || {});
 
   if (studentUids.length === 0) {
     document.getElementById('tt-bulk-area').innerHTML = `<div class="empty-state">${rmIconBadge('student', 'blue', 26)}<p>Lớp chưa có học sinh!</p></div>`;
@@ -2012,8 +2017,8 @@ async function renderAdminTools() {
     secCount = secRes.value.logs.length;
   }
 
-  const classesOpts = Object.values(allClasses).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
-  const allAccountsList = Object.values(allUsers);
+  const classesOpts = sortClassesAZ(Object.values(allClasses)).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+  const allAccountsList = sortUsersAZ(Object.values(allUsers));
   const assignableUsers = allAccountsList.filter(u => u.role !== 'admin' && u.uid !== currentUser?.uid);
 
   const switchItem = (key, title, desc, isGoodWhenTrue, labelTrue, labelFalse) => {

@@ -63,34 +63,55 @@ function getLongMxWeekInfo(ts = Date.now()) {
   };
 }
 
-// Minigame mở vào Thứ 7 (6) & Chủ Nhật (0) theo giờ Việt Nam
-function getWeekendGameStatus(ts = Date.now()) {
+// Minigame mở cả tuần (Thứ 2 → Chủ Nhật), mỗi ngày tự động random 6 môn đa dạng (xoay vòng lúc 00:00 giờ VN)
+function seededPickIds(ids, count, seedKey) {
+  return [...ids]
+    .map(id => ({
+      id,
+      rank: crypto.createHash('sha256').update(`${seedKey}:${id}`).digest('hex')
+    }))
+    .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
+    .slice(0, count)
+    .map(x => x.id);
+}
+
+function selectDailyRandomGameIds(dailyKey) {
+  const tnPicked = seededPickIds(['math', 'physics', 'chemistry', 'biology', 'english'], 2, `${dailyKey}:tn`);
+  const xhPicked = seededPickIds(['literature', 'history', 'geography', 'civics'], 2, `${dailyKey}:xh`);
+  const techPicked = seededPickIds(['informatics', 'technology'], 1, `${dailyKey}:tech`);
+  const artPicked = seededPickIds(['art', 'music'], 1, `${dailyKey}:art`);
+  return [...tnPicked, ...xhPicked, ...techPicked, ...artPicked];
+}
+
+function getDailyMinigameStatus(ts = Date.now()) {
   const vn = toVNDate(ts);
-  const day = vn.getDay(); // 0 = CN, 6 = T7
-  const isWeekendOpen = day === 0 || day === 6;
+  const day = vn.getDay(); // 0 = CN..6 = T7
   const dayNames = ['Chủ Nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+  const dailyKey = formatYMD(vn);
+  const weekInfo = getLongMxWeekInfo(ts);
 
-  // Key cuối tuần theo ngày Thứ 7 (T7 và CN dùng chung 1 weekendKey)
-  const saturday = new Date(vn);
-  if (day === 0) saturday.setDate(vn.getDate() - 1);
-  else saturday.setDate(vn.getDate() + (6 - day));
-  saturday.setHours(0, 0, 0, 0);
-
-  const mondayClose = new Date(saturday);
-  mondayClose.setDate(saturday.getDate() + 2);
-  mondayClose.setHours(0, 0, 0, 0);
+  const nextMidnight = new Date(vn);
+  nextMidnight.setDate(vn.getDate() + 1);
+  nextMidnight.setHours(0, 0, 0, 0);
 
   const msOffsetFromVN = ts - vn.getTime();
-  const nextOpenAt = isWeekendOpen ? null : saturday.getTime() + msOffsetFromVN;
-  const closesAt = isWeekendOpen ? mondayClose.getTime() + msOffsetFromVN : null;
+  const nextRotationAt = nextMidnight.getTime() + msOffsetFromVN;
+  const todayGameIds = selectDailyRandomGameIds(dailyKey);
 
   return {
-    isWeekendOpen,
+    isWeekendOpen: true,
+    isOpen: true,
     vietnamDay: day,
     vietnamDayName: dayNames[day],
-    weekendKey: formatYMD(saturday),
-    nextOpenAt,
-    closesAt,
+    dailyKey,
+    weekKey: weekInfo.weekKey,
+    weekendKey: weekInfo.weekKey,
+    todayGameIds,
+    openCount: todayGameIds.length,
+    totalCount: 13,
+    nextOpenAt: null,
+    closesAt: nextRotationAt,
+    nextRotationAt,
     vietnamNow: ts
   };
 }
@@ -329,7 +350,7 @@ function unsealRoundPayload(token) {
   return JSON.parse(plain);
 }
 
-// ===== NGÂN HÀNG CÂU HỎI 11 MINIGAME CUỐI TUẦN (TOÁN, KHTN, ANH, VĂN, SỬ, ĐỊA, TIN, GDCD, CÔNG NGHỆ, VẼ, ÂM NHẠC) =====
+// ===== NGÂN HÀNG CÂU HỎI 13 MINIGAME TRONG TUẦN (TOÁN, LÝ, HÓA, SINH, ANH, VĂN, SỬ, ĐỊA, TIN, GDCD, CÔNG NGHỆ, VẼ, ÂM NHẠC) =====
 function pickWrongIntChoices(ans, spread = 8, allowNeg = false) {
   const set = new Set([ans]);
   let guard = 0;
@@ -449,33 +470,61 @@ function buildMathQuestions(count = 8) {
   return out;
 }
 
-const SCIENCE_QUESTION_BANK = [
-  { topic: '⚡ Vật lý', prompt: 'Một xe đi quãng đường 90 km trong thời gian 1,5 giờ. Tốc độ trung bình của xe là:', options: ['60 km/h', '45 km/h', '75 km/h', '135 km/h'], answerIndex: 0, explanation: 'v = s / t = 90 / 1,5 = 60 km/h.' },
-  { topic: '⚡ Vật lý', prompt: 'Đổi tốc độ 72 km/h sang đơn vị m/s:', options: ['20 m/s', '7,2 m/s', '25 m/s', '18 m/s'], answerIndex: 0, explanation: 'Lấy giá trị km/h chia 3,6: 72 : 3,6 = 20 m/s.' },
-  { topic: '⚡ Vật lý', prompt: 'Công thức tính khối lượng riêng của một chất là:', options: ['D = m / V', 'D = m × V', 'D = P / V', 'D = V / m'], answerIndex: 0, explanation: 'Khối lượng riêng D bằng khối lượng m chia cho thể tích V (kg/m³).' },
-  { topic: '⚡ Vật lý', prompt: 'Theo định luật Ôm, cường độ dòng điện I qua dây dẫn tỉ lệ thuận với hiệu điện thế U và:', options: ['Tỉ lệ nghịch với điện trở R', 'Tỉ lệ thuận với điện trở R', 'Không phụ thuộc vào R', 'Bằng U × R'], answerIndex: 0, explanation: 'I = U / R nên cường độ dòng điện tỉ lệ nghịch với điện trở R.' },
-  { topic: '⚡ Vật lý', prompt: 'Ảnh của một vật tạo bởi gương phẳng có tính chất nào?', options: ['Ảnh ảo, kích thước bằng vật', 'Ảnh thật, ngược chiều với vật', 'Ảnh ảo, nhỏ hơn vật', 'Ảnh thật, lớn hơn vật'], answerIndex: 0, explanation: 'Gương phẳng luôn cho ảnh ảo, cùng chiều và bằng kích thước vật.' },
-  { topic: '⚡ Vật lý', prompt: 'Đơn vị đo áp suất chuẩn trong hệ SI là:', options: ['Pascal (Pa)', 'Newton (N)', 'Joule (J)', 'Watt (W)'], answerIndex: 0, explanation: 'Áp suất p = F / S có đơn vị là N/m² hay còn gọi là Pascal (Pa).' },
-  { topic: '⚡ Vật lý', prompt: 'Một vật có khối lượng 5 kg ở gần mặt đất chịu trọng lực xấp xỉ:', options: ['50 N', '5 N', '0,5 N', '500 N'], answerIndex: 0, explanation: 'P = 10 × m = 10 × 5 = 50 N.' },
-  { topic: '⚡ Vật lý', prompt: 'Khi ánh sáng truyền xiên góc từ không khí vào nước, hiện tượng gì xảy ra?', options: ['Khúc xạ ánh sáng', 'Phản xạ toàn phần', 'Nhiễu xạ hoàn toàn', 'Ánh sáng đi thẳng không đổi hướng'], answerIndex: 0, explanation: 'Khi truyền qua mặt phân cách hai môi trường trong suốt khác nhau, tia sáng bị bẻ gãy (khúc xạ).' },
-  { topic: '⚡ Vật lý', prompt: 'Nam châm có tính chất hút mạnh nhất ở vị trí nào?', options: ['Hai cực Bắc - Nam của nam châm', 'Chính giữa thanh nam châm', 'Mọi điểm đều bằng nhau', 'Chỉ hút ở cực Bắc'], answerIndex: 0, explanation: 'Từ trường mạnh nhất tập trung ở hai từ cực của nam châm.' },
-  { topic: '🧪 Hóa học', prompt: 'Kí hiệu hóa học của nguyên tố Sắt (Iron) là:', options: ['Fe', 'Cu', 'Si', 'Ag'], answerIndex: 0, explanation: 'Fe là kí hiệu hóa học của nguyên tố Sắt (Ferrum).' },
-  { topic: '🧪 Hóa học', prompt: 'Phân tử khối của nước (H₂O) bằng bao nhiêu (H=1, O=16)?', options: ['18 amu', '17 amu', '20 amu', '34 amu'], answerIndex: 0, explanation: 'H₂O = 2×1 + 16 = 18 amu (đvC).' },
-  { topic: '🧪 Hóa học', prompt: 'Dung dịch có giá trị pH < 7 mang tính chất gì?', options: ['Môi trường Acid (Axit)', 'Môi trường Base (Kiềm)', 'Môi trường Trung tính', 'Không xác định'], answerIndex: 0, explanation: 'pH < 7 là môi trường axit, pH = 7 là trung tính, pH > 7 là môi trường bazơ.' },
-  { topic: '🧪 Hóa học', prompt: 'Khí nào làm đục nước vôi trong (dung dịch Ca(OH)₂)?', options: ['CO₂', 'O₂', 'N₂', 'H₂'], answerIndex: 0, explanation: 'CO₂ tác dụng với Ca(OH)₂ tạo kết tủa trắng CaCO₃ làm đục nước vôi trong.' },
-  { topic: '🧪 Hóa học', prompt: 'Trong hóa học, quỳ tím chuyển sang màu xanh khi nhúng vào:', options: ['Dung dịch NaOH', 'Dung dịch HCl', 'Nước cất tinh khiết', 'Dung dịch H₂SO₄'], answerIndex: 0, explanation: 'Bazơ/kiềm (như NaOH) làm giấy quỳ tím chuyển màu xanh.' },
-  { topic: '🧪 Hóa học', prompt: 'Định luật Bảo toàn khối lượng phát biểu rằng trong phản ứng hóa học:', options: ['Tổng khối lượng chất tham gia bằng tổng khối lượng sản phẩm', 'Khối lượng sản phẩm luôn lớn hơn chất đầu', 'Số phân tử luôn không đổi', 'Thể tích khí luôn bằng nhau'], answerIndex: 0, explanation: 'Số nguyên tử mỗi nguyên tố được bảo toàn nên tổng khối lượng trước và sau phản ứng bằng nhau.' },
-  { topic: '🧪 Hóa học', prompt: 'Khí chiếm tỉ lệ lớn nhất (khoảng 78%) trong không khí là:', options: ['Nitrogen (N₂)', 'Oxygen (O₂)', 'Carbon dioxide (CO₂)', 'Argon (Ar)'], answerIndex: 0, explanation: 'Không khí gồm khoảng 78% N₂, 21% O₂ và 1% các khí khác.' },
-  { topic: '🧪 Hóa học', prompt: 'Phân tử khối của khí Carbon dioxide (CO₂) với C=12, O=16 là:', options: ['44', '28', '32', '56'], answerIndex: 0, explanation: 'CO₂ = 12 + 2×16 = 44.' },
-  { topic: '🧪 Hóa học', prompt: 'Kim loại nào sau đây ở trạng thái lỏng tại nhiệt độ phòng?', options: ['Thủy ngân (Hg)', 'Nhôm (Al)', 'Kẽm (Zn)', 'Đồng (Cu)'], answerIndex: 0, explanation: 'Thủy ngân (Hg) là kim loại duy nhất ở thể lỏng ở điều kiện thường.' },
-  { topic: '🌿 Sinh học', prompt: 'Bào quan nào chỉ có ở tế bào thực vật giúp thực hiện quang hợp?', options: ['Lục lạp', 'Ti thể', 'Ribosome', 'Nhân tế bào'], answerIndex: 0, explanation: 'Lục lạp chứa sắc tố diệp lục hấp thụ ánh sáng để tổng hợp chất hữu cơ.' },
-  { topic: '🌿 Sinh học', prompt: 'Quá trình quang hợp ở cây xanh giải phóng khí nào ra môi trường?', options: ['Khí O₂ (Oxygen)', 'Khí CO₂', 'Khí N₂', 'Khí Methane'], answerIndex: 0, explanation: 'Cây xanh hấp thụ CO₂ và H₂O dưới ánh sáng để tạo glucose và giải phóng khí O₂.' },
-  { topic: '🌿 Sinh học', prompt: 'Nhóm máu nào được gọi là "nhóm máu chuyên cho" hồng cầu (trong hệ ABO)?', options: ['Nhóm máu O', 'Nhóm máu AB', 'Nhóm máu A', 'Nhóm máu B'], answerIndex: 0, explanation: 'Hồng cầu nhóm máu O không có kháng nguyên A, B nên có thể truyền được cho các nhóm A, B, AB, O.' },
-  { topic: '🌿 Sinh học', prompt: 'Đơn vị cấu tạo và chức năng cơ bản của mọi cơ thể sống là gì?', options: ['Tế bào', 'Mô', 'Cơ quan', 'Hệ cơ quan'], answerIndex: 0, explanation: 'Mọi sinh vật đều cấu tạo từ tế bào — đơn vị sống nhỏ nhất.' },
-  { topic: '🌿 Sinh học', prompt: 'Chất nào đóng vai trò mang và truyền đạt thông tin di truyền chủ yếu ở sinh vật nhân thực?', options: ['DNA (ADN)', 'Glucose', 'Lipit', 'Hemoglobin'], answerIndex: 0, explanation: 'DNA lưu giữ, bảo quản và truyền đạt thông tin di truyền qua các thế hệ.' },
-  { topic: '🌿 Sinh học', prompt: 'Cơ quan nào trong hệ hô hấp diễn ra sự trao đổi khí giữa không khí và máu?', options: ['Phổi (Phế nang)', 'Khí quản', 'Thanh quản', 'Thực quản'], answerIndex: 0, explanation: 'Tại các phế nang của phổi, O₂ khuếch tán vào máu và CO₂ khuếch tán ra ngoài.' },
-  { topic: '🌿 Sinh học', prompt: 'Trong hệ sinh thái, sinh vật nào giữ vai trò "sinh vật sản xuất"?', options: ['Thực vật xanh & Tảo', 'Động vật ăn thịt', 'Vi khuẩn phân giải', 'Động vật ăn cỏ'], answerIndex: 0, explanation: 'Thực vật xanh tự tổng hợp chất hữu cơ từ chất vô cơ qua quang hợp.' },
-  { topic: '🌿 Sinh học', prompt: 'Vitamin nào được tổng hợp chủ yếu khi da người tiếp xúc với ánh nắng nhẹ buổi sáng?', options: ['Vitamin D', 'Vitamin C', 'Vitamin A', 'Vitamin B12'], answerIndex: 0, explanation: 'Tia UV dịu nhẹ giúp chuyển tiền chất dưới da thành Vitamin D hỗ trợ hấp thu Canxi.' }
+const PHYSICS_QUESTION_BANK = [
+  { topic: 'Cơ học - Tốc độ', prompt: 'Một xe đi quãng đường 90 km trong thời gian 1,5 giờ. Tốc độ trung bình của xe là:', options: ['60 km/h', '45 km/h', '75 km/h', '135 km/h'], answerIndex: 0, explanation: 'v = s / t = 90 / 1,5 = 60 km/h.' },
+  { topic: 'Cơ học - Đổi đơn vị', prompt: 'Đổi tốc độ 72 km/h sang đơn vị m/s:', options: ['20 m/s', '7,2 m/s', '25 m/s', '18 m/s'], answerIndex: 0, explanation: 'Lấy giá trị km/h chia 3,6: 72 : 3,6 = 20 m/s.' },
+  { topic: 'Khối lượng riêng', prompt: 'Công thức tính khối lượng riêng của một chất là:', options: ['D = m / V', 'D = m × V', 'D = P / V', 'D = V / m'], answerIndex: 0, explanation: 'Khối lượng riêng D bằng khối lượng m chia cho thể tích V (kg/m³).' },
+  { topic: 'Điện học', prompt: 'Theo định luật Ôm, cường độ dòng điện I qua dây dẫn tỉ lệ thuận với hiệu điện thế U và:', options: ['Tỉ lệ nghịch với điện trở R', 'Tỉ lệ thuận với điện trở R', 'Không phụ thuộc vào R', 'Bằng U × R'], answerIndex: 0, explanation: 'I = U / R nên cường độ dòng điện tỉ lệ nghịch với điện trở R.' },
+  { topic: 'Quang học', prompt: 'Ảnh của một vật tạo bởi gương phẳng có tính chất nào?', options: ['Ảnh ảo, kích thước bằng vật', 'Ảnh thật, ngược chiều với vật', 'Ảnh ảo, nhỏ hơn vật', 'Ảnh thật, lớn hơn vật'], answerIndex: 0, explanation: 'Gương phẳng luôn cho ảnh ảo, cùng chiều và bằng kích thước vật.' },
+  { topic: 'Áp suất', prompt: 'Đơn vị đo áp suất chuẩn trong hệ SI là:', options: ['Pascal (Pa)', 'Newton (N)', 'Joule (J)', 'Watt (W)'], answerIndex: 0, explanation: 'Áp suất p = F / S có đơn vị là N/m² hay còn gọi là Pascal (Pa).' },
+  { topic: 'Trọng lực', prompt: 'Một vật có khối lượng 5 kg ở gần mặt đất chịu trọng lực xấp xỉ:', options: ['50 N', '5 N', '0,5 N', '500 N'], answerIndex: 0, explanation: 'P = 10 × m = 10 × 5 = 50 N.' },
+  { topic: 'Quang học', prompt: 'Khi ánh sáng truyền xiên góc từ không khí vào nước, hiện tượng gì xảy ra?', options: ['Khúc xạ ánh sáng', 'Phản xạ toàn phần', 'Nhiễu xạ hoàn toàn', 'Ánh sáng đi thẳng không đổi hướng'], answerIndex: 0, explanation: 'Khi truyền qua mặt phân cách hai môi trường trong suốt khác nhau, tia sáng bị bẻ gãy (khúc xạ).' },
+  { topic: 'Từ trường', prompt: 'Nam châm có tính chất hút mạnh nhất ở vị trí nào?', options: ['Hai cực Bắc - Nam của nam châm', 'Chính giữa thanh nam châm', 'Mọi điểm đều bằng nhau', 'Chỉ hút ở cực Bắc'], answerIndex: 0, explanation: 'Từ trường mạnh nhất tập trung ở hai từ cực của nam châm.' },
+  { topic: 'Lực đẩy Ác-si-mét', prompt: 'Công thức tính lực đẩy Ác-si-mét tác dụng lên vật nhúng trong chất lỏng là:', options: ['F_A = d × V', 'F_A = m / V', 'F_A = d / V', 'F_A = P + V'], answerIndex: 0, explanation: 'Lực đẩy Ác-si-mét bằng trọng lượng riêng chất lỏng (d) nhân thể tích phần chất lỏng bị chiếm chỗ (V).' },
+  { topic: 'Công & Công suất', prompt: 'Đơn vị đo công suất cơ học và công suất điện trong hệ SI là:', options: ['Watt (W)', 'Joule (J)', 'Newton (N)', 'Volt (V)'], answerIndex: 0, explanation: 'Công suất P = A / t đo bằng Joule trên giây gọi là Watt (W).' },
+  { topic: 'Nhiệt học', prompt: 'Công thức tính nhiệt lượng Q vật thu vào để tăng nhiệt độ Δt là:', options: ['Q = m × c × Δt', 'Q = m × c / Δt', 'Q = c × Δt / m', 'Q = P × t / c'], answerIndex: 0, explanation: 'Nhiệt lượng phụ thuộc khối lượng m, nhiệt dung riêng c và độ tăng nhiệt độ Δt.' },
+  { topic: 'Năng lượng', prompt: 'Khi một quả bóng rơi tự do từ trên cao xuống đất, sự chuyển hóa cơ năng nào diễn ra?', options: ['Thế năng chuyển hóa dần thành động năng', 'Động năng chuyển hóa thành thế năng', 'Hóa năng chuyển hóa thành quang năng', 'Nhiệt năng biến mất hoàn toàn'], answerIndex: 0, explanation: 'Độ cao giảm nên thế năng giảm, đồng thời vận tốc tăng làm động năng tăng.' },
+  { topic: 'Quang học', prompt: 'Chùm tia tới song song với trục chính chiếu qua thấu kính hội tụ sẽ cho chùm tia ló thế nào?', options: ['Hội tụ tại tiêu điểm F của thấu kính', 'Loe rộng ra mãi không cắt nhau', 'Phản xạ quay ngược lại nguồn sáng', 'Bị hấp thụ hoàn toàn không đi qua kính'], answerIndex: 0, explanation: 'Đặc trưng của thấu kính hội tụ là làm các tia sáng song song hội tụ tại tiêu điểm.' },
+  { topic: 'Điện học', prompt: 'Dòng điện chạy trong dây dẫn kim loại là dòng chuyển dời có hướng của hạt nào?', options: ['Các electron tự do', 'Các hạt proton đứng yên', 'Các nguyên tử đồng trung hòa', 'Các hạt nhân nguyên tử'], answerIndex: 0, explanation: 'Trong kim loại, electron tự do tách khỏi nguyên tử và dịch chuyển tạo dòng điện.' },
+  { topic: 'Âm học', prompt: 'Độ cao (tiếng bổng hay tiếng trầm) của âm thanh phụ thuộc trực tiếp vào đại lượng nào?', options: ['Tần số dao động (Hz)', 'Biên độ dao động của nguồn âm', 'Màu sắc của vật phát âm', 'Khối lượng người nghe'], answerIndex: 0, explanation: 'Tần số dao động càng lớn thì âm phát ra càng cao (bổng), tần số nhỏ âm càng trầm.' }
+];
+
+const CHEMISTRY_QUESTION_BANK = [
+  { topic: 'Nguyên tố hóa học', prompt: 'Kí hiệu hóa học của nguyên tố Sắt (Iron) là:', options: ['Fe', 'Cu', 'Si', 'Ag'], answerIndex: 0, explanation: 'Fe là kí hiệu hóa học của nguyên tố Sắt (Ferrum).' },
+  { topic: 'Phân tử khối', prompt: 'Phân tử khối của nước (H₂O) bằng bao nhiêu (H=1, O=16)?', options: ['18 amu', '17 amu', '20 amu', '34 amu'], answerIndex: 0, explanation: 'H₂O = 2×1 + 16 = 18 amu (đvC).' },
+  { topic: 'Thang đo pH', prompt: 'Dung dịch có giá trị pH < 7 mang tính chất gì?', options: ['Môi trường Acid (Axit)', 'Môi trường Base (Kiềm)', 'Môi trường Trung tính', 'Không xác định'], answerIndex: 0, explanation: 'pH < 7 là môi trường axit, pH = 7 là trung tính, pH > 7 là môi trường bazơ.' },
+  { topic: 'Nhận biết khí', prompt: 'Khí nào làm đục nước vôi trong (dung dịch Ca(OH)₂)?', options: ['CO₂', 'O₂', 'N₂', 'H₂'], answerIndex: 0, explanation: 'CO₂ tác dụng với Ca(OH)₂ tạo kết tủa trắng CaCO₃ làm đục nước vôi trong.' },
+  { topic: 'Chất chỉ thị màu', prompt: 'Trong hóa học, quỳ tím chuyển sang màu xanh khi nhúng vào:', options: ['Dung dịch NaOH', 'Dung dịch HCl', 'Nước cất tinh khiết', 'Dung dịch H₂SO₄'], answerIndex: 0, explanation: 'Bazơ/kiềm (như NaOH) làm giấy quỳ tím chuyển màu xanh.' },
+  { topic: 'Định luật cơ bản', prompt: 'Định luật Bảo toàn khối lượng phát biểu rằng trong phản ứng hóa học:', options: ['Tổng khối lượng chất tham gia bằng tổng khối lượng sản phẩm', 'Khối lượng sản phẩm luôn lớn hơn chất đầu', 'Số phân tử luôn không đổi', 'Thể tích khí luôn bằng nhau'], answerIndex: 0, explanation: 'Số nguyên tử mỗi nguyên tố được bảo toàn nên tổng khối lượng trước và sau phản ứng bằng nhau.' },
+  { topic: 'Không khí', prompt: 'Khí chiếm tỉ lệ lớn nhất (khoảng 78%) trong không khí là:', options: ['Nitrogen (N₂)', 'Oxygen (O₂)', 'Carbon dioxide (CO₂)', 'Argon (Ar)'], answerIndex: 0, explanation: 'Không khí gồm khoảng 78% N₂, 21% O₂ và 1% các khí khác.' },
+  { topic: 'Phân tử khối', prompt: 'Phân tử khối của khí Carbon dioxide (CO₂) với C=12, O=16 là:', options: ['44', '28', '32', '56'], answerIndex: 0, explanation: 'CO₂ = 12 + 2×16 = 44.' },
+  { topic: 'Kim loại đặc biệt', prompt: 'Kim loại nào sau đây ở trạng thái lỏng tại nhiệt độ phòng?', options: ['Thủy ngân (Hg)', 'Nhôm (Al)', 'Kẽm (Zn)', 'Đồng (Cu)'], answerIndex: 0, explanation: 'Thủy ngân (Hg) là kim loại duy nhất ở thể lỏng ở điều kiện thường.' },
+  { topic: 'Nguyên tố hóa học', prompt: 'Kí hiệu hóa học của hai nguyên tố Đồng (Copper) và Bạc (Silver) lần lượt là:', options: ['Cu và Ag', 'Co và Au', 'Ca và Si', 'Cr và Hg'], answerIndex: 0, explanation: 'Cu (Cuprum) là Đồng, Ag (Argentum) là Bạc, Au là Vàng.' },
+  { topic: 'Tính chất kim loại', prompt: 'Kim loại nào có độ dẫn điện TỐT NHẤT trong tất cả các kim loại ở điều kiện thường?', options: ['Bạc (Ag)', 'Sắt (Fe)', 'Chì (Pb)', 'Thủy ngân (Hg)'], answerIndex: 0, explanation: 'Thứ tự dẫn điện giảm dần: Ag > Cu > Au > Al > Fe.' },
+  { topic: 'Hợp chất quen thuộc', prompt: 'Thành phần chính của muối ăn tinh khiết dùng hằng ngày có công thức hóa học là:', options: ['NaCl (Sodium chloride)', 'KCl (Potassium chloride)', 'CaCO₃', 'Na₂CO₃'], answerIndex: 0, explanation: 'Muối ăn chủ yếu là muối Natri clorua (NaCl).' },
+  { topic: 'Khí nhẹ nhất', prompt: 'Chất khí nhẹ nhất trong tất cả các chất khí (tỉ khối nhỏ nhất) là:', options: ['Khí Hydrogen (H₂)', 'Khí Helium (He)', 'Khí Oxygen (O₂)', 'Khí Methane (CH₄)'], answerIndex: 0, explanation: 'H₂ có khối lượng mol chỉ 2 g/mol, nhẹ nhất trong các chất khí.' },
+  { topic: 'Axit thực phẩm', prompt: 'Thành phần axit hữu cơ tạo nên vị chua đặc trưng của giấm ăn là:', options: ['Axit axetic (CH₃COOH)', 'Axit sunfuric (H₂SO₄)', 'Axit clohydric (HCl)', 'Axit nitric (HNO₃)'], answerIndex: 0, explanation: 'Giấm ăn là dung dịch axit axetic loãng nồng độ khoảng 2–5%.' },
+  { topic: 'Tính toán theo mol', prompt: 'Công thức tính số mol (n) của một chất theo khối lượng (m) và khối lượng mol (M) là:', options: ['n = m / M', 'n = m × M', 'n = M / m', 'n = m + M'], answerIndex: 0, explanation: 'Số mol n (mol) bằng khối lượng chất m (g) chia khối lượng mol M (g/mol).' },
+  { topic: 'Hợp kim', prompt: 'Gang và Thép đều là hợp kim có thành phần chính là Sắt (Fe) kết hợp với nguyên tố phi kim nào?', options: ['Carbon (C)', 'Phosphorus (P)', 'Chlorine (Cl)', 'Neon (Ne)'], answerIndex: 0, explanation: 'Thép chứa < 2% Carbon, còn Gang chứa 2–5% Carbon cùng một số nguyên tố khác.' }
+];
+
+const BIOLOGY_QUESTION_BANK = [
+  { topic: 'Tế bào thực vật', prompt: 'Bào quan nào chỉ có ở tế bào thực vật giúp thực hiện quang hợp?', options: ['Lục lạp', 'Ti thể', 'Ribosome', 'Nhân tế bào'], answerIndex: 0, explanation: 'Lục lạp chứa sắc tố diệp lục hấp thụ ánh sáng để tổng hợp chất hữu cơ.' },
+  { topic: 'Quang hợp', prompt: 'Quá trình quang hợp ở cây xanh giải phóng khí nào ra môi trường?', options: ['Khí O₂ (Oxygen)', 'Khí CO₂', 'Khí N₂', 'Khí Methane'], answerIndex: 0, explanation: 'Cây xanh hấp thụ CO₂ và H₂O dưới ánh sáng để tạo glucose và giải phóng khí O₂.' },
+  { topic: 'Máu & Tuần hoàn', prompt: 'Nhóm máu nào được gọi là "nhóm máu chuyên cho" hồng cầu (trong hệ ABO)?', options: ['Nhóm máu O', 'Nhóm máu AB', 'Nhóm máu A', 'Nhóm máu B'], answerIndex: 0, explanation: 'Hồng cầu nhóm máu O không có kháng nguyên A, B nên có thể truyền được cho các nhóm A, B, AB, O.' },
+  { topic: 'Sinh học tế bào', prompt: 'Đơn vị cấu tạo và chức năng cơ bản của mọi cơ thể sống là gì?', options: ['Tế bào', 'Mô', 'Cơ quan', 'Hệ cơ quan'], answerIndex: 0, explanation: 'Mọi sinh vật đều cấu tạo từ tế bào — đơn vị sống nhỏ nhất.' },
+  { topic: 'Di truyền học', prompt: 'Chất nào đóng vai trò mang và truyền đạt thông tin di truyền chủ yếu ở sinh vật nhân thực?', options: ['DNA (ADN)', 'Glucose', 'Lipit', 'Hemoglobin'], answerIndex: 0, explanation: 'DNA lưu giữ, bảo quản và truyền đạt thông tin di truyền qua các thế hệ.' },
+  { topic: 'Hệ hô hấp', prompt: 'Cơ quan nào trong hệ hô hấp diễn ra sự trao đổi khí giữa không khí và máu?', options: ['Phổi (Phế nang)', 'Khí quản', 'Thanh quản', 'Thực quản'], answerIndex: 0, explanation: 'Tại các phế nang của phổi, O₂ khuếch tán vào máu và CO₂ khuếch tán ra ngoài.' },
+  { topic: 'Hệ sinh thái', prompt: 'Trong hệ sinh thái, sinh vật nào giữ vai trò "sinh vật sản xuất"?', options: ['Thực vật xanh & Tảo', 'Động vật ăn thịt', 'Vi khuẩn phân giải', 'Động vật ăn cỏ'], answerIndex: 0, explanation: 'Thực vật xanh tự tổng hợp chất hữu cơ từ chất vô cơ qua quang hợp.' },
+  { topic: 'Dinh dưỡng & Vitamin', prompt: 'Vitamin nào được tổng hợp chủ yếu khi da người tiếp xúc với ánh nắng nhẹ buổi sáng?', options: ['Vitamin D', 'Vitamin C', 'Vitamin A', 'Vitamin B12'], answerIndex: 0, explanation: 'Tia UV dịu nhẹ giúp chuyển tiền chất dưới da thành Vitamin D hỗ trợ hấp thu Canxi.' },
+  { topic: 'Hệ tuần hoàn', prompt: 'Trái tim của người bình thường gồm có mấy ngăn bơm máu?', options: ['4 ngăn (2 tâm nhĩ và 2 tâm thất)', '2 ngăn (1 nhĩ và 1 thất)', '3 ngăn (2 nhĩ và 1 thất)', '5 ngăn thông nhau'], answerIndex: 0, explanation: 'Tim 4 ngăn hoàn chỉnh giúp máu giàu O₂ và máu giàu CO₂ không pha trộn với nhau.' },
+  { topic: 'Hệ tiêu hóa', prompt: 'Quá trình tiêu hóa hóa học và hấp thụ hầu hết chất dinh dưỡng vào máu ở người diễn ra tại đâu?', options: ['Ruột non', 'Thực quản', 'Khoang miệng', 'Ruột già'], answerIndex: 0, explanation: 'Ruột non dài có hàng triệu lông ruột giúp diện tích hấp thụ chất dinh dưỡng rất lớn.' },
+  { topic: 'Năng lượng tế bào', prompt: 'Bào quan nào được ví như "nhà máy năng lượng" tạo ATP qua hô hấp tế bào?', options: ['Ti thể', 'Bộ máy Golgi', 'Không bào trung tâm', 'Trung thể'], answerIndex: 0, explanation: 'Ti thể phân giải đường glucose kết hợp oxy để giải phóng năng lượng ATP cho tế bào.' },
+  { topic: 'Hệ bài tiết', prompt: 'Cơ quan nào đảm nhiệm vai trò lọc máu tạo nước tiểu giúp đào thải chất cặn bã khỏi cơ thể?', options: ['Thận', 'Gan', 'Tuyến tụy', 'Lá lách'], answerIndex: 0, explanation: 'Mỗi quả thận chứa hàng triệu đơn vị lọc máu (nephron) điều hòa cân bằng nước và muối.' },
+  { topic: 'Di truyền học', prompt: 'Nhà bác học nào đặt nền móng cho Di truyền học hiện đại qua công trình lai giống cây đậu Hà Lan?', options: ['Gregor Mendel', 'Charles Darwin', 'Louis Pasteur', 'Alexander Fleming'], answerIndex: 0, explanation: 'Mendel phát hiện các quy luật phân li và phân li độc lập từ năm 1865.' },
+  { topic: 'Miễn dịch học', prompt: 'Tiêm vắc-xin (vaccine) giúp phòng ngừa bệnh truyền nhiễm dựa trên cơ chế nào?', options: ['Kích thích cơ thể tạo kháng thể miễn dịch chủ động', 'Diệt trực tiếp mọi vi khuẩn như kháng sinh', 'Làm tăng nhiệt độ máu lên 45°C', 'Thay thế hoàn toàn hồng cầu mới'], answerIndex: 0, explanation: 'Vắc-xin đưa kháng nguyên yếu hoặc bất hoạt để hệ miễn dịch ghi nhớ và tạo kháng thể sẵn sàng.' },
+  { topic: 'Thành phần máu', prompt: 'Tế bào máu nào chứa sắc tố Hemoglobin (huyết sắc tố) làm nhiệm vụ vận chuyển khí Oxy?', options: ['Hồng cầu', 'Bạch cầu', 'Tiểu cầu', 'Huyết tương'], answerIndex: 0, explanation: 'Hồng cầu không nhân (ở người) giàu Hemoglobin kết hợp thuận nghịch với O₂ tạo màu đỏ tươi.' },
+  { topic: 'Hệ thần kinh', prompt: 'Hiện tượng "nghe nhắc đến quả me chua đã tự tiết nước bọt" thuộc loại phản xạ nào?', options: ['Phản xạ có điều kiện (tập nhiễm qua trải nghiệm)', 'Phản xạ bẩm sinh không điều kiện', 'Tính cảm ứng ở thực vật', 'Hiện tượng khúc xạ ánh sáng'], answerIndex: 0, explanation: 'Phản xạ hình thành qua học tập, lặp lại trải nghiệm gắn liền với kích thích mới là phản xạ có điều kiện.' }
 ];
 
 const ENGLISH_QUESTION_BANK = [
@@ -660,7 +709,9 @@ const MUSIC_QUESTION_BANK = [
 ];
 
 const MINIGAME_BANKS = {
-  science: SCIENCE_QUESTION_BANK,
+  physics: PHYSICS_QUESTION_BANK,
+  chemistry: CHEMISTRY_QUESTION_BANK,
+  biology: BIOLOGY_QUESTION_BANK,
   english: ENGLISH_QUESTION_BANK,
   literature: LITERATURE_QUESTION_BANK,
   history: HISTORY_QUESTION_BANK,
@@ -689,7 +740,9 @@ function buildCuratedGameRound(bank, count = 8) {
 
 const VALID_GAMES = {
   math: { id: 'math', name: 'Giải Toán Thần Tốc', subject: 'Toán học', group: 'tn', iconName: 'math', questionCount: 8, timeLimitSec: 120 },
-  science: { id: 'science', name: 'Thử Thách Giải KHTN', subject: 'Khoa học tự nhiên', group: 'tn', iconName: 'science', questionCount: 8, timeLimitSec: 120 },
+  physics: { id: 'physics', name: 'Đấu Trường Vật Lí', subject: 'Vật lí', group: 'tn', iconName: 'physics', questionCount: 8, timeLimitSec: 120 },
+  chemistry: { id: 'chemistry', name: 'Phòng Thí Nghiệm Hóa', subject: 'Hóa học', group: 'tn', iconName: 'chemistry', questionCount: 8, timeLimitSec: 120 },
+  biology: { id: 'biology', name: 'Khám Phá Sinh Học', subject: 'Sinh học', group: 'tn', iconName: 'biology', questionCount: 8, timeLimitSec: 120 },
   english: { id: 'english', name: 'Đấu Trường Tiếng Anh', subject: 'Tiếng Anh', group: 'tn', iconName: 'english', questionCount: 8, timeLimitSec: 120 },
   literature: { id: 'literature', name: 'Chinh Phục Ngữ Văn', subject: 'Ngữ văn', group: 'xh', iconName: 'literature', questionCount: 8, timeLimitSec: 120 },
   history: { id: 'history', name: 'Dòng Chảy Lịch Sử', subject: 'Lịch sử', group: 'xh', iconName: 'history', questionCount: 8, timeLimitSec: 120 },
@@ -697,7 +750,7 @@ const VALID_GAMES = {
   civics: { id: 'civics', name: 'Công Dân Gương Mẫu', subject: 'GDCD', group: 'xh', iconName: 'civics', questionCount: 8, timeLimitSec: 120 },
   informatics: { id: 'informatics', name: 'Đấu Trường Tin Học', subject: 'Tin học', group: 'tech', iconName: 'informatics', questionCount: 8, timeLimitSec: 120 },
   technology: { id: 'technology', name: 'Sáng Tạo Công Nghệ', subject: 'Công nghệ', group: 'tech', iconName: 'technology', questionCount: 8, timeLimitSec: 120 },
-  art: { id: 'art', name: 'Sắc Màu Mĩ Thuật', subject: 'Vẽ (Mĩ thuật)', group: 'art', iconName: 'art', questionCount: 8, timeLimitSec: 120 },
+  art: { id: 'art', name: 'Sắc Màu Mĩ Thuật', subject: 'Mĩ thuật (Vẽ)', group: 'art', iconName: 'art', questionCount: 8, timeLimitSec: 120 },
   music: { id: 'music', name: 'Giai Điệu Âm Nhạc', subject: 'Âm nhạc', group: 'art', iconName: 'music', questionCount: 8, timeLimitSec: 120 }
 };
 
@@ -734,10 +787,10 @@ router.get('/', async (req, res) => {
           hasReacted: Boolean(myUid && rMap[myUid])
         };
       })
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      .sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'vi', { numeric: true, sensitivity: 'base' }));
 
     const weekInfo = getLongMxWeekInfo(now);
-    const weekendStatus = getWeekendGameStatus(now);
+    const weekendStatus = getDailyMinigameStatus(now);
 
     res.json({
       success: true,
@@ -853,30 +906,34 @@ router.delete('/:id', requireAuth, validateParams('id'), async (req, res) => {
   }
 });
 
-// ===== API MINIGAME CUỐI TUẦN T7 & CN (11 MÔN HỌC ĐẦY ĐỦ) =====
+// ===== API MINIGAME TRONG TUẦN — RANDOM MỖI NGÀY (13 MÔN HỌC ĐẦY ĐỦ) =====
 router.get('/minigames/status', async (req, res) => {
   try {
     const db = getDB();
-    const status = getWeekendGameStatus();
+    const status = getDailyMinigameStatus();
     const myUid = req.session?.user?.uid || '';
+    const openSet = new Set(status.todayGameIds);
 
-    const boardSnap = await db.ref(`entertainmentMinigames/${status.weekendKey}`).once('value');
+    const boardSnap = await db.ref(`entertainmentMinigames/${status.weekKey}`).once('value');
     const boardRaw = boardSnap.val() || {};
 
-    const games = Object.values(VALID_GAMES).map(g => {
-      const gameEntries = Object.values(boardRaw[g.id] || {})
-        .filter(Boolean)
-        .sort((a, b) => (b.bestScore - a.bestScore) || (a.bestTimeSec - b.bestTimeSec) || ((b.updatedAt || 0) - (a.updatedAt || 0)));
+    const games = Object.values(VALID_GAMES)
+      .map(g => {
+        const gameEntries = Object.values(boardRaw[g.id] || {})
+          .filter(Boolean)
+          .sort((a, b) => (b.bestScore - a.bestScore) || (a.bestTimeSec - b.bestTimeSec) || String(a.name || '').localeCompare(String(b.name || ''), 'vi', { sensitivity: 'base' }));
 
-      const myRecord = myUid && boardRaw[g.id]?.[myUid] ? boardRaw[g.id][myUid] : null;
-      return {
-        ...g,
-        leaderboard: gameEntries.slice(0, 5),
-        totalPlayers: gameEntries.length,
-        myBestScore: myRecord?.bestScore ?? null,
-        myPlays: myRecord?.plays ?? 0
-      };
-    });
+        const myRecord = myUid && boardRaw[g.id]?.[myUid] ? boardRaw[g.id][myUid] : null;
+        return {
+          ...g,
+          isOpenToday: openSet.has(g.id),
+          leaderboard: gameEntries.slice(0, 5),
+          totalPlayers: gameEntries.length,
+          myBestScore: myRecord?.bestScore ?? null,
+          myPlays: myRecord?.plays ?? 0
+        };
+      })
+      .sort((a, b) => String(a.subject || '').localeCompare(String(b.subject || ''), 'vi', { sensitivity: 'base' }));
 
     res.json({ success: true, status, games });
   } catch (err) {
@@ -891,13 +948,13 @@ router.get('/minigames/:gameId/play', requireAuth, jokeLimiter, (req, res) => {
     return res.status(404).json({ success: false, message: 'Không tìm thấy minigame này!' });
   }
 
-  const status = getWeekendGameStatus();
-  if (!status.isWeekendOpen) {
+  const status = getDailyMinigameStatus();
+  if (!status.todayGameIds.includes(gameId)) {
     return res.status(403).json({
       success: false,
-      code: 'WEEKEND_ONLY',
+      code: 'NOT_TODAY_RANDOM',
       status,
-      message: `Minigame chỉ mở vào Thứ 7 và Chủ Nhật hàng tuần (hiện tại là ${status.vietnamDayName} theo giờ Việt Nam)!`
+      message: `Hôm nay (${status.vietnamDayName}) môn ${gameMeta.subject} tạm nghỉ — hãy chọn 6 môn đang mở hôm nay nhé!`
     });
   }
 
@@ -909,7 +966,8 @@ router.get('/minigames/:gameId/play', requireAuth, jokeLimiter, (req, res) => {
   const roundToken = sealRoundPayload({
     gameId,
     uid: req.session.user.uid,
-    weekendKey: status.weekendKey,
+    dailyKey: status.dailyKey,
+    weekKey: status.weekKey,
     startedAt: now,
     questions: questions.map(q => ({
       answerIndex: q.answerIndex,
@@ -942,15 +1000,6 @@ router.post('/minigames/:gameId/submit', requireAuth, jokeLimiter, async (req, r
     return res.status(404).json({ success: false, message: 'Minigame không hợp lệ!' });
   }
 
-  const status = getWeekendGameStatus();
-  if (!status.isWeekendOpen) {
-    return res.status(403).json({
-      success: false,
-      code: 'WEEKEND_ONLY',
-      message: 'Minigame đã đóng! Hẹn gặp lại bạn vào Thứ 7 và Chủ Nhật tuần tới.'
-    });
-  }
-
   const { roundToken, answers } = req.body || {};
   if (!roundToken || !Array.isArray(answers)) {
     return res.status(400).json({ success: false, message: 'Dữ liệu bài làm không hợp lệ!' });
@@ -965,6 +1014,17 @@ router.post('/minigames/:gameId/submit', requireAuth, jokeLimiter, async (req, r
 
   if (payload.uid !== req.session.user.uid || payload.gameId !== gameId) {
     return res.status(403).json({ success: false, message: 'Mã lượt chơi không khớp với tài khoản hiện tại!' });
+  }
+
+  const status = getDailyMinigameStatus();
+  const startedDayStatus = getDailyMinigameStatus(Number(payload.startedAt || Date.now()));
+  const allowedToday = status.todayGameIds.includes(gameId) || startedDayStatus.todayGameIds.includes(gameId);
+  if (!allowedToday) {
+    return res.status(403).json({
+      success: false,
+      code: 'NOT_TODAY_RANDOM',
+      message: 'Môn minigame này hôm nay chưa mở!'
+    });
   }
 
   const elapsedSec = Math.max(1, Math.round((Date.now() - Number(payload.startedAt || Date.now())) / 1000));
@@ -1004,9 +1064,10 @@ router.post('/minigames/:gameId/submit', requireAuth, jokeLimiter, async (req, r
   try {
     const db = getDB();
     const uid = req.session.user.uid;
+    const boardWeekKey = payload.weekKey || status.weekKey;
     const [uSnap, prevSnap] = await Promise.all([
       db.ref(`users/${uid}`).once('value'),
-      db.ref(`entertainmentMinigames/${status.weekendKey}/${gameId}/${uid}`).once('value')
+      db.ref(`entertainmentMinigames/${boardWeekKey}/${gameId}/${uid}`).once('value')
     ]);
     const uData = uSnap.val() || {};
     const prev = prevSnap.val() || {};
@@ -1019,7 +1080,7 @@ router.post('/minigames/:gameId/submit', requireAuth, jokeLimiter, async (req, r
           ? Math.min(Number(prev.bestTimeSec || elapsedSec), elapsedSec)
           : Number(prev.bestTimeSec || elapsedSec);
 
-    await db.ref(`entertainmentMinigames/${status.weekendKey}/${gameId}/${uid}`).set({
+    await db.ref(`entertainmentMinigames/${boardWeekKey}/${gameId}/${uid}`).set({
       uid,
       name: uData.nickname || uData.fullName || req.session.user.fullName || req.session.user.email,
       classId: uData.classId || '',
@@ -1087,7 +1148,7 @@ router.get('/music', async (req, res) => {
     const myUid = req.session?.user?.uid || '';
 
     const tracks = rawTracks
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'vi', { numeric: true, sensitivity: 'base' }))
       .map(t => {
         const lMap = likesRaw[t.id] || {};
         return {

@@ -4,8 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       railway_url:
-        description: 'URL web Railway của bạn (VD: https://rmclass-manager.up.railway.app)'
+        description: 'URL web Railway của bạn (VD: https://rmclass-manager-production.up.railway.app)'
         required: true
+        default: 'https://rmclass-manager-production.up.railway.app'
         type: string
       publish_release:
         description: 'Đăng tải kèm file APK lên GitHub Releases'
@@ -46,6 +47,13 @@ jobs:
             echo "RM_KEYSTORE_PATH=${{ github.workspace }}/android-app/release.jks" >> "$GITHUB_ENV"
           fi
 
+      - name: Accept Android SDK licenses
+        run: |
+          SDKM="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKM" ]; then
+            yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+          fi
+
       - name: Build signed Android APK
         working-directory: android-app
         env:
@@ -53,15 +61,19 @@ jobs:
           RM_KEY_ALIAS: ${{ secrets.RM_KEY_ALIAS }}
           RM_KEY_PASSWORD: ${{ secrets.RM_KEY_PASSWORD }}
         run: |
-          TARGET_URL="${{ inputs.railway_url || vars.RAILWAY_URL || 'https://rmclass-manager.up.railway.app' }}"
+          TARGET_URL="${{ inputs.railway_url || vars.RAILWAY_URL || 'https://rmclass-manager-production.up.railway.app' }}"
           TARGET_URL="${TARGET_URL%/}"
           echo "Building APK targeting: $TARGET_URL"
-          gradle assembleRelease -PRMCLASS_URL="$TARGET_URL" --no-daemon
+          gradle assembleRelease -PRMCLASS_URL="$TARGET_URL" --no-daemon --stacktrace
 
       - name: Prepare APK artifact
         run: |
           mkdir -p dist-apk
-          cp android-app/app/build/outputs/apk/release/app-release.apk dist-apk/RMClassManager-v1.5.1.apk
+          if [ -f android-app/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android-app/app/build/outputs/apk/release/app-release.apk dist-apk/RMClassManager-v1.5.1.apk
+          else
+            cp android-app/app/build/outputs/apk/release/app-release-unsigned.apk dist-apk/RMClassManager-v1.5.1.apk
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

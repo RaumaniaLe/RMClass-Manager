@@ -1,7 +1,7 @@
 # 🎓 RMClass Manager (`V.1.5.1`)
 *(Raumania Class Manager — Leader Dev: **Raumania Le^** | Script & Fix Bug: **Antigravity models**)*
 
-Hệ thống quản lý lớp học toàn diện cho Giáo viên, Ban cán sự và Học sinh: Bảng điểm 2 học kỳ (11 môn, Bayesian ranking, xuất Excel/Word A4), Sơ đồ lớp 2 dãy, Điểm trật tự, Video bài giảng YouTube, Diễn đàn, Chat theo lớp, Giải trí Long MX & 11 Minigame cuối tuần.
+Hệ thống quản lý lớp học toàn diện cho Giáo viên, Ban cán sự và Học sinh: Bảng điểm 2 học kỳ (11 môn, Bayesian ranking, xuất Excel/Word A4, danh sách A → Z), Sơ đồ lớp 2 dãy, Điểm trật tự, Video bài giảng YouTube, Diễn đàn, Chat theo lớp, Giải trí Long MX, Nghe nhạc giữ phiên phát & 13 Minigame random mỗi ngày (tách Lý – Hóa – Sinh).
 
 ---
 
@@ -22,7 +22,7 @@ npm start                # http://localhost:3000
 
 Dành cho học sinh & giáo viên **không rành kỹ thuật**: chỉ cần tải **1 tệp cài đặt duy nhất** (`.msi` / `.exe`), mở là dùng ngay và tự động nhận bản mới mỗi khi Railway được cập nhật.
 
-1. **Bước 1:** Đẩy web lên Railway để có URL công khai (`https://ten-app.up.railway.app`).
+1. **Bước 1:** Đẩy web lên Railway để có URL công khai (`https://rmclass-manager-production.up.railway.app`).
 2. **Bước 2 — Cài điều kiện nền cho Pake *(1 lần duy nhất trên máy dev)*:**
    - Cài **Node.js** để dùng `npm`.
    - Cài công cụ biên dịch theo hệ điều hành:
@@ -37,9 +37,9 @@ Dành cho học sinh & giáo viên **không rành kỹ thuật**: chỉ cần t�
 4. **Bước 4 — Chuẩn bị Icon & Đóng gói:**
    ```bash
    cd pake-app
-   pake https://ten-app.up.railway.app --name RMClassManager --icon ./icon.ico --width 1280 --height 820 --inject ./pake-inject.js
+   pake https://rmclass-manager-production.up.railway.app --name RMClassManager --icon ./icon.ico --width 1280 --height 820 --inject ./pake-inject.js
    ```
-   *(Hoặc chạy `.\build-pake.ps1 -Url https://ten-app.up.railway.app` trên Windows / `./build-pake.sh` trên Linux & macOS — icon `.ico` & `.png` đã tạo sẵn trong `pake-app/`).*
+   *(Hoặc chạy `.\build-pake.ps1 -Url https://rmclass-manager-production.up.railway.app` trên Windows / `./build-pake.sh` trên Linux & macOS — icon `.ico` & `.png` đã tạo sẵn trong `pake-app/`).*
 5. **Bước 5 — Test trên máy sạch & Test tự cập nhật:**
    - Chép file `.msi`/`.exe` sang máy không có mã nguồn / Node.js để mở thử.
    - Sửa nhẹ trên web rồi push để Railway deploy lại → tắt & mở lại file app để kiểm tra đã nhận bản mới chưa.

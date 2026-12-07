@@ -1,4 +1,4 @@
-// music.js — Nghe Nhạc Học Đường (file cá nhân & link YouTube/Audio chia sẻ, không dùng nhạc AI tạo) — Release 1.4.4
+// music.js — Nghe Nhạc Học Đường bền vững (không reset khi chuyển trang/tab, sắp xếp A → Z) — V.1.5.1
 
 let serverMusicTracks = [];
 let localDeviceTracks = []; // { id, title, artist, category, kind:'local', url: blobUrl }
@@ -13,8 +13,16 @@ let floatingMusicDismissed = false;
 
 let htmlAudioEl = null;
 
+function compareMusicTracksAZ(a, b) {
+  if (typeof compareTextAZ === 'function') {
+    return compareTextAZ(a?.title || '', b?.title || '');
+  }
+  return String(a?.title || '').localeCompare(String(b?.title || ''), 'vi', { numeric: true, sensitivity: 'base' });
+}
+
 function getAllMusicTracks() {
-  return [...localDeviceTracks, ...serverMusicTracks.filter(t => t && t.kind !== 'synth')];
+  return [...localDeviceTracks, ...serverMusicTracks.filter(t => t && t.kind !== 'synth')]
+    .sort(compareMusicTracksAZ);
 }
 
 function getActiveMusicTrack() {
@@ -59,14 +67,7 @@ function ensureHtmlAudio() {
     }
   });
   htmlAudioEl.addEventListener('timeupdate', () => {
-    const seek = document.getElementById('music-seek-bar');
-    const timeEl = document.getElementById('music-time-label');
-    if (seek && htmlAudioEl.duration && isFinite(htmlAudioEl.duration)) {
-      seek.value = Math.round((htmlAudioEl.currentTime / htmlAudioEl.duration) * 100);
-    }
-    if (timeEl) {
-      timeEl.textContent = `${fmtAudioSec(htmlAudioEl.currentTime)} / ${fmtAudioSec(htmlAudioEl.duration)}`;
-    }
+    updateAudioSeekDOM();
   });
   htmlAudioEl.addEventListener('error', () => {
     if (isMusicPlaying) {
@@ -76,6 +77,18 @@ function ensureHtmlAudio() {
     }
   });
   return htmlAudioEl;
+}
+
+function updateAudioSeekDOM() {
+  const seek = document.getElementById('music-seek-bar');
+  const timeEl = document.getElementById('music-time-label');
+  if (!htmlAudioEl) return;
+  if (seek && htmlAudioEl.duration && isFinite(htmlAudioEl.duration)) {
+    seek.value = Math.round((htmlAudioEl.currentTime / htmlAudioEl.duration) * 100);
+  }
+  if (timeEl) {
+    timeEl.textContent = `${fmtAudioSec(htmlAudioEl.currentTime)} / ${fmtAudioSec(htmlAudioEl.duration)}`;
+  }
 }
 
 function fmtAudioSec(sec) {
@@ -103,7 +116,9 @@ async function playMusicTrack(trackId) {
 
   if (track.kind === 'audio' || track.kind === 'local') {
     const audio = ensureHtmlAudio();
-    audio.src = track.url;
+    if (audio.src !== track.url) {
+      audio.src = track.url;
+    }
     audio.volume = musicVolume;
     isMusicPlaying = true;
     audio.play().catch(() => {
@@ -126,7 +141,10 @@ function togglePlayPauseMusic() {
   }
 
   if (track.kind === 'youtube') {
-    openEntertainmentMusicTab();
+    isMusicPlaying = !isMusicPlaying;
+    activeTrackId = track.id;
+    floatingMusicDismissed = false;
+    syncMusicUI();
     return;
   }
 
@@ -135,7 +153,17 @@ function togglePlayPauseMusic() {
     stopAllPlaybackEngines();
     syncMusicUI();
   } else {
-    playMusicTrack(track.id);
+    const audio = ensureHtmlAudio();
+    if (audio.src && activeTrackId === track.id) {
+      isMusicPlaying = true;
+      audio.play().catch(() => {
+        isMusicPlaying = false;
+        syncMusicUI();
+      });
+      syncMusicUI();
+    } else {
+      playMusicTrack(track.id);
+    }
   }
 }
 
@@ -159,11 +187,14 @@ function setMusicVolume(val) {
   musicVolume = Math.max(0, Math.min(1, Number(val)));
   localStorage.setItem('rm_music_volume', String(musicVolume));
   if (htmlAudioEl) htmlAudioEl.volume = musicVolume;
+  const txt = document.getElementById('music-vol-txt');
+  if (txt) txt.textContent = `${Math.round(musicVolume * 100)}%`;
 }
 
 function seekMusicTrack(pct) {
   if (!htmlAudioEl || !htmlAudioEl.duration || !isFinite(htmlAudioEl.duration)) return;
   htmlAudioEl.currentTime = (Number(pct) / 100) * htmlAudioEl.duration;
+  updateAudioSeekDOM();
 }
 
 function toggleMusicLoopMode() {
@@ -227,9 +258,10 @@ function addLocalAudioFiles(fileList) {
 
 function syncMusicUI() {
   renderFloatingMusicBar();
-  if (document.getElementById('page-entertainment')?.classList.contains('active') && activeEntertainmentTab === 'music') {
-    renderEntertainmentPage();
+  if (typeof updateEntertainmentHero === 'function') {
+    updateEntertainmentHero();
   }
+  refreshMusicPaneView();
 }
 
 function renderFloatingMusicBar() {
@@ -282,7 +314,7 @@ function buildMusicTrackListHtml(filtered) {
   const myUid = currentUser?.uid;
 
   if (filtered.length === 0) {
-    return `<div class="empty-state">${rmIconBadge('music', 'teal', 26)}<p>Chưa có bài hát nào. Hãy bấm <strong>"Mở nhạc từ máy"</strong> (MP3/M4A) hoặc <strong>"Chia sẻ link nhạc"</strong> (YouTube/MP3 HTTPS) để phát nhạc thật!</p></div>`;
+    return `<div class="empty-state">${rmIconBadge('music', 'purple', 26)}<p>Chưa có bài hát nào. Hãy bấm <strong>"Mở nhạc từ máy"</strong> (MP3/M4A) hoặc <strong>"Chia sẻ link nhạc"</strong> (YouTube/MP3 HTTPS) để phát nhạc thật!</p></div>`;
   }
 
   return `
@@ -332,94 +364,161 @@ function filterMusicTracksUI() {
   wrap.innerHTML = buildMusicTrackListHtml(getFilteredMusicTracks());
 }
 
-function renderEntertainmentMusicSection() {
-  const allTracks = getAllMusicTracks();
-  const q = document.getElementById('music-search-input')?.value || '';
-  const filtered = getFilteredMusicTracks();
+function setMusicSourceFilter(src) {
+  musicSourceFilter = src || '';
+  refreshMusicPaneView();
+}
 
-  const active = getActiveMusicTrack();
+function ensureMusicPaneMounted(hostEl) {
+  if (!hostEl) return null;
+  let root = document.getElementById('music-pane-root');
+  if (root && root.parentElement === hostEl) return root;
+
   const volPct = Math.round(musicVolume * 100);
-  const sleepMinLeft = musicSleepEndsAt ? Math.max(1, Math.ceil((musicSleepEndsAt - Date.now()) / 60000)) : 0;
-
-  return `
-    <div class="music-studio-card">
-      <div class="music-now-playing">
-        <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">
-          <div class="music-disc ${isMusicPlaying ? 'spinning' : ''}">${rmIcon('music', 24)}</div>
-          <div style="min-width:0;flex:1">
-            <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;opacity:0.86">
-              ${isMusicPlaying ? `${rmIcon('volume', 13)} Đang phát nhạc học đường` : `${rmIcon('music', 13)} Sẵn sàng phát nhạc`}
-            </div>
-            <div style="font-size:18px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-              ${escapeHtml(active?.title || 'Chọn file từ máy hoặc chia sẻ link YouTube/MP3')}
-            </div>
-            <div style="font-size:12.5px;opacity:0.9">${escapeHtml(active?.artist || 'Playlist Học Đường Cộng Đồng')}</div>
-          </div>
+  hostEl.innerHTML = `
+    <div id="music-pane-root">
+      <div class="music-studio-card">
+        <div class="music-now-playing">
+          <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1" id="music-now-playing-info"></div>
+          <div class="music-main-controls" id="music-main-controls-wrap"></div>
         </div>
 
-        <div class="music-main-controls">
-          <button type="button" class="btn-sm music-ctrl-btn" onclick="prevMusicTrack()" title="Bài trước"><i class="fas fa-step-backward"></i></button>
-          <button type="button" class="btn-sm music-play-main" onclick="togglePlayPauseMusic()">
-            <i class="fas ${isMusicPlaying ? 'fa-pause' : 'fa-play'}"></i> ${isMusicPlaying ? 'Tạm dừng' : 'Phát ngay'}
-          </button>
-          <button type="button" class="btn-sm music-ctrl-btn" onclick="nextMusicTrack()" title="Bài kế tiếp"><i class="fas fa-step-forward"></i></button>
-          <button type="button" class="btn-sm music-ctrl-btn" onclick="toggleMusicLoopMode()" title="Chế độ lặp">${rmIcon('repeat', 14)} ${musicLoopMode === 'one' ? '1 bài' : 'Danh sách'}</button>
-        </div>
-      </div>
-
-      ${(active && (active.kind === 'audio' || active.kind === 'local')) ? `
-        <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
+        <div id="music-seek-wrap" style="display:none;align-items:center;gap:10px;margin-top:12px">
           <input type="range" id="music-seek-bar" min="0" max="100" value="0" style="flex:1;accent-color:#FFD54F" oninput="seekMusicTrack(this.value)"/>
           <span id="music-time-label" style="font-size:11.5px;font-variant-numeric:tabular-nums">0:00 / 0:00</span>
         </div>
-      ` : ''}
 
-      ${(active && active.kind === 'youtube' && active.youtubeId && isMusicPlaying) ? `
-        <div style="margin-top:12px;border-radius:12px;overflow:hidden;border:2px solid rgba(255,255,255,0.3);background:black">
-          <iframe width="100%" height="215" src="https://www.youtube.com/embed/${escapeHtml(active.youtubeId)}?autoplay=1"
-            title="${escapeHtml(active.title)}" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
-        </div>
-      ` : ''}
+        <!-- Vùng giữ IFRAME YouTube cố định: KHÔNG BAO GIỜ bị xóa/render lại khi chuyển trang hoặc chuyển tab -->
+        <div id="yt-music-player-host" data-yt-id="" style="display:none;margin-top:12px;border-radius:12px;overflow:hidden;border:2px solid rgba(255,255,255,0.3);background:black"></div>
 
-      <div class="music-toolbar">
-        <div style="display:flex;align-items:center;gap:8px">
-          <span style="font-size:12.5px;font-weight:700">${rmIcon('volume', 14)} Âm lượng:</span>
-          <input type="range" min="0" max="1" step="0.05" value="${musicVolume}" style="width:110px;accent-color:#FFD54F" oninput="setMusicVolume(this.value); document.getElementById('music-vol-txt').textContent=Math.round(this.value*100)+'%'"/>
-          <span id="music-vol-txt" style="font-size:12px;font-weight:700">${volPct}%</span>
-        </div>
+        <div class="music-toolbar">
+          <div style="display:flex;align-items:center;gap:8px">
+            <span style="font-size:12.5px;font-weight:700">${rmIcon('volume', 14)} Âm lượng:</span>
+            <input type="range" id="music-vol-slider" min="0" max="1" step="0.05" value="${musicVolume}" style="width:110px;accent-color:#FFD54F" oninput="setMusicVolume(this.value)"/>
+            <span id="music-vol-txt" style="font-size:12px;font-weight:700">${volPct}%</span>
+          </div>
 
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          <select class="form-select" style="padding:5px 10px;font-size:12px;min-width:130px" onchange="setMusicSleepTimer(this.value)">
-            <option value="0" ${!sleepMinLeft ? 'selected' : ''}>Hẹn tắt: Tắt</option>
-            <option value="15">Tắt sau 15 phút</option>
-            <option value="30">Tắt sau 30 phút</option>
-            <option value="60">Tắt sau 60 phút</option>
-          </select>
-          ${sleepMinLeft ? `<span class="badge badge-warning">Còn ~${sleepMinLeft}p</span>` : ''}
-          <label class="btn-sm" style="background:#FFF8E1;color:#BF360C;font-weight:800;padding:7px 12px;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">
-            <i class="fas fa-folder-open"></i> Mở nhạc từ máy
-            <input type="file" accept="audio/*" multiple style="display:none" onchange="addLocalAudioFiles(this.files); this.value=''"/>
-          </label>
-          ${currentUser ? `
-            <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;border:1px solid rgba(255,255,255,0.4);padding:7px 12px;border-radius:9px;cursor:pointer;font-weight:700" onclick="openAddSharedMusicModal()">
-              <i class="fas fa-plus"></i> Chia sẻ link nhạc
-            </button>
-          ` : ''}
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap" id="music-toolbar-actions"></div>
         </div>
       </div>
-    </div>
 
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 12px">
-      <div class="subject-pill-bar" style="margin-bottom:0">
-        <button type="button" class="subject-pill ${musicSourceFilter === '' ? 'active' : ''}" onclick="musicSourceFilter=''; renderEntertainmentPage()">${rmIcon('music', 13)} Tất cả (${allTracks.length})</button>
-        <button type="button" class="subject-pill ${musicSourceFilter === 'local' ? 'active' : ''}" onclick="musicSourceFilter='local'; renderEntertainmentPage()">${rmIcon('folder', 13)} Từ Máy Bạn (${localDeviceTracks.length})</button>
-        <button type="button" class="subject-pill ${musicSourceFilter === 'shared' ? 'active' : ''}" onclick="musicSourceFilter='shared'; renderEntertainmentPage()">${rmIcon('globe', 13)} Playlist Cộng Đồng (${serverMusicTracks.length})</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0 12px">
+        <div class="subject-pill-bar" style="margin-bottom:0" id="music-filter-pills"></div>
+        <input type="text" id="music-search-input" class="form-input" style="max-width:230px;padding:7px 12px" placeholder="Tìm tên bài, nghệ sĩ..." oninput="filterMusicTracksUI()"/>
       </div>
-      <input type="text" id="music-search-input" class="form-input" style="max-width:230px;padding:7px 12px" placeholder="Tìm tên bài, nghệ sĩ..." value="${escapeHtml(q)}" oninput="filterMusicTracksUI()"/>
-    </div>
 
-    <div id="music-track-list-wrap">${buildMusicTrackListHtml(filtered)}</div>
+      <div id="music-track-list-wrap"></div>
+    </div>
   `;
+  return document.getElementById('music-pane-root');
+}
+
+function refreshYtMusicPlayerHost() {
+  const ytHost = document.getElementById('yt-music-player-host');
+  if (!ytHost) return;
+  const active = getActiveMusicTrack();
+  const shouldPlayYt = Boolean(active && active.kind === 'youtube' && active.youtubeId && isMusicPlaying);
+  const nextId = shouldPlayYt ? String(active.youtubeId) : '';
+
+  if (ytHost.dataset.ytId === nextId) {
+    // Giữ nguyên iframe đang phát -> không bao giờ reset nhạc khi chuyển trang/tab
+    return;
+  }
+
+  ytHost.dataset.ytId = nextId;
+  if (nextId) {
+    ytHost.style.display = 'block';
+    ytHost.innerHTML = `<iframe id="rm-yt-embed-iframe" width="100%" height="215" src="https://www.youtube.com/embed/${escapeHtml(nextId)}?autoplay=1&enablejsapi=1" title="${escapeHtml(active.title)}" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+  } else {
+    ytHost.style.display = 'none';
+    ytHost.innerHTML = '';
+  }
+}
+
+function refreshMusicPaneView() {
+  const hostEl = document.getElementById('ent-pane-music');
+  if (!hostEl) return;
+  ensureMusicPaneMounted(hostEl);
+
+  const allTracks = getAllMusicTracks();
+  const active = getActiveMusicTrack();
+  const sleepMinLeft = musicSleepEndsAt ? Math.max(1, Math.ceil((musicSleepEndsAt - Date.now()) / 60000)) : 0;
+
+  const infoEl = document.getElementById('music-now-playing-info');
+  if (infoEl) {
+    infoEl.innerHTML = `
+      <div class="music-disc ${isMusicPlaying ? 'spinning' : ''}">${rmIcon('music', 24)}</div>
+      <div style="min-width:0;flex:1">
+        <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;opacity:0.86">
+          ${isMusicPlaying ? `${rmIcon('volume', 13)} Đang phát nhạc học đường` : `${rmIcon('music', 13)} Sẵn sàng phát nhạc`}
+        </div>
+        <div style="font-size:18px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+          ${escapeHtml(active?.title || 'Chọn file từ máy hoặc chia sẻ link YouTube/MP3')}
+        </div>
+        <div style="font-size:12.5px;opacity:0.9">${escapeHtml(active?.artist || 'Playlist Học Đường Cộng Đồng')}</div>
+      </div>
+    `;
+  }
+
+  const ctrlEl = document.getElementById('music-main-controls-wrap');
+  if (ctrlEl) {
+    ctrlEl.innerHTML = `
+      <button type="button" class="btn-sm music-ctrl-btn" onclick="prevMusicTrack()" title="Bài trước"><i class="fas fa-step-backward"></i></button>
+      <button type="button" class="btn-sm music-play-main" onclick="togglePlayPauseMusic()">
+        <i class="fas ${isMusicPlaying ? 'fa-pause' : 'fa-play'}"></i> ${isMusicPlaying ? 'Tạm dừng' : 'Phát ngay'}
+      </button>
+      <button type="button" class="btn-sm music-ctrl-btn" onclick="nextMusicTrack()" title="Bài kế tiếp"><i class="fas fa-step-forward"></i></button>
+      <button type="button" class="btn-sm music-ctrl-btn" onclick="toggleMusicLoopMode()" title="Chế độ lặp">${rmIcon('repeat', 14)} ${musicLoopMode === 'one' ? '1 bài' : 'Danh sách'}</button>
+    `;
+  }
+
+  const seekWrap = document.getElementById('music-seek-wrap');
+  if (seekWrap) {
+    const showSeek = Boolean(active && (active.kind === 'audio' || active.kind === 'local'));
+    seekWrap.style.display = showSeek ? 'flex' : 'none';
+    if (showSeek) updateAudioSeekDOM();
+  }
+
+  // Cập nhật YouTube iframe CHỈ KHI youtubeId hoặc play state thực sự thay đổi
+  refreshYtMusicPlayerHost();
+
+  const actionsEl = document.getElementById('music-toolbar-actions');
+  if (actionsEl) {
+    actionsEl.innerHTML = `
+      <select class="form-select" style="padding:5px 10px;font-size:12px;min-width:130px" onchange="setMusicSleepTimer(this.value)">
+        <option value="0" ${!sleepMinLeft ? 'selected' : ''}>Hẹn tắt: Tắt</option>
+        <option value="15">Tắt sau 15 phút</option>
+        <option value="30">Tắt sau 30 phút</option>
+        <option value="60">Tắt sau 60 phút</option>
+      </select>
+      ${sleepMinLeft ? `<span class="badge badge-warning">Còn ~${sleepMinLeft}p</span>` : ''}
+      <label class="btn-sm" style="background:#FFF8E1;color:#BF360C;font-weight:800;padding:7px 12px;border-radius:9px;cursor:pointer;display:inline-flex;align-items:center;gap:6px">
+        <i class="fas fa-folder-open"></i> Mở nhạc từ máy
+        <input type="file" accept="audio/*" multiple style="display:none" onchange="addLocalAudioFiles(this.files); this.value=''"/>
+      </label>
+      ${currentUser ? `
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;border:1px solid rgba(255,255,255,0.4);padding:7px 12px;border-radius:9px;cursor:pointer;font-weight:700" onclick="openAddSharedMusicModal()">
+          <i class="fas fa-plus"></i> Chia sẻ link nhạc
+        </button>
+      ` : ''}
+    `;
+  }
+
+  const pillsEl = document.getElementById('music-filter-pills');
+  if (pillsEl) {
+    pillsEl.innerHTML = `
+      <button type="button" class="subject-pill ${musicSourceFilter === '' ? 'active' : ''}" onclick="setMusicSourceFilter('')">${rmIcon('music', 13)} Tất cả (${allTracks.length})</button>
+      <button type="button" class="subject-pill ${musicSourceFilter === 'local' ? 'active' : ''}" onclick="setMusicSourceFilter('local')">${rmIcon('folder', 13)} Từ Máy Bạn (${localDeviceTracks.length})</button>
+      <button type="button" class="subject-pill ${musicSourceFilter === 'shared' ? 'active' : ''}" onclick="setMusicSourceFilter('shared')">${rmIcon('globe', 13)} Playlist Cộng Đồng (${serverMusicTracks.length})</button>
+    `;
+  }
+
+  filterMusicTracksUI();
+}
+
+function renderEntertainmentMusicSection() {
+  refreshMusicPaneView();
+  return '';
 }
 
 function openAddSharedMusicModal() {

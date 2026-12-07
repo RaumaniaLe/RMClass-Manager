@@ -37,7 +37,9 @@ function getAllowedViewableStudents(cls) {
         });
       }
     });
-    return Array.from(allowedSet);
+    return typeof sortUidsByUserAZ === 'function'
+      ? sortUidsByUserAZ(Array.from(allowedSet))
+      : Array.from(allowedSet);
   }
 
   // Học sinh thường chỉ xem điểm của chính mình
@@ -75,7 +77,7 @@ function selectGradeStudentQuick(uid) {
 function initGradesPage() {
   const sel = document.getElementById('grades-class-select');
   sel.innerHTML = '<option value="">-- Chọn lớp --</option>' +
-    Object.values(allClasses).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+    sortClassesAZ(Object.values(allClasses)).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
 
   if (currentUser?.classId && allClasses[currentUser.classId]) {
     sel.value = currentUser.classId;
@@ -222,7 +224,7 @@ function renderGradesTable(uid, gradesData) {
 
   const staff = isStaff();
   const isSelfStudent = currentUser?.role === 'student' && currentUser?.uid === uid;
-  const subjects = Object.values(allSubjects);
+  const subjects = sortSubjectsAZ(Object.values(allSubjects));
 
   if (subjects.length === 0) {
     container.innerHTML = `
@@ -992,7 +994,7 @@ function submitStudentExport(mode) {
 function executeStudentExcelExport(opts) {
   const user = allUsers[currentGradesUid] || {};
   const cls = allClasses[currentGradesClassId] || {};
-  const subjects = Object.values(allSubjects);
+  const subjects = sortSubjectsAZ(Object.values(allSubjects));
   const scoreSubjects = subjects.filter(s => s.type === 'score');
   const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
   const sems = opts.scope === 'all' ? [1, 2] : [Number(opts.scope)];
@@ -1127,7 +1129,7 @@ function executeStudentExcelExport(opts) {
 function executeStudentWordExport(opts) {
   const user = allUsers[currentGradesUid] || {};
   const cls = allClasses[currentGradesClassId] || {};
-  const subjects = Object.values(allSubjects);
+  const subjects = sortSubjectsAZ(Object.values(allSubjects));
   const scoreSubjects = subjects.filter(s => s.type === 'score');
   const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
   const sems = opts.scope === 'all' ? [1, 2] : [Number(opts.scope)];
@@ -1294,7 +1296,7 @@ function executeStudentWordExport(opts) {
 
 // ===== MỞ MODAL TÙY CHỈNH & XUẤT EXCEL / WORD TỔNG HỢP CẢ LỚP (GIÁO VIÊN / ADMIN) =====
 function openClassExportModal(mode = 'excel', preselectClassId = '') {
-  const classes = Object.values(allClasses);
+  const classes = sortClassesAZ(Object.values(allClasses));
   if (classes.length === 0) {
     showToast('Chưa có lớp học nào để xuất báo cáo!', 'warning');
     return;
@@ -1428,7 +1430,7 @@ function executeClassExcelExport(opts, allGrades) {
     return;
   }
   const cls = allClasses[opts.classId] || {};
-  const subjects = Object.values(allSubjects);
+  const subjects = sortSubjectsAZ(Object.values(allSubjects));
   const scoreSubjects = subjects.filter(s => s.type === 'score');
   const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
   const sems = opts.scope === 'all' ? [1, 2] : [Number(opts.scope)];
@@ -1554,7 +1556,7 @@ function executeClassExcelExport(opts, allGrades) {
 
 function executeClassWordExport(opts, allGrades) {
   const cls = allClasses[opts.classId] || {};
-  const subjects = Object.values(allSubjects);
+  const subjects = sortSubjectsAZ(Object.values(allSubjects));
   const scoreSubjects = subjects.filter(s => s.type === 'score');
   const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
   const sems = opts.scope === 'all' ? [1, 2] : [Number(opts.scope)];
@@ -1736,7 +1738,7 @@ function onGradeReportFieldsChange() {
 function openGradeReportModal(classId, targetUid, preSubjectId = '', preSem = 1) {
   const targetUser = allUsers[targetUid] || {};
   const cls = allClasses[classId] || {};
-  const subjects = Object.values(allSubjects);
+  const subjects = sortSubjectsAZ(Object.values(allSubjects));
   const cols = ['TX1', 'TX2', 'TX3', 'TX4', 'DP1', 'DP2', 'Điểm +', 'Giữa kỳ', 'Cuối kỳ', 'Khác'];
 
   openModal(`

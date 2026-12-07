@@ -75,7 +75,7 @@ router.get('/', requireAuth, async (req, res) => {
     const myUid = req.session?.user?.uid || '';
 
     const videos = raw
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+      .sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'vi', { numeric: true, sensitivity: 'base' }))
       .map(v => {
         const lMap = likesRaw[v.id] || {};
         return {

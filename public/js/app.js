@@ -954,7 +954,7 @@ function navigateTo(pageName) {
 const DESKTOP_STUDY_QUOTES = [
   { text: 'Học tập không phải là đổ đầy một chiếc bình, mà là thắp sáng một ngọn lửa.', author: 'Góc Học Đường RMClass' },
   { text: 'Mỗi con điểm tích lũy đều là kết quả của sự chăm chỉ đều đặn từng ngày.', author: 'Raumania Class Manager' },
-  { text: 'Cùng bạn bè giữ nề nếp, sẻ chia bài giảng hay và chinh phục 11 Minigame cuối tuần!', author: 'V.1.5.1 Desktop & Web' },
+  { text: 'Cùng bạn bè giữ nề nếp, sẻ chia bài giảng hay và chinh phục 13 Minigame mỗi ngày!', author: 'V.1.5.1 Desktop & Web' },
   { text: 'Một tập thể lớp vững mạnh bắt đầu từ sự trung thực, tôn trọng và cùng nhau tiến bộ.', author: 'Nội quy lớp học' }
 ];
 
@@ -966,7 +966,6 @@ function renderDesktopQuoteStrip() {
   const dayNames = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
   const dayLabel = `${dayNames[vnTime.getDay()]}, ${String(vnTime.getDate()).padStart(2, '0')}/${String(vnTime.getMonth() + 1).padStart(2, '0')}/${vnTime.getFullYear()}`;
   const quote = DESKTOP_STUDY_QUOTES[vnTime.getDate() % DESKTOP_STUDY_QUOTES.length];
-  const isWeekend = vnTime.getDay() === 0 || vnTime.getDay() === 6;
 
   strip.innerHTML = `
     <div class="desktop-quote-main">
@@ -976,8 +975,8 @@ function renderDesktopQuoteStrip() {
     </div>
     <div class="desktop-quote-meta">
       <span class="badge badge-primary">${rmIcon('semester', 12)} ${escapeHtml(dayLabel)}</span>
-      <span class="badge ${isWeekend ? 'badge-success' : 'badge-warning'}" style="cursor:pointer" onclick="openEntertainmentGamesTab()">
-        ${rmIcon('games', 12)} ${isWeekend ? '11 Minigame ĐANG MỞ!' : '11 Minigame mở T7–CN'}
+      <span class="badge badge-success" style="cursor:pointer" onclick="openEntertainmentGamesTab()">
+        ${rmIcon('games', 12)} 13 Minigame Random Hôm Nay!
       </span>
     </div>
   `;
@@ -1040,7 +1039,7 @@ function renderHome() {
     container.innerHTML = joinHintHtml + `<div class="empty-state">${rmIconBadge('school', 'blue', 26)}<p>${isStaff() ? 'Chưa có lớp. Vào Quản lý để tạo lớp mới!' : 'Chưa có lớp nào.'}</p></div>`;
   } else {
     const staffView = isStaff();
-    container.innerHTML = joinHintHtml + Object.values(allClasses).map(cls => {
+    container.innerHTML = joinHintHtml + sortClassesAZ(Object.values(allClasses)).map(cls => {
       const studentCount = getValidClassStudentUids(cls).length;
       return `
         <div class="class-card" onclick="navigateTo('grades'); setTimeout(()=>{ document.getElementById('grades-class-select').value='${cls.id}'; loadGradesForClass(); }, 200)">
@@ -1524,7 +1523,7 @@ function openCreateAnnouncementModal() {
         <label>Phạm vi gửi</label>
         <select id="ann-class" class="form-select" style="width:100%">
           <option value="">Toàn trường (tất cả lớp)</option>
-          ${Object.values(allClasses).map(c => `<option value="${c.id}">Lớp ${c.name}</option>`).join('')}
+          ${sortClassesAZ(Object.values(allClasses)).map(c => `<option value="${c.id}">Lớp ${c.name}</option>`).join('')}
         </select>
       </div>
     </div>
@@ -1599,10 +1598,53 @@ function escapeHtml(str) {
     .replace(/'/g, '&#39;');
 }
 
+function compareTextAZ(a, b) {
+  return String(a || '').trim().localeCompare(String(b || '').trim(), 'vi', { numeric: true, sensitivity: 'base' });
+}
+
+function compareUserNameAZ(a, b, fullStringFirst = false) {
+  const na = String(a?.fullName || a?.nickname || a?.email || '').trim().replace(/\s+/g, ' ');
+  const nb = String(b?.fullName || b?.nickname || b?.email || '').trim().replace(/\s+/g, ' ');
+  if (fullStringFirst || na.includes('@') || nb.includes('@') || !na.includes(' ') || !nb.includes(' ')) {
+    return compareTextAZ(na, nb);
+  }
+  const pa = na.split(' ');
+  const pb = nb.split(' ');
+  const givenCmp = compareTextAZ(pa[pa.length - 1], pb[pb.length - 1]);
+  if (givenCmp !== 0) return givenCmp;
+  return compareTextAZ(na, nb);
+}
+
+function sortClassesAZ(list) {
+  return [...(list || [])].sort((a, b) => compareTextAZ(a?.name || '', b?.name || ''));
+}
+
+function sortSubjectsAZ(list) {
+  return [...(list || [])].sort((a, b) => compareTextAZ(a?.name || '', b?.name || ''));
+}
+
+function sortGroupsAZ(list) {
+  return [...(list || [])].sort((a, b) => compareTextAZ(a?.name || '', b?.name || ''));
+}
+
+function sortUsersAZ(list, fullStringFirst = false) {
+  return [...(list || [])].sort((a, b) => compareUserNameAZ(a, b, fullStringFirst));
+}
+
+function sortUidsByUserAZ(uids) {
+  return [...(uids || [])].sort((uidA, uidB) => {
+    const ua = allUsers?.[uidA] || { fullName: uidA };
+    const ub = allUsers?.[uidB] || { fullName: uidB };
+    return compareUserNameAZ(ua, ub, false);
+  });
+}
+
 function getValidClassStudentUids(cls) {
   const rawUids = Object.keys(cls?.students || {});
-  if (!allUsers || Object.keys(allUsers).length === 0) return rawUids;
-  return rawUids.filter(uid => Boolean(allUsers[uid]));
+  const valid = (!allUsers || Object.keys(allUsers).length === 0)
+    ? rawUids
+    : rawUids.filter(uid => Boolean(allUsers[uid]));
+  return typeof sortUidsByUserAZ === 'function' ? sortUidsByUserAZ(valid) : valid;
 }
 
 function formatStudentDisplayName(uid, fallbackLabel = 'Thành viên chưa đồng bộ') {
@@ -1742,7 +1784,7 @@ async function renderWeeklyHonorBoard() {
 }
 
 function openPinHonorModal() {
-  const students = Object.values(allUsers).filter(u => u.role === 'student');
+  const students = sortUsersAZ(Object.values(allUsers).filter(u => u.role === 'student'));
   openModal(`
     <div class="modal-title"><i class="fas fa-thumbtack"></i> Ghim Vinh Danh Học Sinh</div>
     <div class="form-group">
@@ -2191,13 +2233,13 @@ function openTermsModal(section = 'all') {
       <h4 style="color:#1B5E20;margin:0 0 8px;font-size:14.5px"><i class="fas fa-user-shield"></i> PHẦN I — CHÍNH SÁCH RIÊNG TƯ (PRIVACY POLICY)</h4>
       <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Chính sách cập nhật theo bản <strong>V.1.5.1</strong> nhằm giải thích rõ cách <strong>RMClass Manager</strong> thu thập, lưu trữ Offline (tách biệt vào AppData trên Desktop App), cập nhật OTA và bảo vệ dữ liệu cá nhân trong phạm vi lớp học.</p>
       <ol style="padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.6">
-        <li><strong>Phạm vi thu thập thông tin:</strong> Hệ thống chỉ lưu trữ các thông tin phục vụ quản lý lớp học nội bộ, bao gồm: họ tên, email, mã học sinh, biệt danh, ảnh đại diện/khẩu hiệu, lớp học, tổ nhóm, chức vụ ban cán sự, điểm học tập, điểm trật tự, sơ đồ lớp, tin nhắn chat theo lớp, bài viết diễn đàn, video bài giảng YouTube/nhạc cộng đồng chia sẻ và lịch sử 11 minigame học đường.</li>
+        <li><strong>Phạm vi thu thập thông tin:</strong> Hệ thống chỉ lưu trữ các thông tin phục vụ quản lý lớp học nội bộ, bao gồm: họ tên, email, mã học sinh, biệt danh, ảnh đại diện/khẩu hiệu, lớp học, tổ nhóm, chức vụ ban cán sự, điểm học tập, điểm trật tự, sơ đồ lớp, tin nhắn chat theo lớp, bài viết diễn đàn, video bài giảng YouTube/nhạc cộng đồng chia sẻ và lịch sử 13 minigame học đường.</li>
         <li><strong>Dữ liệu kỹ thuật &amp; Nhật ký bảo mật:</strong> Để bảo vệ tài khoản và chống truy cập trái phép, máy chủ ghi nhận tối đa 15 lần đăng nhập/thu hồi phiên gần nhất (<code>securityHistory</code>), địa chỉ IP kiểm tra bảo mật 3 lớp (<code>securityLogs</code>) và nhật ký quản trị (<code>adminAuditLogs</code>). Hệ thống không thu thập vị trí GPS, danh bạ hay micro/camera.</li>
         <li><strong>Mục đích sử dụng &amp; Cam kết phi thương mại:</strong> Dữ liệu chỉ dùng phục vụ học tập, thống kê lớp học nội bộ và hiển thị xếp hạng công bằng; tuyệt đối không bán, cho thuê, quảng cáo hay trao đổi với bên thứ ba.</li>
         <li><strong>Bảo mật mật khẩu &amp; Đặc quyền 3 lớp:</strong> Mật khẩu do Firebase Authentication quản lý và mã hóa một chiều (Admin/Dev không thể xem mật khẩu gốc). Các mã đặc quyền Giáo viên, Admin, Master được bảo vệ bằng HMAC-SHA256, PBKDF2-SHA512 (120.000 vòng) và khóa IP tạm 15 phút khi sai quá 5 lần.</li>
         <li><strong>Phân quyền truy cập dữ liệu theo vai trò:</strong> Học sinh xem điểm cá nhân và chat đúng lớp đã tham gia; Tổ trưởng xem điểm tổ mình và gửi báo cáo sai điểm; Lớp trưởng xem điểm trong lớp; Giáo viên quản lý lớp, nhập điểm &amp; xuất báo cáo; Modder điều hành lớp/môn/TK; chỉ Admin xem được nhật ký kiểm toán và điều chỉnh công tắc hệ thống.</li>
         <li><strong>Phiên đăng nhập &amp; Bộ nhớ Chạy Offline cục bộ (AppData &amp; Web Storage):</strong> Ứng dụng dùng Session Cookie bảo mật (<code>httpOnly</code>, <code>sameSite: 'lax'</code>). Khi bật <em>Chế độ Chạy Offline</em>, Web lưu bản sao theo UID trong <code>localStorage</code> và Desktop App sao lưu tách biệt khỏi bộ cài vào thư mục <code>AppData</code> (<code>rmclass-offline-store.json</code>); toàn bộ dữ liệu bộ nhớ đệm tài khoản tự động bị xóa sạch ngay khi người dùng bấm <strong>Đăng xuất</strong> hoặc chọn <em>Xóa cache Offline</em>.</li>
-        <li><strong>Thời hạn lưu trữ, Tệp xuất &amp; Cập nhật OTA Desktop App:</strong> Truyện Cười Long MX tự động xóa vĩnh viễn sau <strong>30 ngày</strong>; điểm 11 Minigame lưu theo tuần. Desktop App khi kiểm tra tệp <code>.json</code> OTA (<code>electron-updater</code> &amp; gói giao diện <code>ota-www</code> có xác thực SHA-256 và luôn giữ bản dự phòng <code>ota-www-backup</code>) chỉ tải giao diện ứng dụng mới từ nguồn đã cấu hình, hoàn toàn không đọc dữ liệu cá nhân ngoài phạm vi ứng dụng.</li>
+        <li><strong>Thời hạn lưu trữ, Tệp xuất &amp; Cập nhật OTA Desktop App:</strong> Truyện Cười Long MX tự động xóa vĩnh viễn sau <strong>30 ngày</strong>; điểm 13 Minigame lưu theo tuần. Desktop App khi kiểm tra tệp <code>.json</code> OTA (<code>electron-updater</code> &amp; gói giao diện <code>ota-www</code> có xác thực SHA-256 và luôn giữ bản dự phòng <code>ota-www-backup</code>) chỉ tải giao diện ứng dụng mới từ nguồn đã cấu hình, hoàn toàn không đọc dữ liệu cá nhân ngoài phạm vi ứng dụng.</li>
         <li><strong>Quyền kiểm soát &amp; Xóa dữ liệu:</strong> Người dùng có toàn quyền chỉnh sửa hồ sơ, thu hồi phiên trên mọi thiết bị (<code>revoke-sessions</code>), tắt lưu trữ Offline, xóa cache thiết bị hoặc yêu cầu Admin xóa vĩnh viễn tài khoản khỏi hệ thống.</li>
       </ol>
     </div>
@@ -2213,7 +2255,7 @@ function openTermsModal(section = 'all') {
         <li><strong>Định danh trung thực &amp; Giữ bí mật truy cập:</strong> Người dùng đăng ký đúng họ tên thật, tự bảo vệ mật khẩu và giữ bí mật <strong>Mã lớp</strong>; nghiêm cấm mạo danh, tiết lộ mã lớp ra ngoài hoặc cố tình thử dò mã đặc quyền Giáo viên/Admin.</li>
         <li><strong>Quy định nhập điểm, Xếp hạng công bằng &amp; Ban cán sự:</strong> Học sinh chỉ nhập điểm trung thực vào các ô trống của chính mình (nếu Admin mở công tắc cho phép). Hệ thống áp dụng thuật toán xếp hạng tuần Bayesian công bằng theo độ ổn định nhiều đầu điểm. Tổ trưởng, Lớp trưởng, Lớp phó, Bí thư chịu trách nhiệm công tâm khi báo cáo sai điểm và chấm trật tự (Thứ 6 → Thứ 5, gốc 100đ/tuần).</li>
         <li><strong>Chuẩn mực cộng đồng, Video Bài Giảng &amp; Phòng Nhạc:</strong> Chat theo lớp đã tham gia, Forum, Avatar, Long MX, Video Bài Giảng YouTube và Nhạc cộng đồng phải lành mạnh, đúng thuần phong mỹ tục và phục vụ học tập; nghiêm cấm spam, xúc phạm thầy cô/bạn bè hoặc chia sẻ link độc hại, vi phạm bản quyền.</li>
-        <li><strong>Quy định Sân chơi Giải trí &amp; 11 Minigame cuối tuần:</strong> 11 Minigame (Toán, KHTN, Tiếng Anh, Ngữ văn, Lịch sử, Địa lý, Tin học, GDCD, Công nghệ, Vẽ, Âm nhạc) mở cố định vào <strong>Thứ 7 &amp; Chủ Nhật hàng tuần</strong> theo giờ Việt Nam; nghiêm cấm dùng bot, tool tự động hoặc can thiệp token để gian lận Bảng Vàng.</li>
+        <li><strong>Quy định Sân chơi Giải trí &amp; 13 Minigame học đường:</strong> 13 Minigame (Toán, Vật lí, Hóa học, Sinh học, Tiếng Anh, Ngữ văn, Lịch sử, Địa lý, Tin học, GDCD, Công nghệ, Mĩ thuật, Âm nhạc) mở cả tuần và tự động random các môn mỗi ngày theo giờ Việt Nam; nghiêm cấm dùng bot, tool tự động hoặc can thiệp token để gian lận Bảng Vàng.</li>
         <li><strong>Trách nhiệm thiết bị khi dùng Chế độ Offline &amp; Tệp xuất:</strong> Không tự ý phát tán danh sách điểm, email bạn học từ tệp Excel/Word hoặc ảnh chụp ra ngoài lớp. Khi sử dụng máy tính dùng chung ở trường/quán, hãy <strong>Đăng xuất</strong> và xóa cache Offline (bao gồm AppData trên Desktop App) trước khi rời máy để bảo vệ thông tin cá nhân.</li>
         <li><strong>Quyền điều hành, Bảo trì &amp; Cập nhật OTA App tự động:</strong> Admin có quyền kích hoạt <em>Chế độ Bảo trì toàn trang</em>, khóa Chat/Forum/Tự nhập điểm hoặc khóa cổng tạo TK đặc quyền bất cứ lúc nào khi cần bảo trì hoặc xử lý sự cố. Desktop App tự kiểm tra tệp <code>.json</code> và cập nhật giao diện OTA (luôn có bản dự phòng Fallback) từ máy chủ chính thức nhằm vá lỗi và đồng bộ tính năng mới nhất.</li>
         <li><strong>Khuyến khích báo lỗi &amp; Cấm khai thác lỗ hổng:</strong> Người dùng được hoan nghênh phản ánh lỗi tại mục <strong>Báo lỗi</strong> trên Forum; nghiêm cấm khai thác lỗi kỹ thuật để sửa điểm hoặc truy cập dữ liệu trái phép.</li>
@@ -2438,9 +2480,9 @@ function quickFixHardReset() {
 const DEFAULT_UPDATE_LOGS = [
   {
     version: 'Release 1.5.1',
-    topic: 'App 1 chạm cho PC (Pake) & Android (.apk), Toàn màn hình iOS (bỏ sw.js), Sửa UID & UI Mobile/Web',
+    topic: 'App 1 chạm PC/Android (.apk), 13 Minigame mỗi ngày (tách Lý–Hóa–Sinh), Icon đa sắc, Nhạc bền vững & DS A→Z',
     date: '07/12/2026',
-    changes: '• Gỡ bỏ hoàn toàn Service Worker PWA (sw.js, beforeinstallprompt) và tự động hủy Service Worker / cache rmclass-* cũ để tránh lỗi kẹt bản cũ; đồng thời giữ lại manifest.json siêu nhẹ (display: standalone) giúp iPhone Safari và Chrome mở toàn màn hình chuẩn App.\n• Cho Máy tính (pake-app/): Đóng gói App 1 chạm bằng Pake CLI (.exe/.msi trỏ thẳng Railway URL qua DESKTOP_DOWNLOAD_URL) kèm hướng dẫn SmartScreen (More info -> Run anyway) và giữ nguyên vỏ Electron Bundled OTA trong desktop-app/.\n• Cho Điện thoại Android (android-app/ + GitHub Actions): Bổ sung dự án Android WebView gọn nhẹ biên dịch ra tệp .apk miễn phí trên GitHub Actions (.github/workflows/build-android-apk.yml), hỗ trợ tải file xuất Excel/Word (blob/data URI) vào Downloads, upload ảnh Forum và gắn nút tải 1 chạm qua ANDROID_DOWNLOAD_URL.\n• Bảo mật & Tiện ích: Tách dữ liệu Offline sang OS AppData (trên Desktop), thêm nút Kiểm tra bản mới & Làm mới ứng dụng, chặn F5/Ctrl+R/F12 & Inspect Element trong vỏ Desktop.\n• Sửa lỗi bảng nhập điểm / lớp học / BXH hiển thị mã UID thô sau khi tài khoản đã bị xóa; tự động dọn sạch UID mồ côi khi xóa tài khoản và đồng bộ lớp.\n• Tối ưu lại giao diện Mobile gọn gàng (thu gọn thanh trên vào nút Menu, ẩn mô tả thừa trên 4 mục, cuộn ngang thanh tab con) và trang trí thêm ruy-băng câu nói học đường + họa tiết góc cho bản Web PC.'
+    changes: '• Gỡ bỏ Service Worker PWA (sw.js, beforeinstallprompt) và giữ manifest.json toàn màn hình iPhone/Android (không cache dính).\n• Đóng gói App 1 chạm: PC bằng Pake CLI (.exe/.msi qua DESKTOP_DOWNLOAD_URL) & Android (.apk WebView qua GitHub Actions build-android-apk.yml & ANDROID_DOWNLOAD_URL).\n• Nâng cấp 13 Minigame mở cả tuần: tách KHTN thành Vật lí, Hóa học, Sinh học (16 câu/môn) và tự động random 6 môn mở mỗi ngày lúc 00:00 (giờ VN).\n• Thiết kế lại toàn bộ 90+ Icon Vector theo phong cách đa sắc rực rỡ, chống chìm màu trên nền đậm.\n• Sửa triệt để trình phát Nhạc Học Đường (YouTube/Audio): giữ nguyên phát liên tục và không bị reset khi chuyển đi sang trang/tab khác rồi quay lại.\n• Chuẩn hóa sắp xếp tất cả danh sách (Lớp, Học sinh, Tài khoản, Tổ, Môn học, Bảng điểm, Trật tự, Sơ đồ, Nhạc, Video, Minigame, Xuất Excel/Word) theo trình tự A → Z.\n• Dọn sạch UID mồ côi khi xóa tài khoản và tối ưu UI Mobile gọn + trang trí Web PC.'
   },
   {
     version: 'V.1.5.0 (App Upgrade)',

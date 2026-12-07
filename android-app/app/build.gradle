@@ -2,8 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
-def rawAppUrl = project.findProperty('RMCLASS_URL') ?: System.getenv('RMCLASS_URL') ?: 'https://rmclass-manager.up.railway.app'
+def rawAppUrl = project.findProperty('RMCLASS_URL') ?: System.getenv('RMCLASS_URL') ?: 'https://rmclass-manager-production.up.railway.app'
 def safeAppUrl = rawAppUrl.toString().trim().replaceAll('/+$', '').replace('"', '\\"')
+def rawKsPath = (System.getenv('RM_KEYSTORE_PATH') ?: (project.hasProperty('RM_KEYSTORE_PATH') ? project.property('RM_KEYSTORE_PATH') : '')).toString().trim()
 
 android {
     namespace 'com.raumania.rmclass'
@@ -19,13 +20,12 @@ android {
     }
 
     signingConfigs {
-        release {
-            def ksPath = System.getenv('RM_KEYSTORE_PATH') ?: (project.hasProperty('RM_KEYSTORE_PATH') ? project.property('RM_KEYSTORE_PATH') : '')
-            if (ksPath) {
-                storeFile file(ksPath)
-                storePassword System.getenv('RM_KEYSTORE_PASSWORD') ?: (project.hasProperty('RM_KEYSTORE_PASSWORD') ? project.property('RM_KEYSTORE_PASSWORD') : '')
-                keyAlias System.getenv('RM_KEY_ALIAS') ?: (project.hasProperty('RM_KEY_ALIAS') ? project.property('RM_KEY_ALIAS') : '')
-                keyPassword System.getenv('RM_KEY_PASSWORD') ?: (project.hasProperty('RM_KEY_PASSWORD') ? project.property('RM_KEY_PASSWORD') : '')
+        if (rawKsPath) {
+            release {
+                storeFile file(rawKsPath)
+                storePassword((System.getenv('RM_KEYSTORE_PASSWORD') ?: (project.hasProperty('RM_KEYSTORE_PASSWORD') ? project.property('RM_KEYSTORE_PASSWORD') : '')).toString())
+                keyAlias((System.getenv('RM_KEY_ALIAS') ?: (project.hasProperty('RM_KEY_ALIAS') ? project.property('RM_KEY_ALIAS') : '')).toString())
+                keyPassword((System.getenv('RM_KEY_PASSWORD') ?: (project.hasProperty('RM_KEY_PASSWORD') ? project.property('RM_KEY_PASSWORD') : '')).toString())
             }
         }
     }
@@ -34,9 +34,11 @@ android {
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig (System.getenv('RM_KEYSTORE_PATH') || project.hasProperty('RM_KEYSTORE_PATH'))
-                ? signingConfigs.release
-                : signingConfigs.debug
+            if (rawKsPath) {
+                signingConfig signingConfigs.release
+            } else {
+                signingConfig signingConfigs.debug
+            }
         }
         debug {
             minifyEnabled false

@@ -2,11 +2,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-URL="${1:-${RAILWAY_URL:-}}"
+URL="${1:-${RAILWAY_URL:-https://rmclass-manager-production.up.railway.app}}"
 NAME="${2:-RMClassManager}"
 
 if [ -z "$URL" ]; then
-  read -r -p "Nhap URL web Railway (VD: https://rmclass.up.railway.app): " URL
+  read -r -p "Nhap URL web Railway (VD: https://rmclass-manager-production.up.railway.app): " URL
 fi
 URL="${URL%/}"
 

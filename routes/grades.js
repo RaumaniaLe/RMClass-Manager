@@ -151,7 +151,8 @@ router.get('/ranking/weekly', requireAuth, async (req, res) => {
     rankings.sort((a, b) => {
       if (b.fairScore !== a.fairScore) return b.fairScore - a.fairScore;
       if (b.avgScore !== a.avgScore) return b.avgScore - a.avgScore;
-      return b.count - a.count;
+      if (b.count !== a.count) return b.count - a.count;
+      return String(a.studentName || '').localeCompare(String(b.studentName || ''), 'vi', { sensitivity: 'base' });
     });
 
     res.json({

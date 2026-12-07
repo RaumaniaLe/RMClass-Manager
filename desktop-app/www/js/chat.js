@@ -14,9 +14,9 @@ function initChatPage() {
   renderedChatIds.clear();
 
   // Học sinh chỉ thấy & truy cập đúng lớp mình tham gia
-  const accessibleClasses = staff
+  const accessibleClasses = sortClassesAZ(staff
     ? Object.values(allClasses)
-    : Object.values(allClasses).filter(c => c.id === currentUser?.classId || Boolean(c.students?.[currentUser?.uid]));
+    : Object.values(allClasses).filter(c => c.id === currentUser?.classId || Boolean(c.students?.[currentUser?.uid])));
 
   if (!staff) {
     if (accessibleClasses.length === 0) {

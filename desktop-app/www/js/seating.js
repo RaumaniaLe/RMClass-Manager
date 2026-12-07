@@ -18,8 +18,9 @@ function setSeatingViewMode(mode) {
 
 function initSeatingPage() {
   const sel = document.getElementById('seating-class-select');
+  const sortedClasses = sortClassesAZ(Object.values(allClasses));
   sel.innerHTML = '<option value="">-- Chọn lớp --</option>' +
-    Object.values(allClasses).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
+    sortedClasses.map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
 
   if (isStaff()) {
     document.getElementById('seating-admin-controls').style.display = 'flex';
@@ -252,9 +253,9 @@ function adminClickSeat(aisle, row, col, seatKey, currentUid) {
   const cls = allClasses[currentSeatingClassId];
   if (!cls) return;
   const students = cls.students || {};
-  const studentList = Object.keys(students)
+  const studentList = sortUsersAZ(Object.keys(students)
     .map(uid => allUsers[uid])
-    .filter(Boolean);
+    .filter(Boolean));
 
   document.querySelectorAll('.seat-cell.selected').forEach(el => el.classList.remove('selected'));
   const seatEl = document.getElementById(`seat-${seatKey}`);

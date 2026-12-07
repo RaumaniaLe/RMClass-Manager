@@ -6,16 +6,16 @@ let activeVideoSubjectFilter = '';
 let activeVideoSourceFilter = ''; // '' | 'recommended' | 'community'
 
 const LECTURE_SUBJECTS = [
-  'Toán học',
+  'Công nghệ',
+  'GDCD',
+  'Khác',
+  'Khoa học tự nhiên',
+  'Kỹ năng học tập',
+  'Lịch sử & Địa lý',
   'Ngữ văn',
   'Tiếng Anh',
-  'Khoa học tự nhiên',
-  'Lịch sử & Địa lý',
   'Tin học',
-  'GDCD',
-  'Công nghệ',
-  'Kỹ năng học tập',
-  'Khác'
+  'Toán học'
 ];
 
 const LECTURE_GRADES = ['Chung / THCS', 'Lớp 6', 'Lớp 7', 'Lớp 8', 'Lớp 9', 'Lớp 10', 'Lớp 11', 'Lớp 12'];
@@ -46,7 +46,7 @@ async function initVideosPage() {
 
 function getFilteredLectureVideos() {
   const q = (document.getElementById('vid-search-input')?.value || '').trim().toLowerCase();
-  return cachedLectureVideos.filter(v => {
+  const list = cachedLectureVideos.filter(v => {
     if (activeVideoSubjectFilter && v.subject !== activeVideoSubjectFilter) return false;
     if (activeVideoSourceFilter === 'recommended' && !v.isRecommended) return false;
     if (activeVideoSourceFilter === 'community' && v.isRecommended) return false;
@@ -56,6 +56,7 @@ function getFilteredLectureVideos() {
     }
     return true;
   });
+  return list.sort((a, b) => compareTextAZ(a?.title || '', b?.title || ''));
 }
 
 function renderVideosShell() {

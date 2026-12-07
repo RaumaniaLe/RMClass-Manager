@@ -184,7 +184,7 @@ function openCreateForumPostModal(defaultCategory = 'Hỏi bài') {
         <label>Gắn lớp (tùy chọn)</label>
         <select id="forum-post-class" class="form-select" style="width:100%">
           <option value="">Chung toàn trường</option>
-          ${Object.values(allClasses).map(c => `<option value="${c.id}" ${currentUser?.classId === c.id ? 'selected' : ''}>Lớp ${escapeHtml(c.name)}</option>`).join('')}
+          ${sortClassesAZ(Object.values(allClasses)).map(c => `<option value="${c.id}" ${currentUser?.classId === c.id ? 'selected' : ''}>Lớp ${escapeHtml(c.name)}</option>`).join('')}
         </select>
       </div>
     </div>
