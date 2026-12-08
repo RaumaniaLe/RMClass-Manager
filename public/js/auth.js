@@ -91,6 +91,81 @@ async function syncMyEmailVerificationStatus() {
   return false;
 }
 
+function formatFirebaseAuthError(err) {
+  const rawCode = String(err?.code || '');
+  let rawMsg = String(err?.message || '');
+
+  // Firebase v9.23+ đôi khi gói JSON lỗi REST vào trong auth/internal-error
+  if (rawMsg.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawMsg);
+      if (parsed?.error?.message) rawMsg = String(parsed.error.message);
+    } catch {}
+  }
+  const upperMsg = rawMsg.toUpperCase();
+
+  if (rawCode === 'auth/user-not-found') return 'Email này chưa được đăng ký trong hệ thống!';
+  if (
+    rawCode === 'auth/wrong-password' ||
+    rawCode === 'auth/invalid-credential' ||
+    rawCode === 'auth/invalid-login-credentials' ||
+    upperMsg.includes('INVALID_LOGIN_CREDENTIALS') ||
+    upperMsg.includes('INVALID_PASSWORD') ||
+    upperMsg.includes('EMAIL_NOT_FOUND')
+  ) {
+    return 'Email hoặc mật khẩu không đúng! Hãy kiểm tra lại hoặc bấm "Quên mật khẩu?".';
+  }
+  if (rawCode === 'auth/user-disabled' || upperMsg.includes('USER_DISABLED')) return 'Tài khoản này đã bị Admin tạm khóa!';
+  if (rawCode === 'auth/invalid-email') return 'Địa chỉ email không hợp lệ!';
+  if (rawCode === 'auth/too-many-requests') return 'Thử đăng nhập sai quá nhiều lần! Vui lòng đợi vài phút rồi thử lại.';
+  if (
+    rawCode === 'auth/invalid-api-key' ||
+    rawCode === 'auth/api-key-not-valid' ||
+    upperMsg.includes('API_KEY_INVALID') ||
+    upperMsg.includes('API KEY NOT VALID')
+  ) {
+    return 'Cấu hình Firebase API Key của server chưa hợp lệ (kiểm tra file .env khi chạy localhost, hoặc mở bản web chính https://rmclass-manager-production.up.railway.app/).';
+  }
+  if (rawCode === 'auth/unauthorized-domain') {
+    return 'Tên miền hiện tại chưa được cấp phép trong Firebase Authentication → Authorized domains.';
+  }
+  if (rawCode === 'auth/operation-not-allowed') {
+    return 'Phương thức đăng nhập Email/Mật khẩu chưa được bật trên Firebase Console.';
+  }
+  if (rawCode === 'auth/network-request-failed') {
+    return 'Không kết nối được tới máy chủ Firebase. Kiểm tra Internet rồi thử lại!';
+  }
+  return `Đăng nhập thất bại${rawCode ? ` (${rawCode})` : ''}: ${rawMsg || 'Vui lòng thử lại!'}`;
+}
+
+async function handleForgotPassword() {
+  const email = (document.getElementById('login-email')?.value || '').trim();
+  const errEl = document.getElementById('login-error');
+  if (!email) {
+    if (errEl) {
+      errEl.textContent = 'Hãy nhập Email của bạn vào ô bên trên rồi bấm "Quên mật khẩu?".';
+      errEl.style.display = 'flex';
+    }
+    document.getElementById('login-email')?.focus();
+    return;
+  }
+  try {
+    if (!firebaseAuth && typeof initFirebaseClient === 'function') {
+      await initFirebaseClient();
+    }
+    if (!firebaseAuth) throw new Error(firebaseInitError || 'Firebase chưa sẵn sàng!');
+    await firebaseAuth.sendPasswordResetEmail(email);
+    if (errEl) errEl.style.display = 'none';
+    showToast(`Đã gửi email đặt lại mật khẩu tới ${email}! Hãy mở hộp thư (hoặc thư rác Spam).`, 'success', 6000);
+  } catch (err) {
+    const msg = formatFirebaseAuthError(err);
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.style.display = 'flex';
+    }
+  }
+}
+
 // Đăng nhập (có lưu đăng nhập)
 async function handleLogin() {
   const email = document.getElementById('login-email').value.trim();
@@ -106,8 +181,16 @@ async function handleLogin() {
   }
 
   try {
+    if (window.firebaseReadyPromise) {
+      await window.firebaseReadyPromise;
+    }
+    if (!firebaseAuth && typeof initFirebaseClient === 'function') {
+      await initFirebaseClient();
+    }
     if (!firebaseAuth) {
-      errEl.textContent = 'Hệ thống đang kết nối Firebase, vui lòng thử lại sau vài giây!';
+      errEl.textContent = (typeof firebaseInitError !== 'undefined' && firebaseInitError)
+        ? firebaseInitError
+        : 'Hệ thống đang kết nối Firebase, vui lòng thử lại sau vài giây!';
       errEl.style.display = 'flex'; return;
     }
 
@@ -125,7 +208,15 @@ async function handleLogin() {
       body: JSON.stringify({ idToken, rememberMe })
     });
 
-    const data = await res.json();
+    const rawText = await res.text();
+    let data = {};
+    try { data = JSON.parse(rawText); } catch {}
+    if (!res.ok && !data.message) {
+      errEl.textContent = `Lỗi máy chủ xác thực (HTTP ${res.status}). Kiểm tra cấu hình Firebase Admin trong .env!`;
+      errEl.style.display = 'flex';
+      return;
+    }
+
     if (data.success) {
       windowPendingVerifyUser = null;
       localStorage.setItem('rememberLogin', rememberMe ? '1' : '0');
@@ -144,17 +235,11 @@ async function handleLogin() {
       `;
       errEl.style.display = 'flex';
     } else {
-      errEl.textContent = data.message;
+      errEl.textContent = data.message || 'Đăng nhập thất bại!';
       errEl.style.display = 'flex';
     }
   } catch (err) {
-    let msg = 'Đăng nhập thất bại! Kiểm tra lại email hoặc mật khẩu.';
-    if (err.code === 'auth/user-not-found') msg = 'Email không tồn tại!';
-    if (err.code === 'auth/wrong-password' || err.code === 'auth/invalid-credential') msg = 'Email hoặc mật khẩu không đúng!';
-    if (err.code === 'auth/user-disabled') msg = 'Tài khoản này đã bị Admin tạm khóa!';
-    if (err.code === 'auth/invalid-email') msg = 'Email không hợp lệ!';
-    if (err.code === 'auth/too-many-requests') msg = 'Quá nhiều lần thử! Vui lòng thử lại sau.';
-    errEl.textContent = msg;
+    errEl.textContent = formatFirebaseAuthError(err);
     errEl.style.display = 'flex';
   }
 }

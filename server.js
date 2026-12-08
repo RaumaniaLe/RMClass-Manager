@@ -41,7 +41,7 @@ app.use(session({
   resave: false,
   saveUninitialized: false,
   cookie: { 
-    secure: process.env.NODE_ENV === 'production',
+    secure: 'auto',
     httpOnly: true,
     sameSite: 'lax',
     maxAge: 30 * 24 * 60 * 60 * 1000 // Mặc định tối đa 30 ngày
@@ -215,14 +215,17 @@ app.get('/api/health', async (req, res) => {
 
 // Firebase config endpoint (public)
 app.get('/api/firebase-config', (req, res) => {
+  const apiKey = process.env.FIREBASE_API_KEY || '';
+  const configured = Boolean(apiKey && !/^your[-_]/i.test(apiKey) && process.env.FIREBASE_PROJECT_ID && !/^your[-_]/i.test(process.env.FIREBASE_PROJECT_ID));
   res.json({
-    apiKey: process.env.FIREBASE_API_KEY,
+    apiKey,
     authDomain: process.env.FIREBASE_AUTH_DOMAIN,
     databaseURL: process.env.FIREBASE_DATABASE_URL,
     projectId: process.env.FIREBASE_PROJECT_ID,
     storageBucket: process.env.FIREBASE_STORAGE_BUCKET,
     messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID,
-    appId: process.env.FIREBASE_APP_ID
+    appId: process.env.FIREBASE_APP_ID,
+    configured
   });
 });
 
