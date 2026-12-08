@@ -3,6 +3,36 @@
 let currentSeatingClassId = null;
 let seatingListener = null;
 let seatingViewMode = ''; // 'both-fit' | 'both-wide' | 'aisle-1' | 'aisle-2'
+let seatingSearchQuery = '';
+let seatingQuickPickUid = '';
+let seatingSwapMode = false;
+let seatingSwapFirst = null; // { aisle, row, col, uid, seatKey }
+
+function filterSeatingByStudent(q = '') {
+  seatingSearchQuery = String(q || '').trim().toLowerCase();
+  document.querySelectorAll('#seating-content .seat-cell').forEach(cell => {
+    const nameHay = (cell.dataset.hay || '').toLowerCase();
+    cell.classList.toggle('search-hit', Boolean(seatingSearchQuery && nameHay.includes(seatingSearchQuery)));
+  });
+}
+
+function selectQuickPickStudentForSeat(uid) {
+  seatingSwapMode = false;
+  seatingSwapFirst = null;
+  seatingQuickPickUid = seatingQuickPickUid === uid ? '' : uid;
+  if (currentSeatingClassId && allClasses[currentSeatingClassId]) {
+    renderSeatingMap(allClasses[currentSeatingClassId]);
+  }
+}
+
+function toggleSeatingSwapMode() {
+  seatingQuickPickUid = '';
+  seatingSwapMode = !seatingSwapMode;
+  seatingSwapFirst = null;
+  if (currentSeatingClassId && allClasses[currentSeatingClassId]) {
+    renderSeatingMap(allClasses[currentSeatingClassId]);
+  }
+}
 
 function getActiveSeatingViewMode() {
   if (seatingViewMode) return seatingViewMode;
@@ -94,6 +124,28 @@ function renderSeatingMap(cls) {
       ? 'mode-both-wide'
       : 'mode-single';
 
+  const totalSeats = map.aisle1.rows * map.aisle1.cols + map.aisle2.rows * map.aisle2.cols;
+  const seatedUids = new Set();
+  for (let a = 1; a <= 2; a++) {
+    const conf = a === 1 ? map.aisle1 : map.aisle2;
+    for (let r = 0; r < conf.rows; r++) {
+      for (let c = 0; c < conf.cols; c++) {
+        const sk = `d${a}_r${r}_c${c}`;
+        const seat = map.seats[sk] || (a === 1 ? map.seats[`r${r}_c${c}`] : null);
+        if (seat?.uid && allUsers[seat.uid]) seatedUids.add(seat.uid);
+      }
+    }
+  }
+  const classStudentUids = typeof getValidClassStudentUids === 'function'
+    ? getValidClassStudentUids(cls)
+    : Object.keys(cls.students || {}).filter(uid => Boolean(allUsers[uid]));
+  const unassignedStudents = sortUsersAZ(
+    classStudentUids.filter(uid => !seatedUids.has(uid)).map(uid => allUsers[uid]).filter(Boolean)
+  );
+  if (seatingQuickPickUid && seatedUids.has(seatingQuickPickUid)) {
+    seatingQuickPickUid = '';
+  }
+
   let aislesHtml = '';
   if (mode === 'aisle-1') {
     aislesHtml = renderAisleGrid(1, 'Dãy 1 (Trái)', map.aisle1, map.seats, staff, mode);
@@ -107,8 +159,8 @@ function renderSeatingMap(cls) {
 
   let html = `
     <div class="seating-legend">
-      <div class="legend-item"><div class="legend-box" style="background:#E3F2FD;border:2px solid var(--primary-light)"></div> Có HS</div>
-      <div class="legend-item"><div class="legend-box" style="background:var(--bg);border:2px solid var(--border)"></div> Chỗ trống</div>
+      <div class="legend-item"><div class="legend-box" style="background:#E3F2FD;border:2px solid var(--primary-light)"></div> Có HS (${seatedUids.size}/${classStudentUids.length})</div>
+      <div class="legend-item"><div class="legend-box" style="background:var(--bg);border:2px solid var(--border)"></div> Chỗ trống (${Math.max(0, totalSeats - seatedUids.size)})</div>
       ${staff ? '<div class="legend-item"><div class="legend-box" style="background:#FFF8E1;border:2px solid var(--secondary)"></div> Đang chọn</div>' : ''}
       <span style="margin-left:auto;color:var(--text-secondary);font-size:12px">
         ${rmIcon('ruler', 13)} Dãy 1: ${map.aisle1.rows}×${map.aisle1.cols} &nbsp;|&nbsp; Dãy 2: ${map.aisle2.rows}×${map.aisle2.cols}
@@ -129,9 +181,38 @@ function renderSeatingMap(cls) {
         <button type="button" class="seating-mode-btn ${mode === 'aisle-2' ? 'active' : ''}" onclick="setSeatingViewMode('aisle-2')">
           <i class="fas fa-columns"></i> Dãy 2
         </button>
+        ${staff ? `
+          <button type="button" class="seating-mode-btn ${seatingSwapMode ? 'active' : ''}" onclick="toggleSeatingSwapMode()" title="Bấm 2 ghế liên tiếp để đổi chỗ">
+            <i class="fas fa-exchange-alt"></i> ${seatingSwapMode ? 'Đang bật Đổi chỗ' : 'Đổi chỗ 2 bạn'}
+          </button>
+        ` : ''}
       </div>
-      <small class="text-muted">${mode === 'both-fit' ? 'Nhấn vào ghế bất kỳ để xem chi tiết / gán chỗ' : mode === 'both-wide' ? 'Vuốt ngang để xem đầy đủ 2 dãy' : 'Đang phóng to từng dãy'}</small>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input type="text" id="seating-search-q" class="form-input" style="padding:6px 10px;width:165px" value="${escapeHtml(seatingSearchQuery)}" placeholder="Tìm vị trí học sinh..." oninput="filterSeatingByStudent(this.value)"/>
+      </div>
     </div>
+
+    ${staff && unassignedStudents.length > 0 ? `
+      <div class="seating-unassigned-bar">
+        <div style="font-size:12px;font-weight:700;color:#1E3A8A;margin-bottom:6px">
+          ${rmIcon('student', 13)} Chưa có chỗ ngồi (${unassignedStudents.length}) — bấm tên bạn rồi bấm trực tiếp vào ghế trên sơ đồ:
+        </div>
+        <div class="unassigned-chips-wrap">
+          ${unassignedStudents.map(u => `
+            <button type="button" class="unassigned-chip ${seatingQuickPickUid === u.uid ? 'active' : ''}" onclick="selectQuickPickStudentForSeat('${u.uid}')">
+              ${escapeHtml(u.fullName || u.email)}
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    ` : ''}
+
+    ${seatingSwapMode ? `
+      <div class="admin-notice" style="margin-bottom:12px">
+        <i class="fas fa-exchange-alt"></i>
+        <span>${seatingSwapFirst ? `Đã chọn ghế 1 (${seatingSwapFirst.label}). Hãy bấm vào ghế thứ 2 để hoán đổi!` : 'Chế độ Đổi chỗ nhanh: Bấm vào ghế thứ nhất rồi bấm vào ghế thứ hai để đổi vị trí.'}</span>
+      </div>
+    ` : ''}
 
     <div class="classroom-map">
       <div class="classroom-stage ${stageClass}">
@@ -150,16 +231,17 @@ function renderSeatingMap(cls) {
     html += `
       <div class="admin-section" style="margin-top:16px">
         <div class="admin-section-header">
-          <div class="admin-section-title"><i class="fas fa-users-cog"></i> Quản lý vị trí & Điểm theo sơ đồ</div>
+          <div class="admin-section-title"><i class="fas fa-users-cog"></i> Quản lý vị trí &amp; Điểm theo sơ đồ</div>
         </div>
         <div id="seat-assignment-panel">
-          <p class="text-muted">Nhấn vào bất kỳ ô ghế nào trên sơ đồ để gán học sinh hoặc mở bảng điểm của học sinh đó.</p>
+          <p class="text-muted">Nhấn vào bất kỳ ô ghế nào trên sơ đồ để gán học sinh, đổi chỗ hoặc mở bảng điểm của học sinh đó.</p>
         </div>
       </div>
     `;
   }
 
   document.getElementById('seating-content').innerHTML = html;
+  if (seatingSearchQuery) filterSeatingByStudent(seatingSearchQuery);
 }
 
 function renderAisleGrid(aisleNum, title, aisleConf, seats, staff, mode = 'both-wide') {
@@ -190,8 +272,11 @@ function renderAisleGrid(aisleNum, title, aisleConf, seats, staff, mode = 'both-
           ? `openSeatStudentModal('${uid}', ${aisleNum}, ${r}, ${c})`
           : 'return';
 
-      html += `<div class="seat-cell ${uid ? 'occupied' : 'empty'}"
+      const isSwapSel = Boolean(seatingSwapFirst && seatingSwapFirst.seatKey === seatKey);
+      const hay = user ? escapeHtml(`${user.fullName || ''} ${user.nickname || ''} ${user.email || ''}`) : '';
+      html += `<div class="seat-cell ${uid ? 'occupied' : 'empty'} ${isSwapSel ? 'selected' : ''}"
         id="seat-${seatKey}"
+        data-hay="${hay}"
         onclick="${clickAttr}"
         title="${user ? `${escapeHtml(user.fullName || user.email)}${user.classRole ? ` (${escapeHtml(getClassRoleLabel(user.classRole))})` : ''}` : `Dãy ${aisleNum} - Hàng ${r + 1}, Cột ${c + 1}`}">
         <span class="seat-num">${coordLabel}</span>
@@ -249,9 +334,66 @@ function viewStudentGrades(uid) {
   }, 200);
 }
 
-function adminClickSeat(aisle, row, col, seatKey, currentUid) {
+async function adminClickSeat(aisle, row, col, seatKey, currentUid) {
   const cls = allClasses[currentSeatingClassId];
   if (!cls) return;
+
+  if (seatingQuickPickUid) {
+    const pickedUid = seatingQuickPickUid;
+    seatingQuickPickUid = '';
+    const res = await apiCall(`/api/class/${currentSeatingClassId}/seating-map/seat`, 'PUT', {
+      aisle, row, col, uid: pickedUid
+    });
+    if (res.success) {
+      showToast(`Đã xếp ${allUsers[pickedUid]?.fullName || 'học sinh'} vào Dãy ${aisle} H${row + 1}-C${col + 1}!`, 'success');
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+    return;
+  }
+
+  if (seatingSwapMode) {
+    const label = `Dãy ${aisle} H${row + 1}-C${col + 1}`;
+    if (!seatingSwapFirst) {
+      seatingSwapFirst = { aisle, row, col, uid: currentUid || '', seatKey, label };
+      document.querySelectorAll('.seat-cell.selected').forEach(el => el.classList.remove('selected'));
+      document.getElementById(`seat-${seatKey}`)?.classList.add('selected');
+      showToast(`Đã chọn ghế 1 (${label}). Bấm ghế 2 để đổi chỗ!`, 'info', 2200);
+      return;
+    }
+    const first = seatingSwapFirst;
+    seatingSwapFirst = null;
+    if (first.seatKey === seatKey) {
+      renderSeatingMap(cls);
+      return;
+    }
+    if (!first.uid && !currentUid) {
+      showToast('Cả hai ghế đều trống!', 'warning');
+      renderSeatingMap(cls);
+      return;
+    }
+    try {
+      if (first.uid) {
+        await apiCall(`/api/class/${currentSeatingClassId}/seating-map/seat`, 'PUT', {
+          aisle, row, col, uid: first.uid
+        });
+      }
+      if (currentUid) {
+        await apiCall(`/api/class/${currentSeatingClassId}/seating-map/seat`, 'PUT', {
+          aisle: first.aisle, row: first.row, col: first.col, uid: currentUid
+        });
+      } else {
+        await apiCall(`/api/class/${currentSeatingClassId}/seating-map/seat`, 'PUT', {
+          aisle: first.aisle, row: first.row, col: first.col, uid: null
+        });
+      }
+      showToast('Đã hoán đổi vị trí thành công!', 'success');
+    } catch {
+      showToast('Lỗi hoán đổi vị trí!', 'error');
+    }
+    return;
+  }
+
   const students = cls.students || {};
   const studentList = sortUsersAZ(Object.keys(students)
     .map(uid => allUsers[uid])

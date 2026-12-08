@@ -31,6 +31,7 @@ router.post('/register', async (req, res) => {
       studentCode: studentCode || '',
       role: 'student',
       nickname: '',
+      emailVerified: false,
       createdAt: Date.now()
     });
 
@@ -71,6 +72,7 @@ router.post('/register-admin', async (req, res) => {
       fullName,
       role: 'admin',
       nickname: '',
+      emailVerified: false,
       createdAt: Date.now()
     });
 
@@ -114,6 +116,7 @@ router.post('/register-teacher', async (req, res) => {
       fullName,
       role: 'teacher',
       nickname: '',
+      emailVerified: false,
       createdAt: Date.now()
     });
 
@@ -144,16 +147,34 @@ router.post('/verify-token', async (req, res) => {
       return res.status(403).json({ success: false, message: `Tài khoản này đã bị Admin tạm khóa!${reasonStr}` });
     }
 
-    const maintSnap = await db.ref('settings/maintenanceMode').once('value');
-    if (maintSnap.val() === true && userData.role !== 'admin') {
-      return res.status(503).json({ success: false, message: 'Hệ thống đang bảo trì bởi Admin. Vui lòng thử đăng nhập lại sau!' });
+    const settingsSnap = await db.ref('settings').once('value');
+    const settingsVal = settingsSnap.val() || {};
+    const isMaint = settingsVal.maintenanceMode === true &&
+      !(settingsVal.maintenanceAutoDisable === true && settingsVal.maintenanceEndAt && Date.now() >= Number(settingsVal.maintenanceEndAt));
+    if (isMaint && userData.role !== 'admin') {
+      return res.status(503).json({
+        success: false,
+        code: 'MAINTENANCE',
+        maintenanceEndAt: settingsVal.maintenanceEndAt || null,
+        message: 'Hệ thống đang bảo trì bởi Admin. Vui lòng thử đăng nhập lại sau!'
+      });
+    }
+
+    const emailVerified = Boolean(decoded.email_verified);
+    if (settingsVal.requireEmailVerification === true && userData.role !== 'admin' && !emailVerified) {
+      return res.status(403).json({
+        success: false,
+        code: 'EMAIL_NOT_VERIFIED',
+        email: decoded.email || userData.email || '',
+        message: 'Admin đang bật yêu cầu xác minh email! Vui lòng mở hộp thư hoặc bấm "Gửi lại email xác minh" rồi thử đăng nhập lại.'
+      });
     }
 
     const nowTs = Date.now();
     const userAgent = (req.headers['user-agent'] || 'Unknown').toString().slice(0, 120);
     const ip = req.ip || req.connection?.remoteAddress || '';
 
-    // Ghi nhật ký đăng nhập vào hồ sơ bảo mật cá nhân (giữ 15 lần gần nhất)
+    // Ghi nhật ký đăng nhập vào hồ sơ bảo mật cá nhân (giữ 15 lần gần nhất) & đồng bộ emailVerified
     try {
       const histSnap = await db.ref(`users/${decoded.uid}/securityHistory`).once('value');
       const existing = Object.entries(histSnap.val() || {})
@@ -169,12 +190,13 @@ router.post('/verify-token', async (req, res) => {
         device: userAgent,
         timestamp: nowTs
       });
-      await db.ref(`users/${decoded.uid}/lastLoginAt`).set(nowTs);
+      await db.ref(`users/${decoded.uid}`).update({ lastLoginAt: nowTs, emailVerified });
     } catch {}
 
     req.session.user = {
       uid: decoded.uid,
       email: decoded.email,
+      emailVerified,
       role: userData.role,
       fullName: userData.fullName,
       nickname: userData.nickname || '',
@@ -199,11 +221,58 @@ router.post('/verify-token', async (req, res) => {
 });
 
 // Lấy thông tin session hiện tại
-router.get('/me', (req, res) => {
+router.get('/me', async (req, res) => {
   if (req.session.user) {
+    try {
+      const fbUser = await getAuth().getUser(req.session.user.uid).catch(() => null);
+      if (fbUser) {
+        const verified = Boolean(fbUser.emailVerified);
+        if (req.session.user.emailVerified !== verified) {
+          req.session.user.emailVerified = verified;
+          await getDB().ref(`users/${req.session.user.uid}/emailVerified`).set(verified).catch(() => {});
+        }
+      }
+    } catch {}
     res.json({ success: true, user: req.session.user });
   } else {
     res.status(401).json({ success: false, message: 'Chưa đăng nhập' });
+  }
+});
+
+// Đồng bộ trạng thái xác minh email sau khi người dùng xác nhận trong hộp thư
+router.post('/sync-email-verified', async (req, res) => {
+  try {
+    const auth = getAuth();
+    const db = getDB();
+    let uid = req.session?.user?.uid || '';
+    let emailVerified = false;
+
+    if (req.body?.idToken) {
+      const decoded = await auth.verifyIdToken(req.body.idToken);
+      uid = decoded.uid;
+      emailVerified = Boolean(decoded.email_verified);
+    } else if (uid) {
+      const fbUser = await auth.getUser(uid);
+      emailVerified = Boolean(fbUser.emailVerified);
+    } else {
+      return res.status(401).json({ success: false, message: 'Chưa đăng nhập!' });
+    }
+
+    await db.ref(`users/${uid}/emailVerified`).set(emailVerified);
+    if (emailVerified) {
+      await db.ref(`users/${uid}/securityHistory`).push({
+        action: 'Xác minh địa chỉ email thành công',
+        ip: req.ip || '',
+        device: (req.headers['user-agent'] || '').toString().slice(0, 120),
+        timestamp: Date.now()
+      }).catch(() => {});
+    }
+    if (req.session?.user && req.session.user.uid === uid) {
+      req.session.user.emailVerified = emailVerified;
+    }
+    res.json({ success: true, emailVerified });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
   }
 });
 

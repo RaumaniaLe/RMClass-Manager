@@ -27,6 +27,70 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 });
 
+let windowPendingVerifyUser = null;
+
+async function handlePendingVerificationSend() {
+  try {
+    const u = windowPendingVerifyUser || firebaseAuth?.currentUser;
+    if (!u) {
+      showToast('Vui lòng bấm Đăng nhập trước rồi chọn Gửi lại email xác minh!', 'warning');
+      return;
+    }
+    await u.sendEmailVerification();
+    showToast(`Đã gửi link xác minh tới ${u.email}! Hãy kiểm tra Hộp thư đến (và mục Spam) rồi bấm link trong email.`, 'success', 6000);
+  } catch (err) {
+    showToast('Không thể gửi email xác minh: ' + (err.message || err.code || ''), 'error');
+  }
+}
+
+async function sendVerificationEmailClient(fbUserArg = null) {
+  try {
+    const u = fbUserArg || firebaseAuth?.currentUser;
+    if (!u) {
+      showToast('Phiên Firebase chưa sẵn sàng. Bạn hãy đăng xuất rồi đăng nhập lại hoặc nhờ Admin gửi link!', 'warning');
+      return;
+    }
+    await u.sendEmailVerification();
+    showToast(`Đã gửi email xác minh tới ${u.email}! Mở hộp thư (hoặc thư rác) và bấm liên kết xác nhận.`, 'success', 6000);
+  } catch (err) {
+    let msg = err.message || 'Gửi email xác minh thất bại!';
+    if (err.code === 'auth/too-many-requests') msg = 'Bạn vừa yêu cầu gửi quá nhanh, vui lòng đợi 1–2 phút rồi thử lại!';
+    showToast(msg, 'error');
+  }
+}
+
+async function syncMyEmailVerificationStatus() {
+  try {
+    const u = firebaseAuth?.currentUser || windowPendingVerifyUser;
+    let idToken = '';
+    if (u) {
+      await u.reload();
+      idToken = await u.getIdToken(true);
+    }
+    const res = await apiCall('/api/auth/sync-email-verified', 'POST', idToken ? { idToken } : {});
+    if (res.success && res.emailVerified) {
+      if (currentUser) {
+        currentUser.emailVerified = true;
+        if (allUsers[currentUser.uid]) allUsers[currentUser.uid].emailVerified = true;
+      }
+      showToast('Xác minh Email thành công! Tài khoản đã được đánh dấu hợp lệ.', 'success');
+      if (typeof renderEmailVerificationBanner === 'function') renderEmailVerificationBanner();
+      if (typeof loadAccountSecurityActivity === 'function' && document.getElementById('settings-security-activity')) {
+        loadAccountSecurityActivity();
+      }
+      if (typeof updateAccountSettingsVerifyBadge === 'function') updateAccountSettingsVerifyBadge(true);
+      return true;
+    } else if (res.success) {
+      showToast('Email vẫn chưa được xác nhận. Hãy mở mail từ Firebase và bấm liên kết rồi kiểm tra lại!', 'warning', 5000);
+    } else {
+      showToast('Lỗi: ' + (res.message || 'Không kiểm tra được!'), 'error');
+    }
+  } catch (err) {
+    showToast('Lỗi kiểm tra trạng thái email: ' + (err.message || ''), 'error');
+  }
+  return false;
+}
+
 // Đăng nhập (có lưu đăng nhập)
 async function handleLogin() {
   const email = document.getElementById('login-email').value.trim();
@@ -63,9 +127,22 @@ async function handleLogin() {
 
     const data = await res.json();
     if (data.success) {
+      windowPendingVerifyUser = null;
       localStorage.setItem('rememberLogin', rememberMe ? '1' : '0');
       currentUser = data.user;
       await onUserLoggedIn(data.user);
+    } else if (data.code === 'EMAIL_NOT_VERIFIED') {
+      windowPendingVerifyUser = cred.user;
+      errEl.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:8px;width:100%">
+          <span>${data.message}</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn-primary btn-sm" onclick="handlePendingVerificationSend()"><i class="fas fa-envelope"></i> Gửi email xác minh</button>
+            <button type="button" class="btn-success btn-sm" onclick="syncMyEmailVerificationStatus().then(ok => { if(ok) handleLogin(); })"><i class="fas fa-sync"></i> Đã xác minh — Đăng nhập</button>
+          </div>
+        </div>
+      `;
+      errEl.style.display = 'flex';
     } else {
       errEl.textContent = data.message;
       errEl.style.display = 'flex';

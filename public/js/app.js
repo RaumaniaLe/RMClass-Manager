@@ -419,15 +419,177 @@ window.addEventListener('online', () => {
   showToast('Đã khôi phục kết nối mạng!', 'success');
 });
 
-// ===== QUẢN LÝ CÔNG TẮC HỆ THỐNG REAL-TIME & TRANG THÔNG BÁO BẢO TRÌ / KHÓA (1.4.4) =====
+// ===== QUẢN LÝ CÔNG TẮC HỆ THỐNG REAL-TIME, BỘ ĐẾM BẢO TRÌ & TRANG THÔNG BÁO =====
 let systemSettings = {
   allowStudentGradeInput: true,
   lockChat: false,
   lockForum: false,
   lockPrivilegedRegister: false,
-  maintenanceMode: false
+  requireEmailVerification: false,
+  maintenanceMode: false,
+  maintenanceEndAt: null,
+  maintenanceAutoDisable: false,
+  maintenanceMessage: ''
 };
 let settingsRealtimeBound = false;
+let maintCountdownTimer = null;
+let maintAutoRetried = false;
+
+function formatCountdownMs(ms) {
+  const totalSec = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(totalSec / 86400);
+  const hrs = Math.floor((totalSec % 86400) / 3600);
+  const mins = Math.floor((totalSec % 3600) / 60);
+  const secs = totalSec % 60;
+  const hhmmss = `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  return days > 0 ? `${days} ngày ${hhmmss}` : hhmmss;
+}
+
+function syncMaintenanceCountdownUI() {
+  const overlayBox = document.getElementById('maint-countdown-box');
+  const noteEl = document.getElementById('maint-custom-note');
+  const adminTimerEl = document.getElementById('admin-maint-countdown');
+  const maintOn = Boolean(systemSettings.maintenanceMode);
+  const endAt = Number(systemSettings.maintenanceEndAt || 0);
+
+  if (noteEl) {
+    if (systemSettings.maintenanceMessage) {
+      noteEl.innerHTML = `${escapeHtml(systemSettings.maintenanceMessage)}`;
+    } else {
+      noteEl.innerHTML = 'Quản trị viên hiện đang bật <strong>Chế độ Bảo trì</strong> để cập nhật và tối ưu <strong>RMClass Manager</strong>. Toàn bộ chức năng tạm dừng đối với người dùng thông thường, vui lòng quay lại sau ít phút!';
+    }
+  }
+
+  if (!maintOn) {
+    maintAutoRetried = false;
+    if (maintCountdownTimer) {
+      clearInterval(maintCountdownTimer);
+      maintCountdownTimer = null;
+    }
+    if (overlayBox) overlayBox.classList.add('hidden');
+    if (adminTimerEl) adminTimerEl.textContent = '';
+    return;
+  }
+
+  const remainingMs = endAt ? endAt - Date.now() : 0;
+  const etaStr = endAt ? new Date(endAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '';
+
+  if (overlayBox) {
+    if (endAt > 0) {
+      overlayBox.classList.remove('hidden');
+      if (remainingMs > 0) {
+        overlayBox.innerHTML = `
+          <div class="maint-timer-label">${rmIcon('clock', 15)} Thời gian bảo trì dự kiến còn lại</div>
+          <div class="maint-timer-digits">${formatCountdownMs(remainingMs)}</div>
+          <div class="maint-timer-eta">Dự kiến mở lại lúc <strong>${escapeHtml(etaStr)}</strong>${systemSettings.maintenanceAutoDisable ? ' • Tự động mở lại khi hết giờ' : ''}</div>
+        `;
+      } else {
+        overlayBox.innerHTML = `
+          <div class="maint-timer-label">${rmIcon('refresh', 15)} Đã đến giờ dự kiến hoàn tất bảo trì</div>
+          <div class="maint-timer-digits">00:00:00</div>
+          <div class="maint-timer-eta">Hệ thống đang kiểm tra kết nối mở lại...</div>
+        `;
+        if (!maintAutoRetried && currentUser?.role !== 'admin') {
+          maintAutoRetried = true;
+          setTimeout(() => { retryFromMaintenance(); }, 1000);
+        }
+      }
+    } else {
+      overlayBox.classList.add('hidden');
+    }
+  }
+
+  if (adminTimerEl) {
+    if (endAt > 0 && remainingMs > 0) {
+      adminTimerEl.innerHTML = `Còn lại: <strong>${formatCountdownMs(remainingMs)}</strong> (mở lúc ${escapeHtml(etaStr)})${systemSettings.maintenanceAutoDisable ? ' • Tự mở lại' : ''}`;
+    } else if (endAt > 0) {
+      adminTimerEl.innerHTML = `Đã hết thời gian hẹn giờ lúc ${escapeHtml(etaStr)}`;
+    } else {
+      adminTimerEl.textContent = 'Toàn bộ người dùng khác đang thấy trang bảo trì (chưa đặt bộ đếm).';
+    }
+  }
+}
+
+function ensureMaintenanceTimerLoop() {
+  syncMaintenanceCountdownUI();
+  if (systemSettings.maintenanceMode && !maintCountdownTimer) {
+    maintCountdownTimer = setInterval(syncMaintenanceCountdownUI, 1000);
+  }
+}
+
+function openMaintenanceTimerModal() {
+  if (!isAdmin()) return;
+  const msgVal = systemSettings.maintenanceMessage || '';
+  const autoOn = Boolean(systemSettings.maintenanceAutoDisable);
+  openModal(`
+    <div class="modal-title">${rmIcon('clock', 18)} Bộ Đếm Thời Gian Bảo Trì</div>
+    <p class="text-muted" style="margin-bottom:12px">Đặt thời lượng đếm ngược để học sinh, giáo viên biết rõ lúc nào hệ thống mở lại (có thể chọn tự động tắt bảo trì khi hết giờ).</p>
+    <div class="form-group">
+      <label>Chọn nhanh thời gian bảo trì</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('maint-timer-mins').value=10">10 phút</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('maint-timer-mins').value=15">15 phút</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('maint-timer-mins').value=30">30 phút</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('maint-timer-mins').value=60">1 giờ</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('maint-timer-mins').value=120">2 giờ</button>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Thời lượng đếm ngược (phút)</label>
+      <input type="number" id="maint-timer-mins" class="form-input" min="1" max="10080" value="15"/>
+    </div>
+    <div class="form-group">
+      <label>Thông báo bảo trì hiển thị (tùy chọn)</label>
+      <input type="text" id="maint-timer-msg" class="form-input" maxlength="260" value="${escapeHtml(msgVal)}" placeholder="VD: Đang nâng cấp bảng điểm V.1.5.1, quay lại sau 15 phút..."/>
+    </div>
+    <div class="form-group" style="display:flex;align-items:center;gap:8px">
+      <input type="checkbox" id="maint-timer-autodisable" ${autoOn ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer"/>
+      <label for="maint-timer-autodisable" style="margin:0;cursor:pointer;font-weight:600">Tự động tắt Chế độ Bảo trì khi đồng hồ về 00:00:00</label>
+    </div>
+    <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap">
+      ${systemSettings.maintenanceMode ? `<button type="button" class="btn-danger btn-sm" onclick="closeModal(); quickDisableMaintenance()">Tắt bảo trì ngay</button>` : '<span></span>'}
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        ${systemSettings.maintenanceMode && systemSettings.maintenanceEndAt ? `<button type="button" class="btn-secondary" onclick="extendMaintenanceMinutes(15)">+15 phút</button>` : ''}
+        <button type="button" class="btn-primary" onclick="saveMaintenanceTimerModal()">${rmIcon('clock', 14)} Bắt đầu đếm ngược</button>
+      </div>
+    </div>
+  `);
+}
+
+async function saveMaintenanceTimerModal() {
+  const mins = Math.max(1, Math.min(10080, Number(document.getElementById('maint-timer-mins')?.value || 15)));
+  const msg = document.getElementById('maint-timer-msg')?.value.trim() || '';
+  const autoDisable = Boolean(document.getElementById('maint-timer-autodisable')?.checked);
+  const res = await apiCall('/api/admin/settings', 'PUT', {
+    maintenanceMode: true,
+    maintenanceDurationMinutes: mins,
+    maintenanceAutoDisable: autoDisable,
+    maintenanceMessage: msg
+  });
+  if (res.success && res.settings) {
+    systemSettings = { ...systemSettings, ...res.settings };
+    if (typeof cachedAdminSettingsSnapshot !== 'undefined') cachedAdminSettingsSnapshot = systemSettings;
+    closeModal();
+    applySystemSettingsUI();
+    if (typeof renderAdminTools === 'function' && currentPageName === 'admin' && currentAdminTab === 'admin-tools') renderAdminTools();
+    showToast(`Đã bật Bảo trì hẹn giờ ${mins} phút!`, 'success');
+  } else {
+    showToast('Lỗi: ' + (res.message || 'Không lưu được bộ đếm'), 'error');
+  }
+}
+
+async function extendMaintenanceMinutes(mins = 15) {
+  const res = await apiCall('/api/admin/settings', 'PUT', { extendMaintenanceMinutes: mins });
+  if (res.success && res.settings) {
+    systemSettings = { ...systemSettings, ...res.settings };
+    if (typeof cachedAdminSettingsSnapshot !== 'undefined') cachedAdminSettingsSnapshot = systemSettings;
+    closeModal();
+    applySystemSettingsUI();
+    showToast(`Đã gia hạn bảo trì thêm ${mins} phút!`, 'success');
+  } else {
+    showToast('Lỗi: ' + (res.message || ''), 'error');
+  }
+}
 
 function renderLockedModuleHtml(iconName, title, desc, btnLabel = 'Quay về Trang chủ', btnOnclick = "navigateTo('home')") {
   return `
@@ -465,8 +627,13 @@ function bindSystemSettingsRealtime() {
       lockChat: raw.lockChat === true,
       lockForum: raw.lockForum === true,
       lockPrivilegedRegister: raw.lockPrivilegedRegister === true,
-      maintenanceMode: raw.maintenanceMode === true
+      requireEmailVerification: raw.requireEmailVerification === true,
+      maintenanceMode: raw.maintenanceMode === true,
+      maintenanceEndAt: Number(raw.maintenanceEndAt || 0) || null,
+      maintenanceAutoDisable: raw.maintenanceAutoDisable === true,
+      maintenanceMessage: raw.maintenanceMessage || ''
     };
+    maintAutoRetried = false;
     applySystemSettingsUI();
     if (prev.lockChat !== systemSettings.lockChat && currentPageName === 'chat' && typeof loadClassChat === 'function') {
       loadClassChat();
@@ -512,6 +679,7 @@ function applySystemSettingsUI() {
       adminBar.classList.add('hidden');
     }
   }
+  ensureMaintenanceTimerLoop();
 
   const updatePrivilegedGate = (noticeId, fieldsId, roleLabel) => {
     const noticeEl = document.getElementById(noticeId);
@@ -609,9 +777,10 @@ async function submitMaintenanceAdminLogin() {
 }
 
 async function quickDisableMaintenance() {
-  const res = await apiCall('/api/admin/settings', 'PUT', { maintenanceMode: false });
+  const res = await apiCall('/api/admin/settings', 'PUT', { maintenanceMode: false, maintenanceEndAt: null });
   if (res.success) {
     systemSettings.maintenanceMode = false;
+    systemSettings.maintenanceEndAt = null;
     applySystemSettingsUI();
     showToast('Đã tắt Chế độ Bảo trì! Web đã mở lại cho toàn bộ người dùng.', 'success');
     if (typeof renderAdminTools === 'function' && currentPageName === 'admin' && currentAdminTab === 'admin-tools') {
@@ -877,10 +1046,26 @@ function closeMobileMoreSheet(e) {
   }
 }
 
-// ===== ĐIỀU HƯỚNG (4 MỤC CHÍNH + SUB-PAGES) =====
+// ===== ĐIỀU HƯỚNG (4 MỤC CHÍNH + SUB-PAGES + NÚT QUAY LẠI TOÀN TRANG) =====
 const VALID_PAGES = new Set(['auth', 'home', 'grades', 'videos', 'conduct', 'seating', 'chat', 'forum', 'entertainment', 'admin', 'about', '404']);
 const PUBLIC_PAGES = new Set(['auth', 'entertainment', 'about', '404']);
+const PAGE_LABELS = {
+  auth: 'Đăng nhập',
+  home: 'Trang chủ',
+  grades: 'Bảng điểm',
+  videos: 'Video bài giảng',
+  conduct: 'Điểm trật tự',
+  seating: 'Sơ đồ lớp',
+  chat: 'Chat lớp',
+  forum: 'Diễn đàn',
+  entertainment: 'Giải trí',
+  admin: 'Quản lý',
+  about: 'Giới thiệu',
+  '404': 'Không tìm thấy'
+};
 let currentPageName = 'auth';
+let navHistoryStack = [];
+let rmHandlingPopstate = false;
 
 const PAGE_TO_HUB = {
   home: 'home',
@@ -895,12 +1080,99 @@ const PAGE_TO_HUB = {
   about: 'about'
 };
 
-function navigateTo(pageName) {
+function updateGlobalBackBar() {
+  const bar = document.getElementById('global-back-bar');
+  if (!bar) return;
+
+  if (currentPageName === 'home' || currentPageName === 'auth') {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+
+  let prevPage = null;
+  for (let i = navHistoryStack.length - 1; i >= 0; i--) {
+    const candidate = navHistoryStack[i];
+    if (candidate && candidate !== currentPageName && (currentUser || PUBLIC_PAGES.has(candidate))) {
+      prevPage = candidate;
+      break;
+    }
+  }
+  if (!prevPage) prevPage = currentUser ? 'home' : 'auth';
+  const prevLabel = PAGE_LABELS[prevPage] || 'Trang trước';
+  const curLabel = PAGE_LABELS[currentPageName] || currentPageName;
+
+  bar.classList.remove('hidden');
+  bar.innerHTML = `
+    <div class="global-back-inner">
+      <button type="button" class="btn-global-back" onclick="navigateBack()">
+        <i class="fas fa-arrow-left"></i>
+        <span>Quay lại ${escapeHtml(prevLabel)}</span>
+      </button>
+      <div class="global-back-trail">
+        <span class="global-back-current">${escapeHtml(curLabel)}</span>
+        ${currentUser && prevPage !== 'home' ? `
+          <button type="button" class="btn-global-home" onclick="navigateTo('home')" title="Về thẳng Trang chủ">
+            ${rmIcon('home', 13)} <span>Trang chủ</span>
+          </button>
+        ` : ''}
+      </div>
+    </div>
+  `;
+}
+
+function navigateBack() {
+  // Nếu đang chơi Minigame chi tiết thì quay ra danh sách Minigame trước
+  if (currentPageName === 'entertainment' && typeof activeGameSession !== 'undefined' && activeGameSession && typeof exitMinigameSession === 'function') {
+    exitMinigameSession();
+    return;
+  }
+  let target = null;
+  while (navHistoryStack.length > 0) {
+    const candidate = navHistoryStack.pop();
+    if (candidate && candidate !== currentPageName && (currentUser || PUBLIC_PAGES.has(candidate))) {
+      target = candidate;
+      break;
+    }
+  }
+  if (!target) target = currentUser ? 'home' : 'auth';
+  navigateTo(target, { isBack: true, skipHistoryState: true });
+}
+
+window.addEventListener('popstate', () => {
+  if (currentPageName === 'home' || currentPageName === 'auth') return;
+  if (rmHandlingPopstate) return;
+  rmHandlingPopstate = true;
+  try {
+    navigateBack();
+  } finally {
+    rmHandlingPopstate = false;
+  }
+});
+
+function navigateTo(pageName, opts = {}) {
   let targetPage = VALID_PAGES.has(pageName) ? pageName : '404';
   if (!currentUser && !PUBLIC_PAGES.has(targetPage)) {
     showToast('Vui lòng đăng nhập để sử dụng tính năng lớp học!', 'info');
     targetPage = 'auth';
   }
+
+  if (targetPage === 'auth') {
+    navHistoryStack = [];
+  } else if (!opts.isBack && currentPageName && currentPageName !== targetPage) {
+    const last = navHistoryStack[navHistoryStack.length - 1];
+    if (last !== currentPageName) {
+      navHistoryStack.push(currentPageName);
+      if (navHistoryStack.length > 25) navHistoryStack.shift();
+    }
+  }
+
+  if (!opts.skipHistoryState && !rmHandlingPopstate && targetPage !== currentPageName && targetPage !== 'auth') {
+    try {
+      window.history.pushState({ rmPage: targetPage }, '', '');
+    } catch {}
+  }
+
   currentPageName = targetPage;
 
   document.querySelectorAll('.page').forEach(p => {
@@ -919,6 +1191,7 @@ function navigateTo(pageName) {
       p404.classList.remove('hidden');
       p404.classList.add('active');
     }
+    updateGlobalBackBar();
     return;
   }
 
@@ -926,6 +1199,7 @@ function navigateTo(pageName) {
   const navLink = document.querySelector(`.nav-link[data-hub="${hubKey}"]`) || document.querySelector(`.nav-link[data-page="${targetPage}"]`);
   if (navLink) navLink.classList.add('active');
   renderMobileBottomNav();
+  updateGlobalBackBar();
 
   if (targetPage === '404') {
     const msgEl = document.getElementById('spa-404-msg');
@@ -945,6 +1219,7 @@ function navigateTo(pageName) {
     if (targetPage === 'entertainment' && typeof initEntertainmentPage === 'function') initEntertainmentPage();
     if (targetPage === 'admin') initAdminPage();
     if (targetPage === 'about') renderUpdateLogs();
+    window.scrollTo({ top: 0, behavior: 'auto' });
   } catch (err) {
     console.error('navigateTo error:', err);
     showToast('Phát hiện lỗi hiển thị! Bạn có thể bấm nút Sửa lỗi nhanh.', 'error');
@@ -982,9 +1257,49 @@ function renderDesktopQuoteStrip() {
   `;
 }
 
+function dismissEmailVerifyBannerTemporarily() {
+  if (currentUser?.uid) {
+    try { sessionStorage.setItem('rm_hide_verify_banner_' + currentUser.uid, '1'); } catch {}
+  }
+  const el = document.getElementById('email-verify-banner');
+  if (el) el.innerHTML = '';
+}
+
+function renderEmailVerificationBanner() {
+  const wrap = document.getElementById('email-verify-banner');
+  if (!wrap) return;
+  if (!currentUser || currentUser.emailVerified || currentUser._isOfflineSession) {
+    wrap.innerHTML = '';
+    return;
+  }
+  let hidden = false;
+  try { hidden = sessionStorage.getItem('rm_hide_verify_banner_' + currentUser.uid) === '1'; } catch {}
+  if (hidden) {
+    wrap.innerHTML = '';
+    return;
+  }
+  wrap.innerHTML = `
+    <div class="email-verify-banner">
+      <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:220px">
+        ${rmIconBadge('warning', 'amber', 20)}
+        <div>
+          <strong style="color:#92400E;font-size:13.5px;display:block">Email của bạn (${escapeHtml(currentUser.email || '')}) chưa được xác minh</strong>
+          <span style="font-size:12px;color:#78350F">Xác minh email giúp bảo vệ tài khoản khi đổi mật khẩu hoặc khi Admin bật chế độ bắt buộc xác minh.</span>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="btn-primary btn-sm" onclick="sendVerificationEmailClient()"><i class="fas fa-paper-plane"></i> Gửi email xác minh</button>
+        <button type="button" class="btn-success btn-sm" onclick="syncMyEmailVerificationStatus()"><i class="fas fa-sync"></i> Kiểm tra lại</button>
+        <button type="button" class="btn-secondary btn-sm" onclick="dismissEmailVerifyBannerTemporarily()" title="Ẩn thông báo này trong phiên hiện tại">Ẩn tạm</button>
+      </div>
+    </div>
+  `;
+}
+
 // ===== HOME =====
 function renderHome() {
   if (!currentUser) return;
+  renderEmailVerificationBanner();
   
   document.getElementById('welcome-greeting').textContent = `Chào mừng, ${currentUser.fullName || currentUser.email}!`;
   document.getElementById('welcome-sub').innerHTML =
@@ -1893,6 +2208,13 @@ async function openAccountSettings() {
           ${profile.nickname ? `<span class="nickname-badge" style="margin-left:6px">${rmIcon('tag', 11)} ${escapeHtml(profile.nickname)}</span>` : ''}
         </div>
         <div class="text-muted">${escapeHtml(currentUser.email)} &nbsp;|&nbsp; ${currentUser.role === 'admin' ? `${rmRoleIcon('admin', 12)} Admin` : currentUser.role === 'modder' ? `${rmRoleIcon('modder', 12)} Modder` : currentUser.role === 'teacher' ? `${rmRoleIcon('teacher', 12)} Giáo viên` : `${rmRoleIcon('student', 12)} Học sinh`}</div>
+        <div id="settings-email-verify-row" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px">
+          ${currentUser.emailVerified
+            ? `<span class="badge badge-success">${rmIcon('check', 11)} Email đã xác minh</span>`
+            : `<span class="badge badge-warning">${rmIcon('warning', 11)} Email chưa xác minh</span>
+               <button type="button" class="btn-primary btn-sm" style="padding:3px 9px;font-size:11.5px" onclick="sendVerificationEmailClient()"><i class="fas fa-paper-plane"></i> Gửi xác minh</button>
+               <button type="button" class="btn-success btn-sm" style="padding:3px 9px;font-size:11.5px" onclick="syncMyEmailVerificationStatus()"><i class="fas fa-sync"></i> Kiểm tra</button>`}
+        </div>
       </div>
     </div>
 
@@ -2021,6 +2343,16 @@ function updatePasswordStrengthUI(inputId, targetId) {
   `;
 }
 
+function updateAccountSettingsVerifyBadge(verified) {
+  const row = document.getElementById('settings-email-verify-row');
+  if (!row) return;
+  row.innerHTML = verified
+    ? `<span class="badge badge-success">${rmIcon('check', 11)} Email đã xác minh</span>`
+    : `<span class="badge badge-warning">${rmIcon('warning', 11)} Email chưa xác minh</span>
+       <button type="button" class="btn-primary btn-sm" style="padding:3px 9px;font-size:11.5px" onclick="sendVerificationEmailClient()"><i class="fas fa-paper-plane"></i> Gửi xác minh</button>
+       <button type="button" class="btn-success btn-sm" style="padding:3px 9px;font-size:11.5px" onclick="syncMyEmailVerificationStatus()"><i class="fas fa-sync"></i> Kiểm tra</button>`;
+}
+
 async function loadAccountSecurityActivity() {
   const box = document.getElementById('settings-security-activity');
   if (!box) return;
@@ -2031,9 +2363,14 @@ async function loadAccountSecurityActivity() {
       return;
     }
     const sec = res.security;
+    if (currentUser && typeof sec.emailVerified === 'boolean') {
+      currentUser.emailVerified = sec.emailVerified;
+      updateAccountSettingsVerifyBadge(sec.emailVerified);
+    }
     const hist = sec.history || [];
     box.innerHTML = `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <span class="badge ${sec.emailVerified ? 'badge-success' : 'badge-warning'}">${sec.emailVerified ? `${rmIcon('check', 12)} Email đã xác minh` : `${rmIcon('warning', 12)} Email chưa xác minh`}</span>
         <span class="badge badge-primary">${rmIcon('clock', 12)} Đăng nhập gần nhất: ${sec.lastLoginAt ? new Date(sec.lastLoginAt).toLocaleString('vi-VN') : 'Chưa ghi nhận'}</span>
         ${sec.tokensValidAfter ? `<span class="badge badge-warning">${rmIcon('key', 12)} Đã thu hồi phiên cũ lúc ${new Date(sec.tokensValidAfter).toLocaleTimeString('vi-VN')}</span>` : ''}
       </div>
@@ -2290,11 +2627,40 @@ function openTermsModal(section = 'all') {
   `);
 }
 
+function openAboutQrZoomModal() {
+  openModal(`
+    <div class="modal-title">${rmIcon('mobile', 18)} Mã QR Giới Thiệu RMClass Manager</div>
+    <div style="text-align:center;padding:8px 0">
+      <div class="about-qr-zoom-frame">
+        <img src="/icons/qr-about.png" alt="Mã QR Giới thiệu RMClass Manager" class="about-qr-zoom-img"/>
+      </div>
+      <p class="text-muted" style="margin:12px 0 14px">Đưa camera điện thoại hoặc Zalo lại gần để quét mã QR chia sẻ &amp; truy cập nhanh hệ thống.</p>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+        <a href="/icons/qr-about.png" download="RMClassManager-QR.png" class="btn-primary btn-sm">
+          ${rmIcon('download', 14)} Tải ảnh mã QR (.png)
+        </a>
+        <button type="button" class="btn-secondary btn-sm" onclick="closeModal()">Đóng</button>
+      </div>
+    </div>
+  `);
+}
+
 function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm"/> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
       <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">V.1.5.1</span> là hệ thống quản lý lớp học trên Web, App Máy tính 1 chạm (<code>pake-app/</code> .exe/.msi), App Android (<code>android-app/</code> .apk) và mở toàn màn hình iOS/Android dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <div class="about-qr-mini-card">
+        <img src="/icons/qr-about.png" alt="Mã QR RMClass" class="about-qr-mini-img" onclick="openAboutQrZoomModal()"/>
+        <div style="flex:1;min-width:170px">
+          <strong style="color:var(--primary-dark);display:block;margin-bottom:3px">${rmIcon('mobile', 14)} Mã QR Giới Thiệu Nhanh</strong>
+          <small class="text-muted" style="display:block;margin-bottom:8px">Quét trực tiếp hoặc bấm để phóng to / tải mã QR.</small>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn-primary btn-sm" onclick="openAboutQrZoomModal()">Phóng to QR</button>
+            <a href="/icons/qr-about.png" download="RMClassManager-QR.png" class="btn-secondary btn-sm">Tải (.png)</a>
+          </div>
+        </div>
+      </div>
       <div style="background:var(--card-surface);border:1.5px solid #C8DDF4;padding:10px 12px;border-radius:8px;margin-bottom:10px">
         <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">${rmIcon('code', 14)} Dev Team:</div>
         <div>• Leader Dev: <strong>Raumania Le^</strong></div>
@@ -2927,6 +3293,8 @@ function apiCall(url, method = 'GET', body = null) {
     }
     if (data && data.code === 'MAINTENANCE') {
       systemSettings.maintenanceMode = true;
+      if (data.maintenanceEndAt !== undefined) systemSettings.maintenanceEndAt = data.maintenanceEndAt;
+      if (data.maintenanceMessage !== undefined) systemSettings.maintenanceMessage = data.maintenanceMessage;
       applySystemSettingsUI();
     }
     if (data && (data.code === 'SESSION_REVOKED' || data.code === 'ACCOUNT_DISABLED')) {

@@ -67,11 +67,26 @@ function canReportTargetGrade(classId, targetUid) {
   return { allowed: false, isGroupLeader: false };
 }
 
+let activeGradeSubjectQuery = '';
+let activeGradeMissingOnly = false;
+let gradesRealtimeSyncTimer = null;
+
 function selectGradeStudentQuick(uid) {
   const sel = document.getElementById('grades-student-select');
   if (!sel) return;
   sel.value = uid;
   loadStudentGrades();
+}
+
+function filterGradesStudentOptions(query = '') {
+  const sel = document.getElementById('grades-student-select');
+  if (!sel) return;
+  const q = String(query || '').trim().toLowerCase();
+  Array.from(sel.options).forEach((opt, idx) => {
+    if (idx === 0) return;
+    const match = !q || (opt.textContent || '').toLowerCase().includes(q);
+    opt.hidden = !match;
+  });
 }
 
 function initGradesPage() {
@@ -95,6 +110,12 @@ async function loadGradesForClass() {
 
   const sel = document.getElementById('grades-student-select');
   sel.innerHTML = '<option value="">-- Chọn học sinh --</option>';
+
+  const stuSearch = document.getElementById('grades-student-search');
+  if (stuSearch) {
+    stuSearch.value = '';
+    stuSearch.style.display = viewableUids.length > 5 ? 'inline-block' : 'none';
+  }
 
   for (const uid of viewableUids) {
     const user = allUsers[uid];
@@ -209,13 +230,161 @@ async function loadStudentGrades() {
 
   gradesListener = listenToGrades(currentGradesClassId, uid, (gradesData) => {
     currentGradesData = gradesData || {};
-    renderGradesTable(uid, currentGradesData);
+    if (gradesRealtimeSyncTimer) clearTimeout(gradesRealtimeSyncTimer);
+    gradesRealtimeSyncTimer = setTimeout(() => {
+      const container = document.getElementById('grades-table-container');
+      const active = document.activeElement;
+      const isEditingInTable = Boolean(container && active && container.contains(active) && (active.tagName === 'INPUT' || active.tagName === 'SELECT'));
+      if (isEditingInTable && syncGradesTableInPlace(uid, currentGradesData)) {
+        return;
+      }
+      renderGradesTable(uid, currentGradesData);
+    }, 60);
   });
 }
 
 function setSemesterFilter(filter) {
   activeSemesterFilter = filter;
   renderGradesTable(currentGradesUid, currentGradesData);
+}
+
+function applyGradesSubjectFilter() {
+  activeGradeSubjectQuery = (document.getElementById('grades-subject-search')?.value || '').trim().toLowerCase();
+  activeGradeMissingOnly = Boolean(document.getElementById('grades-missing-only')?.checked);
+  document.querySelectorAll('#grades-table-container tr[data-subject-row]').forEach(tr => {
+    const name = (tr.dataset.subjectName || '').toLowerCase();
+    const isMissing = tr.dataset.missing === '1';
+    const show = (!activeGradeSubjectQuery || name.includes(activeGradeSubjectQuery)) && (!activeGradeMissingOnly || isMissing);
+    tr.style.display = show ? '' : 'none';
+  });
+}
+
+function computeGradesSummaryStats(scoreSubjects, pfSubjects, gradesData) {
+  const calcSemOverall = (sem) => {
+    const vals = scoreSubjects
+      .map(sub => (gradesData[sub.id] || {})[`ky${sem}`]?.trungBinh)
+      .filter(v => v !== null && v !== undefined && v !== '')
+      .map(Number);
+    return vals.length > 0 ? Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10 : null;
+  };
+  const avg1 = calcSemOverall(1);
+  const avg2 = calcSemOverall(2);
+  const yrVals = scoreSubjects
+    .map(sub => (gradesData[sub.id] || {}).trungBinhCaNam)
+    .filter(v => v !== null && v !== undefined && v !== '')
+    .map(Number);
+  const avgYear = yrVals.length > 0 ? Math.round((yrVals.reduce((a, b) => a + b, 0) / yrVals.length) * 10) / 10 : null;
+
+  const activeSem = activeSemesterFilter === '2' ? 2 : 1;
+  let scoreReady = 0;
+  let highSubjects = 0;
+  scoreSubjects.forEach(sub => {
+    const tb = (gradesData[sub.id] || {})[`ky${activeSem}`]?.trungBinh;
+    if (tb !== null && tb !== undefined && tb !== '') {
+      scoreReady++;
+      if (Number(tb) >= 8) highSubjects++;
+    }
+  });
+  let pfPassed = 0;
+  pfSubjects.forEach(sub => {
+    const ck = (gradesData[sub.id] || {})[`ky${activeSem}`]?.cuoiKy;
+    if (ck === 'D') pfPassed++;
+  });
+  return { avg1, avg2, avgYear, scoreReady, totalScore: scoreSubjects.length, highSubjects, pfPassed, totalPf: pfSubjects.length, activeSem };
+}
+
+function buildGradesKpiStripHtml(stats) {
+  return `
+    <div class="grades-kpi-strip" id="grades-kpi-strip">
+      <div class="grades-kpi-card">
+        <span class="grades-kpi-label">TB Học kỳ 1</span>
+        <strong class="grades-kpi-val" style="${getScoreColor(stats.avg1)}">${formatScore(stats.avg1)}</strong>
+      </div>
+      <div class="grades-kpi-card">
+        <span class="grades-kpi-label">TB Học kỳ 2</span>
+        <strong class="grades-kpi-val" style="${getScoreColor(stats.avg2)}">${formatScore(stats.avg2)}</strong>
+      </div>
+      <div class="grades-kpi-card highlight">
+        <span class="grades-kpi-label">TB Cả năm</span>
+        <strong class="grades-kpi-val" style="${getScoreColor(stats.avgYear)}">${formatScore(stats.avgYear)}</strong>
+      </div>
+      <div class="grades-kpi-card">
+        <span class="grades-kpi-label">Môn có TB (HK${stats.activeSem})</span>
+        <strong class="grades-kpi-val" style="color:var(--primary-dark)">${stats.scoreReady}/${stats.totalScore}</strong>
+      </div>
+      <div class="grades-kpi-card">
+        <span class="grades-kpi-label">Môn ≥ 8.0 (HK${stats.activeSem})</span>
+        <strong class="grades-kpi-val" style="color:#2E7D32">${stats.highSubjects}</strong>
+      </div>
+    </div>
+  `;
+}
+
+function syncGradesTableInPlace(uid, gradesData) {
+  const container = document.getElementById('grades-table-container');
+  if (!container) return false;
+  const activeEl = document.activeElement;
+  container.querySelectorAll('input[data-uid][data-subject], select[data-uid][data-subject]').forEach(el => {
+    if (el === activeEl || el.dataset.uid !== uid) return;
+    const subId = el.dataset.subject;
+    const semKey = `ky${el.dataset.sem}`;
+    const colType = el.dataset.col;
+    const idx = el.dataset.idx;
+    const subGrades = (gradesData[subId] || {})[semKey] || {};
+    const val = idx !== undefined ? (subGrades[colType]?.[Number(idx)] ?? '') : (subGrades[colType] ?? '');
+    const strVal = (val === null || val === undefined) ? '' : String(val);
+    if (el.value !== strVal) {
+      el.value = strVal;
+      if (el.tagName === 'INPUT') el.setAttribute('style', strVal ? getScoreColor(strVal) : '');
+    }
+  });
+  container.querySelectorAll('.grade-avg[data-avg-sub][data-avg-sem]').forEach(cell => {
+    const subId = cell.dataset.avgSub;
+    const sem = cell.dataset.avgSem;
+    const avg = (gradesData[subId] || {})[`ky${sem}`]?.trungBinh;
+    cell.textContent = formatScore(avg);
+    cell.setAttribute('style', getScoreColor(avg));
+  });
+  const subjects = sortSubjectsAZ(Object.values(allSubjects));
+  const scoreSubjects = subjects.filter(s => s.type === 'score');
+  const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
+  const stats = computeGradesSummaryStats(scoreSubjects, pfSubjects, gradesData);
+  [1, 2].forEach(sem => {
+    const totEl = container.querySelector(`[data-sem-overall="${sem}"]`);
+    if (totEl) {
+      const ov = sem === 1 ? stats.avg1 : stats.avg2;
+      totEl.textContent = formatScore(ov);
+      totEl.setAttribute('style', `${getScoreColor(ov)};font-size:15px`);
+    }
+  });
+  const kpiWrap = document.getElementById('grades-kpi-strip');
+  if (kpiWrap) {
+    kpiWrap.outerHTML = buildGradesKpiStripHtml(stats);
+  }
+  return true;
+}
+
+function handleGradesTableKeyNav(event) {
+  if (!event || !['Enter', 'ArrowDown', 'ArrowUp'].includes(event.key)) return;
+  const el = event.target;
+  if (!el || !el.classList.contains('grade-input')) return;
+  if (el.classList.contains('student-pending-input') && event.key === 'Enter') return;
+  event.preventDefault();
+  const td = el.closest('td');
+  const tr = td?.closest('tr');
+  if (!td || !tr) return;
+  const colIdx = Array.from(tr.children).indexOf(td);
+  if (event.key === 'Enter') el.blur();
+  const dir = event.key === 'ArrowUp' ? 'previousElementSibling' : 'nextElementSibling';
+  let sibling = tr[dir];
+  while (sibling && sibling.style.display === 'none') sibling = sibling[dir];
+  if (sibling && colIdx >= 0) {
+    const targetInput = sibling.children[colIdx]?.querySelector('input.grade-input');
+    if (targetInput) {
+      targetInput.focus();
+      targetInput.select();
+    }
+  }
 }
 
 function renderGradesTable(uid, gradesData) {
@@ -235,12 +404,22 @@ function renderGradesTable(uid, gradesData) {
 
   const scoreSubjects = subjects.filter(s => s.type === 'score');
   const pfSubjects = subjects.filter(s => s.type === 'pass_fail');
+  const stats = computeGradesSummaryStats(scoreSubjects, pfSubjects, gradesData);
 
-  let html = `
-    <div class="semester-tabs no-print">
-      <button class="semester-tab ${activeSemesterFilter === 'all' ? 'active' : ''}" onclick="setSemesterFilter('all')">${rmIcon('subjects', 14)} Tất cả (HK1 + HK2 + Cả năm)</button>
-      <button class="semester-tab ${activeSemesterFilter === '1' ? 'active' : ''}" onclick="setSemesterFilter('1')">${rmIcon('semester', 14)} Chỉ Học kỳ 1</button>
-      <button class="semester-tab ${activeSemesterFilter === '2' ? 'active' : ''}" onclick="setSemesterFilter('2')">${rmIcon('semester', 14)} Chỉ Học kỳ 2</button>
+  let html = buildGradesKpiStripHtml(stats);
+  html += `
+    <div class="grades-toolbar no-print">
+      <div class="semester-tabs" style="margin:0">
+        <button class="semester-tab ${activeSemesterFilter === 'all' ? 'active' : ''}" onclick="setSemesterFilter('all')">${rmIcon('subjects', 14)} Tất cả (HK1 + HK2 + Cả năm)</button>
+        <button class="semester-tab ${activeSemesterFilter === '1' ? 'active' : ''}" onclick="setSemesterFilter('1')">${rmIcon('semester', 14)} Chỉ Học kỳ 1</button>
+        <button class="semester-tab ${activeSemesterFilter === '2' ? 'active' : ''}" onclick="setSemesterFilter('2')">${rmIcon('semester', 14)} Chỉ Học kỳ 2</button>
+      </div>
+      <div class="grades-filter-bar">
+        <input type="text" id="grades-subject-search" class="form-input" style="padding:7px 11px;min-width:170px" value="${escapeHtml(activeGradeSubjectQuery)}" placeholder="Tìm môn học..." oninput="applyGradesSubjectFilter()"/>
+        <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;cursor:pointer;white-space:nowrap">
+          <input type="checkbox" id="grades-missing-only" ${activeGradeMissingOnly ? 'checked' : ''} onchange="applyGradesSubjectFilter()"/> Chưa đủ TB
+        </label>
+      </div>
     </div>
   `;
 
@@ -252,7 +431,7 @@ function renderGradesTable(uid, gradesData) {
       <div class="semester-card">
         <div class="semester-banner">
           <h3>${rmIcon('semester', 16)} ${sem === 1 ? 'HỌC KỲ 1' : 'HỌC KỲ 2'}</h3>
-          <span class="badge badge-primary">Hệ số: TX & Dự phòng (×1) | GK (×2) | CK (×3) | Điểm cộng (+ trực tiếp vào TB)</span>
+          <span class="badge badge-primary">Hệ số: TX &amp; Dự phòng (×1) | GK (×2) | CK (×3) | Điểm + (cộng thẳng TB)</span>
         </div>
     `;
 
@@ -274,14 +453,15 @@ function renderGradesTable(uid, gradesData) {
   }
 
   container.innerHTML = html;
+  applyGradesSubjectFilter();
 }
 
 function buildVerticalScoreTable(subjects, gradesData, uid, sem, staff, isSelfStudent) {
   const canReport = canReportTargetGrade(currentGradesClassId, uid).allowed;
-  let html = `<div class="grades-wrapper"><table class="grades-table">
+  let html = `<div class="grades-wrapper"><table class="grades-table" onkeydown="handleGradesTableKeyNav(event)">
     <thead>
       <tr>
-        <th style="text-align:left;padding-left:12px;min-width:150px">Môn học</th>
+        <th style="text-align:left;padding-left:12px;min-width:140px">Môn học</th>
         <th>TX1</th>
         <th>TX2</th>
         <th>TX3</th>
@@ -300,11 +480,13 @@ function buildVerticalScoreTable(subjects, gradesData, uid, sem, staff, isSelfSt
     const sc = sub[`semester${sem}`] || {};
     const txMax = sc.thuongXuyen || 0;
     const subGrades = (gradesData[sub.id] || {})[`ky${sem}`] || {};
+    const avg = subGrades.trungBinh;
+    const isMissing = avg === null || avg === undefined || avg === '' ? '1' : '0';
     const reportBtn = canReport
       ? ` <button type="button" class="btn-icon no-print" title="Báo cáo sai điểm môn ${escapeHtml(sub.name)}" onclick="openGradeReportModal('${currentGradesClassId}', '${uid}', '${sub.id}', ${sem})" style="font-size:12px;padding:1px 4px;color:var(--danger)">${rmIcon('report', 13)}</button>`
       : '';
 
-    html += `<tr>`;
+    html += `<tr data-subject-row="1" data-subject-name="${escapeHtml(sub.name)}" data-missing="${isMissing}">`;
     html += `<td style="font-weight:700;text-align:left;padding-left:12px;white-space:nowrap">${escapeHtml(sub.name)}${reportBtn}</td>`;
 
     // 4 cột TX (môn chỉ có 2 TX thì 2 cột sau hiện "—")
@@ -334,8 +516,7 @@ function buildVerticalScoreTable(subjects, gradesData, uid, sem, staff, isSelfSt
     html += `<td>${renderScoreCell(sub.id, sem, 'cuoiKy', null, ckVal, uid, staff, isSelfStudent, 'grade-input')}</td>`;
 
     // Trung bình học kỳ
-    const avg = subGrades.trungBinh;
-    html += `<td class="grade-avg" style="${getScoreColor(avg)}">${formatScore(avg)}</td>`;
+    html += `<td class="grade-avg" data-avg-sub="${sub.id}" data-avg-sem="${sem}" style="${getScoreColor(avg)}">${formatScore(avg)}</td>`;
     html += `</tr>`;
   });
 
@@ -349,7 +530,7 @@ function buildVerticalScoreTable(subjects, gradesData, uid, sem, staff, isSelfSt
   html += `
     <tr class="total-row">
       <td colspan="10" style="text-align:right;padding-right:16px">Điểm Trung Bình chung Học kỳ ${sem}:</td>
-      <td style="${getScoreColor(overallSem)};font-size:15px">${formatScore(overallSem)}</td>
+      <td data-sem-overall="${sem}" style="${getScoreColor(overallSem)};font-size:15px">${formatScore(overallSem)}</td>
     </tr>
   `;
 
@@ -362,7 +543,7 @@ function buildVerticalPassFailTable(subjects, gradesData, uid, sem, staff, isSel
   let html = `<div class="grades-wrapper"><table class="grades-table">
     <thead>
       <tr>
-        <th style="text-align:left;padding-left:12px;min-width:150px">Môn học</th>
+        <th style="text-align:left;padding-left:12px;min-width:140px">Môn học</th>
         <th>TX1</th>
         <th>TX2</th>
         <th style="background:#1976D2">DP1</th>
@@ -377,12 +558,14 @@ function buildVerticalPassFailTable(subjects, gradesData, uid, sem, staff, isSel
     const sc = sub[`semester${sem}`] || {};
     const txMax = sc.thuongXuyen || 0;
     const subGrades = (gradesData[sub.id] || {})[`ky${sem}`] || {};
+    const ckVal = subGrades.cuoiKy ?? '';
+    const isMissing = !ckVal ? '1' : '0';
     const reportBtn = canReport
       ? ` <button type="button" class="btn-icon no-print" title="Báo cáo sai điểm môn ${escapeHtml(sub.name)}" onclick="openGradeReportModal('${currentGradesClassId}', '${uid}', '${sub.id}', ${sem})" style="font-size:12px;padding:1px 4px;color:var(--danger)">${rmIcon('report', 13)}</button>`
       : '';
 
-    html += `<tr>`;
-    html += `<td style="font-weight:700;text-align:left;padding-left:12px">${escapeHtml(sub.name)}${reportBtn}</td>`;
+    html += `<tr data-subject-row="1" data-subject-name="${escapeHtml(sub.name)}" data-missing="${isMissing}">`;
+    html += `<td style="font-weight:700;text-align:left;padding-left:12px;white-space:nowrap">${escapeHtml(sub.name)}${reportBtn}</td>`;
 
     for (let i = 0; i < 2; i++) {
       if (i < txMax) {
@@ -398,7 +581,6 @@ function buildVerticalPassFailTable(subjects, gradesData, uid, sem, staff, isSel
       html += `<td>${renderPassFailCell(sub.id, sem, 'duPhong', i, val, uid, staff, isSelfStudent)}</td>`;
     }
 
-    const ckVal = subGrades.cuoiKy ?? '';
     html += `<td>${renderPassFailCell(sub.id, sem, 'cuoiKy', null, ckVal, uid, staff, isSelfStudent)}</td>`;
 
     html += `<td><span class="${ckVal === 'D' ? 'grade-pass' : ckVal === 'CD' ? 'grade-fail' : ''}">${ckVal === 'D' ? `${rmIcon('check', 13)} Đạt` : ckVal === 'CD' ? `${rmIcon('cross', 13)} Chưa đạt` : '—'}</span></td>`;
@@ -560,11 +742,29 @@ async function saveGrade(el, isStudentSubmit = false) {
     });
     if (res.success) {
       if (res.trungBinh !== undefined) {
+        if (!currentGradesData[subjectId]) currentGradesData[subjectId] = {};
+        if (!currentGradesData[subjectId][`ky${semester}`]) currentGradesData[subjectId][`ky${semester}`] = {};
+        const semObj = currentGradesData[subjectId][`ky${semester}`];
+        if (colIndex !== null) {
+          if (!Array.isArray(semObj[colType])) semObj[colType] = [];
+          semObj[colType][colIndex] = value;
+        } else {
+          semObj[colType] = value;
+        }
+        semObj.trungBinh = res.trungBinh;
+        if (res.trungBinhCaNam !== undefined) currentGradesData[subjectId].trungBinhCaNam = res.trungBinhCaNam;
+
         const quickAvgCell = document.getElementById(`quick-avg-${uid}`);
         if (quickAvgCell) {
           quickAvgCell.textContent = formatScore(res.trungBinh);
           quickAvgCell.setAttribute('style', getScoreColor(res.trungBinh));
         }
+        const stuAvgCell = document.querySelector(`.grade-avg[data-avg-sub="${subjectId}"][data-avg-sem="${semester}"]`);
+        if (stuAvgCell) {
+          stuAvgCell.textContent = formatScore(res.trungBinh);
+          stuAvgCell.setAttribute('style', getScoreColor(res.trungBinh));
+        }
+        if (el.type === 'number') el.setAttribute('style', value !== null ? getScoreColor(value) : '');
         if (typeof refreshQuickGradeStats === 'function') refreshQuickGradeStats();
       }
       if (isStudentSubmit) {

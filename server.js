@@ -48,11 +48,40 @@ app.use(session({
   }
 }));
 
+async function resolveMaintenanceState(db, existingRaw = null) {
+  let raw = existingRaw;
+  if (!raw) {
+    const snap = await db.ref('settings').once('value');
+    raw = snap.val() || {};
+  }
+  let maintenanceMode = raw.maintenanceMode === true;
+  let maintenanceEndAt = Number(raw.maintenanceEndAt || 0) || null;
+  const maintenanceAutoDisable = raw.maintenanceAutoDisable === true;
+  const maintenanceMessage = typeof raw.maintenanceMessage === 'string' ? raw.maintenanceMessage : '';
+
+  if (maintenanceMode && maintenanceAutoDisable && maintenanceEndAt && Date.now() >= maintenanceEndAt) {
+    maintenanceMode = false;
+    maintenanceEndAt = null;
+    try {
+      await db.ref('settings').update({ maintenanceMode: false, maintenanceEndAt: null });
+    } catch {}
+  }
+
+  return {
+    raw,
+    maintenanceMode,
+    maintenanceEndAt,
+    maintenanceAutoDisable,
+    maintenanceMessage
+  };
+}
+
 // Kiểm tra khóa tài khoản, thu hồi phiên (revoke-sessions) & chế độ bảo trì ngay trên API
 app.use('/api', async (req, res, next) => {
   if (
     req.path.startsWith('/auth/logout') ||
     req.path.startsWith('/auth/verify-token') ||
+    req.path.startsWith('/auth/sync-email-verified') ||
     req.path.startsWith('/firebase-config') ||
     req.path.startsWith('/public/settings') ||
     req.path.startsWith('/ota/') ||
@@ -63,8 +92,8 @@ app.use('/api', async (req, res, next) => {
 
   try {
     const db = getDB();
-    const maintSnap = await db.ref('settings/maintenanceMode').once('value');
-    const isMaintenance = maintSnap.val() === true;
+    const maint = await resolveMaintenanceState(db);
+    const isMaintenance = maint.maintenanceMode;
 
     if (req.session?.user?.uid) {
       const uid = req.session.user.uid;
@@ -97,6 +126,8 @@ app.use('/api', async (req, res, next) => {
         return res.status(503).json({
           success: false,
           code: 'MAINTENANCE',
+          maintenanceEndAt: maint.maintenanceEndAt,
+          maintenanceMessage: maint.maintenanceMessage,
           message: 'Hệ thống đang bảo trì nâng cấp bởi Admin. Vui lòng quay lại sau ít phút!'
         });
       }
@@ -104,6 +135,8 @@ app.use('/api', async (req, res, next) => {
       return res.status(503).json({
         success: false,
         code: 'MAINTENANCE',
+        maintenanceEndAt: maint.maintenanceEndAt,
+        maintenanceMessage: maint.maintenanceMessage,
         message: 'Hệ thống đang bảo trì nâng cấp bởi Admin. Vui lòng quay lại sau ít phút!'
       });
     }
@@ -139,11 +172,12 @@ app.use('/api/lectures', lectureRoutes);
 app.use('/api/ota', appUpdateRoutes);
 app.use('/ota', appUpdateRoutes);
 
-// Trả về các cờ công tắc công khai (an toàn, chỉ boolean) cho UI Login/Khóa/Bảo trì
+// Trả về các cờ công tắc công khai (an toàn) cho UI Login/Khóa/Bảo trì
 app.get('/api/public/settings', async (req, res) => {
   try {
-    const snap = await getDB().ref('settings').once('value');
-    const raw = snap.val() || {};
+    const db = getDB();
+    const maint = await resolveMaintenanceState(db);
+    const raw = maint.raw || {};
     res.json({
       success: true,
       settings: {
@@ -151,7 +185,11 @@ app.get('/api/public/settings', async (req, res) => {
         lockChat: raw.lockChat === true,
         lockForum: raw.lockForum === true,
         lockPrivilegedRegister: raw.lockPrivilegedRegister === true,
-        maintenanceMode: raw.maintenanceMode === true
+        requireEmailVerification: raw.requireEmailVerification === true,
+        maintenanceMode: maint.maintenanceMode,
+        maintenanceEndAt: maint.maintenanceEndAt,
+        maintenanceAutoDisable: maint.maintenanceAutoDisable,
+        maintenanceMessage: maint.maintenanceMessage
       }
     });
   } catch (err) {
@@ -161,15 +199,15 @@ app.get('/api/public/settings', async (req, res) => {
 
 // Health check endpoint (dùng cho công cụ Sửa lỗi nhanh)
 app.get('/api/health', async (req, res) => {
-  let maintenanceMode = false;
+  let maint = { maintenanceMode: false, maintenanceEndAt: null };
   try {
-    const snap = await getDB().ref('settings/maintenanceMode').once('value');
-    maintenanceMode = snap.val() === true;
+    maint = await resolveMaintenanceState(getDB());
   } catch {}
   res.json({
     success: true,
-    status: maintenanceMode ? 'maintenance' : 'ok',
-    maintenanceMode,
+    status: maint.maintenanceMode ? 'maintenance' : 'ok',
+    maintenanceMode: maint.maintenanceMode,
+    maintenanceEndAt: maint.maintenanceEndAt,
     version: 'V.1.5.1',
     timestamp: Date.now()
   });

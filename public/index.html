@@ -35,9 +35,10 @@
       <div style="margin-bottom:14px"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-emblem"/></div>
       <div style="margin:0 auto 12px" data-rm-badge="maintenance:amber:30"></div>
       <h2 style="font-size:22px;font-weight:800;color:#0F172A;margin-bottom:8px">Hệ Thống Đang Bảo Trì &amp; Nâng Cấp</h2>
-      <p style="font-size:14px;color:#475569;line-height:1.6;margin-bottom:18px">
+      <p id="maint-custom-note" style="font-size:14px;color:#475569;line-height:1.6;margin-bottom:14px">
         Quản trị viên hiện đang bật <strong>Chế độ Bảo trì</strong> để cập nhật và tối ưu <strong>RMClass Manager</strong>. Toàn bộ chức năng tạm dừng đối với người dùng thông thường, vui lòng quay lại sau ít phút!
       </p>
+      <div id="maint-countdown-box" class="maint-countdown-box hidden"></div>
       <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
         <button type="button" class="btn-primary" onclick="retryFromMaintenance()"><span data-rm-icon="refresh:16"></span> Kiểm tra lại</button>
         <button type="button" class="btn-secondary" onclick="openAdminMaintenanceLoginModal()"><span data-rm-icon="crown:16"></span> Đăng nhập Admin</button>
@@ -49,8 +50,11 @@
   <!-- App Container -->
   <div id="app" style="display:none">
     <div id="admin-maintenance-bar" class="admin-maint-bar hidden">
-      <span><span data-rm-icon="warning:15"></span> <strong>CHẾ ĐỘ BẢO TRÌ ĐANG BẬT</strong> — Toàn bộ người dùng khác đang thấy trang thông báo bảo trì.</span>
-      <button type="button" class="btn-sm" style="background:white;color:#92400E;border:none;font-weight:800;padding:4px 10px;border-radius:6px;cursor:pointer" onclick="quickDisableMaintenance()">Tắt Bảo Trì Ngay</button>
+      <span><span data-rm-icon="warning:15"></span> <strong>CHẾ ĐỘ BẢO TRÌ ĐANG BẬT</strong> — <span id="admin-maint-countdown">Đang giữ chế độ bảo trì thủ công (chỉ Admin truy cập).</span></span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.2);color:white;border:1px solid rgba(255,255,255,0.5);font-weight:700;padding:4px 10px;border-radius:6px;cursor:pointer" onclick="openMaintenanceTimerModal()">Hẹn giờ / Gia hạn</button>
+        <button type="button" class="btn-sm" style="background:white;color:#92400E;border:none;font-weight:800;padding:4px 10px;border-radius:6px;cursor:pointer" onclick="quickDisableMaintenance()">Tắt Bảo Trì Ngay</button>
+      </div>
     </div>
     <div id="offline-mode-bar" class="offline-mode-bar hidden"></div>
     <!-- Navbar -->
@@ -93,6 +97,9 @@
 
     <!-- Pages -->
     <main class="main-content">
+      <!-- Global Contextual Back Bar (hiển thị trên mọi trang con/tính năng) -->
+      <div id="global-back-bar" class="global-back-bar hidden no-print"></div>
+
       <!-- Auth Page -->
       <div id="page-auth" class="page active">
         <div class="auth-container">
@@ -292,6 +299,8 @@
 
           <div id="desktop-quote-strip" class="desktop-quote-strip desktop-deco-only"></div>
 
+          <div id="email-verify-banner"></div>
+
           <div id="release-announcement-banner"></div>
 
           <!-- 4 Mục Chính (Thay thế 9 nút rải rác, gọn gàng trên cả PC & Mobile) -->
@@ -393,6 +402,7 @@
               <select id="grades-class-select" class="form-select" onchange="loadGradesForClass()">
                 <option value="">-- Chọn lớp --</option>
               </select>
+              <input type="text" id="grades-student-search" class="form-input" style="max-width:165px;padding:7px 10px;display:none" placeholder="Lọc tên HS..." oninput="filterGradesStudentOptions(this.value)"/>
               <select id="grades-student-select" class="form-select" onchange="loadStudentGrades()">
                 <option value="">-- Chọn học sinh --</option>
               </select>
@@ -588,6 +598,26 @@
               <div class="about-icon" data-rm-badge="modder:indigo:26"></div>
               <h3>Bảo Mật &amp; Phân Quyền Chặt Chẽ</h3>
               <p>Phân tách rõ quyền Admin, Giáo viên, Ban cán sự và Học sinh; bảo vệ dữ liệu điểm cá nhân và quản lý tài khoản tập trung.</p>
+            </div>
+          </div>
+
+          <!-- Mã QR Giới thiệu -->
+          <div class="about-qr-section mt-16">
+            <div class="about-qr-frame" onclick="openAboutQrZoomModal()" title="Bấm để phóng to mã QR">
+              <img src="/icons/qr-about.png" alt="Mã QR Giới thiệu RMClass Manager" class="about-qr-img"/>
+            </div>
+            <div class="about-qr-info">
+              <div class="about-qr-badge"><span data-rm-icon="mobile:14"></span> MÃ QR TRUY CẬP &amp; GIỚI THIỆU NHANH</div>
+              <h3>Quét Mã QR RMClass Manager</h3>
+              <p>Mở camera điện thoại, Zalo hoặc trình quét mã QR để truy cập và chia sẻ nhanh hệ thống cho bạn bè, giáo viên cùng lớp.</p>
+              <div class="about-qr-actions">
+                <button type="button" class="btn-primary btn-sm" onclick="openAboutQrZoomModal()">
+                  <span data-rm-icon="search:14"></span> Phóng to mã QR
+                </button>
+                <a href="/icons/qr-about.png" download="RMClassManager-QR.png" class="btn-secondary btn-sm">
+                  <span data-rm-icon="download:14"></span> Tải mã QR (.png)
+                </a>
+              </div>
             </div>
           </div>
 

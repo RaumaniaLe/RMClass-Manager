@@ -4,6 +4,22 @@ let currentConductClassId = null;
 let currentConductWeekKey = '';
 let conductListener = null;
 let lastConductData = null;
+let conductSearchQuery = '';
+let conductFilterStatus = 'all';
+
+function applyConductFilters() {
+  conductSearchQuery = (document.getElementById('conduct-search')?.value || '').trim().toLowerCase();
+  conductFilterStatus = document.getElementById('conduct-rank-filter')?.value || 'all';
+  document.querySelectorAll('#conduct-content tr[data-conduct-row]').forEach(tr => {
+    const hay = (tr.dataset.hay || '').toLowerCase();
+    const score = Number(tr.dataset.score || 100);
+    const matchText = !conductSearchQuery || hay.includes(conductSearchQuery);
+    const matchRank = conductFilterStatus === 'all'
+      || (conductFilterStatus === 'good' && score >= 90)
+      || (conductFilterStatus === 'warn' && score < 90);
+    tr.style.display = (matchText && matchRank) ? '' : 'none';
+  });
+}
 
 function initConductPage() {
   const sel = document.getElementById('conduct-class-select');
@@ -113,8 +129,35 @@ function renderConductBoard(data) {
     return;
   }
 
+  let totCount = 0;
+  let warnCount = 0;
+  let scoreSum = 0;
+  studentUids.forEach(uid => {
+    const sc = Number((summaries[uid] || { weekScore: 100 }).weekScore ?? 100);
+    scoreSum += sc;
+    if (sc >= 90) totCount++;
+    else warnCount++;
+  });
+  const classAvg = (scoreSum / studentUids.length).toFixed(1);
+
   html += `
     <div class="admin-section" style="padding:12px">
+      <div class="conduct-filter-bar">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <span class="badge badge-primary">${rmIcon('student', 12)} Sĩ số: ${studentUids.length}</span>
+          <span class="badge badge-success">${rmIcon('check', 12)} Tốt (≥90đ): ${totCount}</span>
+          <span class="badge ${warnCount ? 'badge-warning' : 'badge-success'}">${rmIcon('warning', 12)} Cần nhắc (&lt;90đ): ${warnCount}</span>
+          <span class="badge badge-primary">TB tuần lớp: ${classAvg}</span>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input type="text" id="conduct-search" class="form-input" style="width:170px;padding:6px 10px" value="${escapeHtml(conductSearchQuery)}" placeholder="Tìm tên học sinh..." oninput="applyConductFilters()"/>
+          <select id="conduct-rank-filter" class="form-select" onchange="applyConductFilters()">
+            <option value="all" ${conductFilterStatus === 'all' ? 'selected' : ''}>Tất cả học sinh</option>
+            <option value="warn" ${conductFilterStatus === 'warn' ? 'selected' : ''}>Cần nhắc nhở (&lt;90đ)</option>
+            <option value="good" ${conductFilterStatus === 'good' ? 'selected' : ''}>Đạt Tốt (≥90đ)</option>
+          </select>
+        </div>
+      </div>
       <div class="table-responsive">
       <table class="data-table">
         <thead>
@@ -140,9 +183,10 @@ function renderConductBoard(data) {
       monthRank: { label: 'Tốt', color: '#2E7D32', badge: 'badge-success' },
       logs: []
     };
+    const hay = escapeHtml(`${u.fullName || ''} ${u.nickname || ''} ${u.email || ''}`);
 
     html += `
-      <tr>
+      <tr data-conduct-row="1" data-hay="${hay}" data-score="${s.weekScore}">
         <td>
           <div style="display:flex;align-items:center;gap:8px">
             <span style="width:32px;height:32px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${renderAvatarHtml(u, 'student')}</span>
@@ -178,6 +222,7 @@ function renderConductBoard(data) {
 
   html += `</tbody></table></div></div>`;
   document.getElementById('conduct-content').innerHTML = html;
+  applyConductFilters();
 }
 
 async function logQuickConduct(uid, delta, reason, category) {

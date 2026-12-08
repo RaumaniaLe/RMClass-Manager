@@ -55,9 +55,9 @@ async function renderStaffCommandBanner() {
   const isMod = isModOrAdmin() && !isAdm;
   const roleTitle = isAdm ? `${rmRoleIcon('admin', 20)} Trung Tâm Điều Hành Admin` : isMod ? `${rmRoleIcon('modder', 20)} Bảng Điều Hành Modder` : `${rmRoleIcon('teacher', 20)} Không Gian Làm Việc Giáo Viên`;
   const roleDesc = isAdm
-    ? 'Quản trị toàn hệ thống, bật/tắt nhanh chế độ vận hành, bảo mật 3 lớp & kiểm soát tài khoản tập trung.'
+    ? 'Quản trị toàn hệ thống, bật/tắt nhanh chế độ vận hành, bộ đếm bảo trì, xác minh email & kiểm soát tài khoản tập trung.'
     : isMod
-      ? 'Hỗ trợ điều hành lớp học, ban cán sự, môn học, tài khoản Học sinh/Giáo viên và nhật ký bảo mật.'
+      ? 'Hỗ trợ điều hành lớp học, ban cán sự, môn học & xem danh sách tài khoản (Modder chỉ xem, mọi thao tác chỉnh sửa tài khoản dành riêng cho Admin).'
       : 'Nhập điểm nhanh trực quan, theo dõi tiến độ lớp học, xuất báo cáo Excel/Word & quản lý thông báo.';
 
   const s = cachedAdminSettingsSnapshot || {};
@@ -577,30 +577,46 @@ function loadGroupsForClass() {
   const cls = allClasses[classId];
   const groups = sortGroupsAZ(Object.values(cls.groups || {}));
   const students = sortUsersAZ(Object.keys(cls.students || {}).map(uid => allUsers[uid]).filter(Boolean));
+  const groupedUids = new Set();
+  groups.forEach(g => Object.keys(g.members || {}).forEach(uid => groupedUids.add(uid)));
+  const unassignedStudents = students.filter(s => !groupedUids.has(s.uid));
 
   document.getElementById('groups-content').innerHTML = `
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+      <span class="badge badge-primary">${rmIcon('student', 12)} Tổng HS lớp: ${students.length}</span>
+      <span class="badge badge-success">${rmIcon('users', 12)} Đã xếp tổ: ${groupedUids.size}</span>
+      <span class="badge ${unassignedStudents.length ? 'badge-warning' : 'badge-success'}">${rmIcon('clock', 12)} Chưa có tổ: ${unassignedStudents.length}</span>
+    </div>
     <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
       <input type="text" id="new-group-name" class="form-input" style="flex:1;min-width:180px" placeholder="Tên tổ (VD: Tổ 1, Tổ 2...)"/>
       <button class="btn-primary btn-sm" onclick="createGroup('${classId}')"><i class="fas fa-plus"></i> Thêm tổ</button>
       <button class="btn-success btn-sm" onclick="openAutoDivideGroups('${classId}')"><i class="fas fa-random"></i> Chia tổ tự động</button>
     </div>
-    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:16px">
+    ${unassignedStudents.length > 0 ? `
+      <div style="background:#FFF8E1;border:1px solid #FFE082;border-radius:10px;padding:10px 12px;margin-bottom:14px">
+        <div style="font-size:12.5px;font-weight:700;color:#92400E;margin-bottom:6px">${rmIcon('warning', 13)} Học sinh chưa được xếp vào tổ (${unassignedStudents.length}):</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          ${unassignedStudents.map(s => `<span class="badge" style="background:white;color:#78350F;border:1px solid #FDE68A">${escapeHtml(s.fullName || s.email)}</span>`).join('')}
+        </div>
+      </div>
+    ` : ''}
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px">
       ${groups.map(group => {
         const members = sortUsersAZ(Object.keys(group.members || {}).map(uid => allUsers[uid]).filter(Boolean));
         return `
           <div class="card" style="border-left:4px solid var(--primary)">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-              <strong style="font-size:15px">${rmIcon('users', 15)} ${group.name}</strong>
+              <strong style="font-size:15px">${rmIcon('users', 15)} ${escapeHtml(group.name)} <span class="badge badge-primary" style="font-size:10.5px">${members.length} HS</span></strong>
               <div style="display:flex;gap:6px">
-                <button class="btn-icon" onclick="openEditGroup('${classId}','${group.id}','${group.name}')"><i class="fas fa-edit" style="color:var(--primary)"></i></button>
+                <button class="btn-icon" onclick="openEditGroup('${classId}','${group.id}','${escapeHtml(group.name)}')"><i class="fas fa-edit" style="color:var(--primary)"></i></button>
                 <button class="btn-icon" onclick="deleteGroup('${classId}','${group.id}')"><i class="fas fa-trash" style="color:var(--danger)"></i></button>
               </div>
             </div>
-            <div style="margin-bottom:10px">
+            <div style="margin-bottom:10px;max-height:220px;overflow-y:auto">
               ${members.length === 0 ? '<p class="text-muted">Chưa có thành viên</p>' : 
                 members.map(m => `
                   <div style="display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid var(--border-light)">
-                    <span style="font-size:13px">${rmIcon('student', 13)} ${m.fullName||m.email}</span>
+                    <span style="font-size:13px">${rmIcon('student', 13)} ${escapeHtml(m.fullName||m.email)}</span>
                     <button class="btn-icon" onclick="removeMemberFromGroup('${classId}','${group.id}','${m.uid}')">
                       <i class="fas fa-times" style="color:var(--danger);font-size:12px"></i>
                     </button>
@@ -609,7 +625,7 @@ function loadGroupsForClass() {
             <div style="display:flex;gap:6px">
               <select id="add-member-${group.id}" class="form-select" style="flex:1;font-size:12px">
                 <option value="">Thêm thành viên...</option>
-                ${students.filter(s => !group.members?.[s.uid]).map(s => `<option value="${s.uid}">${s.fullName||s.email}</option>`).join('')}
+                ${students.filter(s => !group.members?.[s.uid]).map(s => `<option value="${s.uid}">${escapeHtml(s.fullName||s.email)}</option>`).join('')}
               </select>
               <button class="btn-success btn-sm" onclick="addMemberToGroup('${classId}','${group.id}')"><i class="fas fa-plus"></i></button>
             </div>
@@ -1058,32 +1074,41 @@ async function loadQuickSubjectGradeTable() {
   }
 }
 
-// ===== QUẢN LÝ TÀI KHOẢN TOÀN DIỆN (MODDER & ADMIN — 1.3.1) =====
+// ===== QUẢN LÝ TÀI KHOẢN TOÀN DIỆN (MODDER CHỈ XEM • CHỈ ADMIN CHỈNH SỬA) =====
 let selectedAccountUids = new Set();
 let lastFilteredAccounts = [];
 
 function renderAdminAccounts() {
   if (!isModOrAdmin()) {
-    document.getElementById('admin-content').innerHTML = `<div class="empty-state">${rmIconBadge('lock', 'amber', 26)}<p>Chỉ Modder hoặc Admin mới có quyền quản lý tài khoản!</p></div>`;
+    document.getElementById('admin-content').innerHTML = `<div class="empty-state">${rmIconBadge('lock', 'amber', 26)}<p>Chỉ Admin hoặc Modder mới có quyền truy cập mục tài khoản!</p></div>`;
     return;
   }
 
   selectedAccountUids.clear();
+  const canEditAccounts = isAdmin();
   const users = Object.values(allUsers);
   const stuCount = users.filter(u => u.role === 'student').length;
   const teacherCount = users.filter(u => u.role === 'teacher').length;
   const modCount = users.filter(u => u.role === 'modder').length;
   const adminCount = users.filter(u => u.role === 'admin').length;
   const lockedCount = users.filter(u => u.disabled).length;
+  const unverifiedCount = users.filter(u => !u.emailVerified).length;
 
   document.getElementById('admin-content').innerHTML = `
     <div class="admin-panel">
+      ${!canEditAccounts ? `
+        <div class="admin-notice" style="background:linear-gradient(135deg,#FFF8E1,#FFF3E0);border-color:#FFB74D;color:#92400E;margin-bottom:14px">
+          ${rmIcon('lock', 16)}
+          <span><strong>Chế độ Chỉ xem (Modder):</strong> Bạn có thể tra cứu và xuất danh sách tài khoản, nhưng không được phép tạo, sửa, khóa, đổi mật khẩu, xác minh hay xóa bất kỳ tài khoản nào trong mục Tài khoản. Các thao tác chỉnh sửa chỉ dành riêng cho <strong>Admin</strong>.</span>
+        </div>
+      ` : ''}
       <div class="admin-kpi-bar">
         <div class="admin-kpi-pill"><strong>${users.length}</strong><span>Tổng tài khoản</span></div>
         <div class="admin-kpi-pill"><strong style="color:#0277BD">${stuCount}</strong><span>${rmIcon('student', 13)} Học sinh</span></div>
         <div class="admin-kpi-pill"><strong style="color:#00796B">${teacherCount}</strong><span>${rmIcon('teacher', 13)} Giáo viên</span></div>
         <div class="admin-kpi-pill"><strong style="color:#E65100">${modCount}</strong><span>${rmIcon('modder', 13)} Modder</span></div>
         <div class="admin-kpi-pill"><strong style="color:#4A148C">${adminCount}</strong><span>${rmIcon('crown', 13)} Admin</span></div>
+        <div class="admin-kpi-pill"><strong style="color:${unverifiedCount ? '#D97706' : 'var(--success)'}">${unverifiedCount}</strong><span>${rmIcon('warning', 13)} Chưa Xác minh</span></div>
         <div class="admin-kpi-pill"><strong style="color:${lockedCount ? 'var(--danger)' : 'var(--success)'}">${lockedCount}</strong><span>${rmIcon('lock', 13)} Đang bị khóa</span></div>
       </div>
 
@@ -1091,7 +1116,7 @@ function renderAdminAccounts() {
         <div class="admin-section-header">
           <div class="admin-section-title"><i class="fas fa-user-shield"></i> Quản lý &amp; Bảo mật tài khoản</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <input type="text" id="acc-search" class="form-input" style="width:175px;padding:7px 11px" placeholder="Tìm tên, mã, email..." oninput="filterAccountsTable()"/>
+            <input type="text" id="acc-search" class="form-input" style="width:170px;padding:7px 11px" placeholder="Tìm tên, mã, email..." oninput="filterAccountsTable()"/>
             <select id="acc-role-filter" class="form-select" onchange="filterAccountsTable()">
               <option value="">Tất cả vai trò</option>
               <option value="student">Học sinh</option>
@@ -1109,6 +1134,11 @@ function renderAdminAccounts() {
               <option value="active">Hoạt động</option>
               <option value="locked">Đã khóa</option>
             </select>
+            <select id="acc-verify-filter" class="form-select" onchange="filterAccountsTable()">
+              <option value="">Tất cả xác minh</option>
+              <option value="verified">Đã xác minh Email</option>
+              <option value="unverified">Chưa xác minh Email</option>
+            </select>
             <select id="acc-sort" class="form-select" onchange="filterAccountsTable()">
               <option value="name" selected>Sắp xếp: Tên A → Z</option>
               <option value="fullname">Sắp xếp: Họ &amp; Tên A → Z</option>
@@ -1120,31 +1150,38 @@ function renderAdminAccounts() {
               <option value="60">Hiện 60</option>
               <option value="9999">Tất cả</option>
             </select>
-            <button class="btn-secondary btn-sm" onclick="exportFilteredAccountsExcel()" title="Xuất danh sách ra Excel"><i class="fas fa-file-excel" style="color:var(--success)"></i> Xuất DS</button>
-            ${isAdmin() ? `<button class="btn-success btn-sm" onclick="openAdminCreateUserModal()"><i class="fas fa-user-plus"></i> Tạo TK mới</button>` : ''}
+            <button type="button" class="btn-primary btn-sm" onclick="openExportAccountsModal()" title="Xuất danh sách tài khoản ra Excel, Word hoặc CSV">
+              ${rmIcon('download', 13)} Xuất file TK
+            </button>
+            ${canEditAccounts ? `<button type="button" class="btn-success btn-sm" onclick="openAdminCreateUserModal()"><i class="fas fa-user-plus"></i> Tạo TK mới</button>` : ''}
           </div>
         </div>
 
-        <div id="acc-bulk-bar" class="bulk-action-bar" style="display:none">
-          <strong style="font-size:13px;color:var(--primary-dark)">${rmIcon('check', 14)} Đã chọn <span id="acc-selected-count">0</span> tài khoản</strong>
-          <div style="display:flex;gap:6px;flex-wrap:wrap">
-            <button type="button" class="btn-secondary btn-sm" onclick="runBulkAccountAction('revoke')"><i class="fas fa-sign-out-alt"></i> Thu hồi phiên</button>
-            <button type="button" class="btn-secondary btn-sm" onclick="runBulkAccountAction('unlock')"><i class="fas fa-unlock"></i> Mở khóa hàng loạt</button>
-            <button type="button" class="btn-danger btn-sm" onclick="runBulkAccountAction('lock')"><i class="fas fa-lock"></i> Khóa hàng loạt</button>
-            <button type="button" class="btn-secondary btn-sm" onclick="selectedAccountUids.clear(); filterAccountsTable()">Bỏ chọn</button>
+        ${canEditAccounts ? `
+          <div id="acc-bulk-bar" class="bulk-action-bar" style="display:none">
+            <strong style="font-size:13px;color:var(--primary-dark)">${rmIcon('check', 14)} Đã chọn <span id="acc-selected-count">0</span> tài khoản</strong>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+              <button type="button" class="btn-success btn-sm" onclick="runBulkAccountAction('verify')">${rmIcon('check', 12)} Xác minh Email</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="openBulkAssignClassModal()">${rmIcon('school', 12)} Gán lớp</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="openBulkAssignRoleModal()">${rmIcon('key', 12)} Đổi vai trò</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="runBulkAccountAction('revoke')"><i class="fas fa-sign-out-alt"></i> Thu hồi phiên</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="runBulkAccountAction('unlock')"><i class="fas fa-unlock"></i> Mở khóa</button>
+              <button type="button" class="btn-danger btn-sm" onclick="runBulkAccountAction('lock')"><i class="fas fa-lock"></i> Khóa hàng loạt</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="selectedAccountUids.clear(); filterAccountsTable()">Bỏ chọn</button>
+            </div>
           </div>
-        </div>
+        ` : ''}
 
         <div class="table-responsive">
           <table class="data-table">
             <thead>
               <tr>
-                <th style="width:36px;text-align:center"><input type="checkbox" id="acc-select-all" onchange="toggleSelectAllAccounts(this.checked)"/></th>
+                ${canEditAccounts ? `<th style="width:36px;text-align:center"><input type="checkbox" id="acc-select-all" onchange="toggleSelectAllAccounts(this.checked)"/></th>` : ''}
                 <th>Tài khoản &amp; Lớp</th>
-                <th>Email &amp; Hoạt động</th>
+                <th>Email &amp; Xác minh</th>
                 <th>Vai trò</th>
                 <th>Trạng thái</th>
-                <th style="text-align:right">Thao tác bảo mật &amp; quản trị</th>
+                <th style="text-align:right">${canEditAccounts ? 'Thao tác quản trị (Admin)' : 'Chi tiết'}</th>
               </tr>
             </thead>
             <tbody id="acc-table-body"></tbody>
@@ -1162,10 +1199,14 @@ function filterAccountsTable() {
   const roleFilter = document.getElementById('acc-role-filter')?.value || '';
   const classFilter = document.getElementById('acc-class-filter')?.value || '';
   const statusFilter = document.getElementById('acc-status-filter')?.value || '';
+  const verifyFilter = document.getElementById('acc-verify-filter')?.value || '';
   const sortMode = document.getElementById('acc-sort')?.value || 'name';
   const limitVal = Number(document.getElementById('acc-limit')?.value || 30);
   const tbody = document.getElementById('acc-table-body');
   if (!tbody) return;
+
+  const currentIsAdmin = isAdmin();
+  const colSpan = currentIsAdmin ? 6 : 5;
 
   const filtered = Object.values(allUsers).filter(u => {
     if (roleFilter && u.role !== roleFilter) return false;
@@ -1173,6 +1214,8 @@ function filterAccountsTable() {
     if (classFilter && classFilter !== '__none__' && u.classId !== classFilter) return false;
     if (statusFilter === 'active' && u.disabled) return false;
     if (statusFilter === 'locked' && !u.disabled) return false;
+    if (verifyFilter === 'verified' && !u.emailVerified) return false;
+    if (verifyFilter === 'unverified' && u.emailVerified) return false;
     if (q) {
       const clsName = u.classId && allClasses[u.classId]?.name ? allClasses[u.classId].name : '';
       const hay = `${u.fullName || ''} ${u.nickname || ''} ${u.email || ''} ${u.studentCode || ''} ${clsName}`.toLowerCase();
@@ -1198,19 +1241,17 @@ function filterAccountsTable() {
   }
 
   if (visible.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="6" class="text-center text-muted" style="padding:24px">Không tìm thấy tài khoản phù hợp</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="${colSpan}" class="text-center text-muted" style="padding:24px">Không tìm thấy tài khoản phù hợp</td></tr>`;
     updateBulkAccountBar();
     return;
   }
-
-  const currentIsAdmin = isAdmin();
 
   tbody.innerHTML = visible.map(u => {
     const isSelf = u.uid === currentUser?.uid;
     const targetProtected = !currentIsAdmin && (u.role === 'admin' || u.role === 'modder');
     const clsName = u.classId && allClasses[u.classId]?.name ? allClasses[u.classId].name : '';
     const lastLoginStr = u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('vi-VN') : 'Chưa ghi nhận';
-    const selectable = !isSelf && !targetProtected;
+    const selectable = currentIsAdmin && !isSelf;
     const checked = selectable && selectedAccountUids.has(u.uid);
 
     const roleBadge = u.role === 'admin'
@@ -1221,11 +1262,17 @@ function filterAccountsTable() {
           ? `<span class="role-badge role-teacher">${rmRoleIcon('teacher', 11)} Giáo viên</span>`
           : `<span class="role-badge role-student">${rmRoleIcon('student', 11)} Học sinh</span>`;
 
+    const verifyBadge = u.emailVerified
+      ? `<span class="badge badge-success" style="font-size:10.5px">${rmIcon('check', 10)} Đã xác minh</span>`
+      : `<span class="badge badge-warning" style="font-size:10.5px">${rmIcon('warning', 10)} Chưa xác minh</span>`;
+
     return `
       <tr>
-        <td style="text-align:center">
-          ${selectable ? `<input type="checkbox" class="acc-row-cb" data-uid="${u.uid}" ${checked ? 'checked' : ''} onchange="onAccountRowSelect('${u.uid}', this.checked)"/>` : '—'}
-        </td>
+        ${currentIsAdmin ? `
+          <td style="text-align:center">
+            ${selectable ? `<input type="checkbox" class="acc-row-cb" data-uid="${u.uid}" ${checked ? 'checked' : ''} onchange="onAccountRowSelect('${u.uid}', this.checked)"/>` : '—'}
+          </td>
+        ` : ''}
         <td>
           <div style="display:flex;align-items:center;gap:8px">
             <span style="width:32px;height:32px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${renderAvatarHtml(u, 'student')}</span>
@@ -1241,7 +1288,10 @@ function filterAccountsTable() {
         </td>
         <td>
           <small style="display:block">${escapeHtml(u.email || '—')}</small>
-          <small class="text-muted" style="font-size:11px">${rmIcon('clock', 11)} ${lastLoginStr}</small>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-top:3px">
+            ${verifyBadge}
+            <small class="text-muted" style="font-size:10.5px">${rmIcon('clock', 10)} ${lastLoginStr}</small>
+          </div>
         </td>
         <td>${roleBadge}</td>
         <td>
@@ -1250,16 +1300,21 @@ function filterAccountsTable() {
             : `<span class="badge badge-success">${rmIcon('check', 11)} Hoạt động</span>`}
         </td>
         <td class="actions" style="flex-wrap:wrap">
-          ${!targetProtected ? `<button class="btn-secondary btn-sm" title="Chi tiết bảo mật &amp; phiên" onclick="openAdminAccountDetailModal('${u.uid}')"><i class="fas fa-shield-alt"></i></button>` : ''}
-          ${currentIsAdmin ? `<button class="btn-secondary btn-sm" title="Đổi tên tài khoản" onclick="openAdminRenameModal('${u.uid}')"><i class="fas fa-pen"></i> Đổi tên</button>` : ''}
-          ${(!isSelf && !targetProtected) ? `
+          ${!targetProtected ? `<button class="btn-secondary btn-sm" title="Chi tiết bảo mật &amp; phiên" onclick="openAdminAccountDetailModal('${u.uid}')"><i class="fas fa-shield-alt"></i></button>` : `<span class="text-muted" style="font-size:11.5px">Chỉ xem</span>`}
+          ${currentIsAdmin ? `
+            <button class="btn-secondary btn-sm" title="Đổi tên tài khoản" onclick="openAdminRenameModal('${u.uid}')"><i class="fas fa-pen"></i> Đổi tên</button>
+            <button class="btn-secondary btn-sm" title="${u.emailVerified ? 'Gỡ xác minh email' : 'Xác minh email ngay'}" onclick="adminToggleEmailVerified('${u.uid}', ${!u.emailVerified})">
+              <i class="fas ${u.emailVerified ? 'fa-envelope-open' : 'fa-check-circle'}" style="color:${u.emailVerified ? '#1565C0' : '#2E7D32'}"></i>
+            </button>
+          ` : ''}
+          ${(currentIsAdmin && !isSelf) ? `
             <button class="btn-secondary btn-sm" title="Đặt lại mật khẩu" onclick="openResetPasswordModal('${u.uid}')"><i class="fas fa-key"></i></button>
             <button class="btn-secondary btn-sm" title="Thu hồi phiên / Đăng xuất mọi thiết bị" onclick="adminRevokeUserSessions('${u.uid}')"><i class="fas fa-sign-out-alt"></i></button>
             <button class="btn-secondary btn-sm" title="${u.disabled ? 'Mở khóa tài khoản' : 'Khóa tài khoản'}" onclick="${u.disabled ? `toggleAccountLock('${u.uid}', false)` : `openLockAccountModal('${u.uid}')`}">
               <i class="fas ${u.disabled ? 'fa-unlock' : 'fa-lock'}"></i>
             </button>
             <button class="btn-danger btn-sm" title="Xóa tài khoản" onclick="deleteAccount('${u.uid}')"><i class="fas fa-trash"></i></button>
-          ` : (!currentIsAdmin && targetProtected ? `<span class="text-muted">Được bảo vệ</span>` : '')}
+          ` : ''}
         </td>
       </tr>
     `;
@@ -1294,45 +1349,71 @@ function updateBulkAccountBar() {
   bar.style.display = selectedAccountUids.size > 0 ? 'flex' : 'none';
 }
 
-async function runBulkAccountAction(action) {
+async function runBulkAccountAction(action, extraPayload = {}) {
+  if (!isAdmin()) {
+    showToast('Chỉ Admin mới có quyền chỉnh sửa tài khoản!', 'error');
+    return;
+  }
   const uids = Array.from(selectedAccountUids);
   if (uids.length === 0) return;
 
   const actionMeta = {
     lock: { title: `Khóa ${uids.length} tài khoản hàng loạt`, tone: 'danger', icon: 'fa-lock', msg: 'Các tài khoản được chọn sẽ bị khóa và đăng xuất ngay lập tức.' },
     unlock: { title: `Mở khóa ${uids.length} tài khoản`, tone: 'primary', icon: 'fa-unlock', msg: 'Khôi phục quyền đăng nhập cho các tài khoản đã chọn.' },
-    revoke: { title: `Thu hồi phiên ${uids.length} tài khoản`, tone: 'warning', icon: 'fa-sign-out-alt', msg: 'Buộc đăng xuất trên mọi thiết bị của các tài khoản đã chọn.' }
+    revoke: { title: `Thu hồi phiên ${uids.length} tài khoản`, tone: 'warning', icon: 'fa-sign-out-alt', msg: 'Buộc đăng xuất trên mọi thiết bị của các tài khoản đã chọn.' },
+    verify: { title: `Xác minh Email ${uids.length} tài khoản`, tone: 'primary', icon: 'fa-check-circle', msg: 'Đánh dấu Email đã xác minh cho toàn bộ tài khoản đã chọn.' },
+    unverify: { title: `Gỡ xác minh Email ${uids.length} tài khoản`, tone: 'warning', icon: 'fa-envelope-open', msg: 'Đặt lại trạng thái chưa xác minh Email.' },
+    'assign-class': { title: `Gán lớp cho ${uids.length} tài khoản`, tone: 'primary', icon: 'fa-school', msg: 'Cập nhật lớp học cho các tài khoản đã chọn.' },
+    'assign-role': { title: `Đổi vai trò ${uids.length} tài khoản`, tone: 'warning', icon: 'fa-key', msg: 'Cập nhật vai trò hệ thống cho các tài khoản đã chọn.' }
   }[action];
 
-  const ok = await confirmDialog({
-    title: actionMeta.title,
-    icon: actionMeta.icon,
-    tone: actionMeta.tone,
-    message: actionMeta.msg,
-    confirmText: 'Thực hiện ngay'
-  });
-  if (!ok) return;
+  if (!extraPayload.skipConfirm) {
+    const ok = await confirmDialog({
+      title: actionMeta.title,
+      icon: actionMeta.icon,
+      tone: actionMeta.tone,
+      message: actionMeta.msg,
+      confirmText: 'Thực hiện ngay'
+    });
+    if (!ok) return;
+  }
 
   try {
     const res = await apiCall('/api/admin/users/bulk-action', 'POST', {
       uids,
       action,
-      lockReason: action === 'lock' ? 'Khóa hàng loạt bởi Quản trị viên' : ''
+      lockReason: action === 'lock' ? 'Khóa hàng loạt bởi Admin' : '',
+      ...extraPayload
     });
     if (res.success) {
       uids.forEach(uid => {
         if (!allUsers[uid]) return;
         if (action === 'lock') {
           allUsers[uid].disabled = true;
-          allUsers[uid].lockReason = 'Khóa hàng loạt bởi Quản trị viên';
+          allUsers[uid].lockReason = 'Khóa hàng loạt bởi Admin';
         } else if (action === 'unlock') {
           allUsers[uid].disabled = false;
           allUsers[uid].lockReason = '';
+        } else if (action === 'verify') {
+          allUsers[uid].emailVerified = true;
+        } else if (action === 'unverify') {
+          allUsers[uid].emailVerified = false;
+        } else if (action === 'assign-class') {
+          const oldCid = allUsers[uid].classId;
+          if (oldCid && allClasses[oldCid]?.students) delete allClasses[oldCid].students[uid];
+          allUsers[uid].classId = extraPayload.classId || '';
+          if (extraPayload.classId && allClasses[extraPayload.classId]) {
+            allClasses[extraPayload.classId].students = allClasses[extraPayload.classId].students || {};
+            allClasses[extraPayload.classId].students[uid] = { uid, joinedAt: Date.now() };
+          }
+        } else if (action === 'assign-role' && allUsers[uid].role !== 'admin') {
+          allUsers[uid].role = extraPayload.role;
         }
       });
       selectedAccountUids.clear();
       showToast(`Hoàn tất thao tác trên ${res.affected} tài khoản!`, 'success');
-      renderAdminAccounts();
+      if (currentAdminTab === 'accounts') renderAdminAccounts();
+      else renderAdminTools();
     } else {
       showToast('Lỗi: ' + res.message, 'error');
     }
@@ -1341,38 +1422,235 @@ async function runBulkAccountAction(action) {
   }
 }
 
-function exportFilteredAccountsExcel() {
+function openBulkAssignClassModal() {
+  if (!isAdmin()) return;
+  openModal(`
+    <div class="modal-title">${rmIcon('school', 17)} Gán lớp hàng loạt (${selectedAccountUids.size} tài khoản)</div>
+    <div class="form-group">
+      <label>Chọn lớp đích</label>
+      <select id="bulk-assign-class-select" class="form-select" style="width:100%">
+        <option value="">-- Gỡ khỏi tất cả lớp --</option>
+        ${sortClassesAZ(Object.values(allClasses)).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('')}
+      </select>
+    </div>
+    <div class="form-actions">
+      <button class="btn-primary" onclick="const cid=document.getElementById('bulk-assign-class-select').value; closeModal(); runBulkAccountAction('assign-class', { classId: cid, skipConfirm: true })">Áp dụng</button>
+      <button class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+function openBulkAssignRoleModal() {
+  if (!isAdmin()) return;
+  openModal(`
+    <div class="modal-title">${rmIcon('key', 17)} Đổi vai trò hàng loạt (${selectedAccountUids.size} tài khoản)</div>
+    <div class="form-group">
+      <label>Chọn vai trò mới</label>
+      <select id="bulk-assign-role-select" class="form-select" style="width:100%">
+        <option value="student">Học sinh</option>
+        <option value="teacher">Giáo viên</option>
+        <option value="modder">Modder</option>
+      </select>
+    </div>
+    <div class="form-actions">
+      <button class="btn-primary" onclick="const r=document.getElementById('bulk-assign-role-select').value; closeModal(); runBulkAccountAction('assign-role', { role: r, skipConfirm: true })">Áp dụng</button>
+      <button class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+function getAccountsForExport(scope = 'filtered') {
+  if (scope === 'selected' && selectedAccountUids.size > 0) {
+    return sortUsersAZ(Array.from(selectedAccountUids).map(uid => allUsers[uid]).filter(Boolean));
+  }
+  if (scope === 'all') {
+    return sortUsersAZ(Object.values(allUsers));
+  }
+  return lastFilteredAccounts.length > 0 ? lastFilteredAccounts : sortUsersAZ(Object.values(allUsers));
+}
+
+function openExportAccountsModal() {
+  const selCount = selectedAccountUids.size;
+  const filtCount = lastFilteredAccounts.length || Object.keys(allUsers).length;
+  const totalCount = Object.keys(allUsers).length;
+  openModal(`
+    <div class="modal-title">${rmIcon('download', 18)} Xuất Danh Sách Tài Khoản</div>
+    <p class="text-muted" style="margin-bottom:12px">Xuất danh sách tài khoản theo thứ tự A → Z (không bao gồm mật khẩu hay mã bí mật).</p>
+    <div class="form-group">
+      <label>Phạm vi tài khoản xuất</label>
+      <select id="export-acc-scope" class="form-select" style="width:100%">
+        <option value="filtered" selected>Danh sách đang lọc (${filtCount} tài khoản)</option>
+        <option value="all">Toàn bộ hệ thống (${totalCount} tài khoản)</option>
+        ${selCount > 0 ? `<option value="selected">Các tài khoản đang tích chọn (${selCount})</option>` : ''}
+      </select>
+    </div>
+    <div class="form-group" style="display:flex;align-items:center;gap:8px">
+      <input type="checkbox" id="export-acc-uid" style="width:16px;height:16px"/>
+      <label for="export-acc-uid" style="margin:0;cursor:pointer">Kèm cột UID hệ thống</label>
+    </div>
+    <div class="form-actions" style="flex-wrap:wrap">
+      <button type="button" class="btn-success" onclick="exportAccountsSpreadsheet('xlsx', document.getElementById('export-acc-scope').value, document.getElementById('export-acc-uid').checked); closeModal()">
+        <i class="fas fa-file-excel"></i> Xuất Excel (.xlsx)
+      </button>
+      <button type="button" class="btn-primary" onclick="exportAccountsWordDoc(document.getElementById('export-acc-scope').value, document.getElementById('export-acc-uid').checked); closeModal()">
+        <i class="fas fa-file-word"></i> Xuất Word (.doc)
+      </button>
+      <button type="button" class="btn-secondary" onclick="exportAccountsSpreadsheet('csv', document.getElementById('export-acc-scope').value, document.getElementById('export-acc-uid').checked); closeModal()">
+        <i class="fas fa-file-csv"></i> Xuất CSV (.csv)
+      </button>
+      <button type="button" class="btn-secondary" style="margin-left:auto" onclick="closeModal()">Đóng</button>
+    </div>
+  `);
+}
+
+function buildAccountsExportRows(list, includeUid = false) {
+  const roleLabel = { admin: 'Admin', modder: 'Modder', teacher: 'Giáo viên', student: 'Học sinh' };
+  const headers = ['STT', 'Họ và tên', 'Biệt danh', 'Email', 'Xác minh Email', 'Vai trò', 'Lớp', 'Chức vụ', 'Mã HS', 'Trạng thái', 'Đăng nhập gần nhất', 'Ngày tạo'];
+  if (includeUid) headers.push('UID');
+
+  const dataRows = list.map((u, i) => {
+    const clsName = u.classId && allClasses[u.classId]?.name ? allClasses[u.classId].name : '—';
+    const row = [
+      i + 1,
+      u.fullName || '',
+      u.nickname || '',
+      u.email || '',
+      u.emailVerified ? 'Đã xác minh' : 'Chưa xác minh',
+      roleLabel[u.role] || u.role || '',
+      clsName,
+      u.classRole ? getClassRoleLabel(u.classRole) : '',
+      u.studentCode || '',
+      u.disabled ? `Đã khóa (${u.lockReason || ''})` : 'Hoạt động',
+      u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('vi-VN') : 'Chưa ghi nhận',
+      u.createdAt ? new Date(u.createdAt).toLocaleDateString('vi-VN') : '—'
+    ];
+    if (includeUid) row.push(u.uid || '');
+    return row;
+  });
+  return { headers, dataRows };
+}
+
+function exportAccountsSpreadsheet(format = 'xlsx', scope = 'filtered', includeUid = false) {
+  const list = getAccountsForExport(scope);
+  if (list.length === 0) {
+    showToast('Không có tài khoản nào để xuất!', 'warning');
+    return;
+  }
+  const { headers, dataRows } = buildAccountsExportRows(list, includeUid);
+  const dateTag = new Date().toISOString().slice(0, 10);
+
+  if (format === 'csv') {
+    const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const csvLines = [headers.map(escCsv).join(','), ...dataRows.map(r => r.map(escCsv).join(','))];
+    const blob = new Blob(['\uFEFF' + csvLines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `DanhSach_TaiKhoan_${dateTag}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showToast(`Đã xuất ${list.length} tài khoản ra file CSV!`, 'success');
+    return;
+  }
+
   if (typeof XLSX === 'undefined') {
     showToast('Thư viện Excel đang tải, vui lòng đợi chút!', 'warning');
     return;
   }
   const rows = [
     ['DANH SÁCH TÀI KHOẢN HỆ THỐNG RMCLASS MANAGER'],
-    [`Ngày xuất: ${new Date().toLocaleString('vi-VN')} • Tổng cộng: ${lastFilteredAccounts.length} tài khoản`],
+    [`Ngày xuất: ${new Date().toLocaleString('vi-VN')} • Tổng cộng: ${list.length} tài khoản`],
     [],
-    ['STT', 'Họ và tên', 'Biệt danh', 'Email', 'Vai trò', 'Lớp', 'Chức vụ', 'Mã HS', 'Trạng thái', 'Đăng nhập gần nhất']
+    headers,
+    ...dataRows
   ];
-  lastFilteredAccounts.forEach((u, i) => {
-    const clsName = u.classId && allClasses[u.classId]?.name ? allClasses[u.classId].name : '—';
-    rows.push([
-      i + 1,
-      u.fullName || '',
-      u.nickname || '',
-      u.email || '',
-      u.role || '',
-      clsName,
-      u.classRole ? getClassRoleLabel(u.classRole) : '',
-      u.studentCode || '',
-      u.disabled ? `Đã khóa (${u.lockReason || ''})` : 'Hoạt động',
-      u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('vi-VN') : 'Chưa ghi nhận'
-    ]);
-  });
   const ws = XLSX.utils.aoa_to_sheet(rows);
-  if (typeof applyExcelSheetLayout === 'function') applyExcelSheetLayout(ws, rows, 10, [0, 1]);
+  if (typeof applyExcelSheetLayout === 'function') applyExcelSheetLayout(ws, rows, headers.length, [0, 1]);
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Tai Khoan');
-  XLSX.writeFile(wb, `DanhSach_TaiKhoan_${new Date().toISOString().slice(0, 10)}.xlsx`);
-  showToast('Đã xuất danh sách tài khoản ra Excel!', 'success');
+  XLSX.writeFile(wb, `DanhSach_TaiKhoan_${dateTag}.xlsx`);
+  showToast(`Đã xuất ${list.length} tài khoản ra file Excel!`, 'success');
+}
+
+function exportAccountsWordDoc(scope = 'filtered', includeUid = false) {
+  const list = getAccountsForExport(scope);
+  if (list.length === 0) {
+    showToast('Không có tài khoản nào để xuất!', 'warning');
+    return;
+  }
+  if (typeof buildWordDocumentHtml !== 'function' || typeof downloadWordBlob !== 'function') {
+    showToast('Chưa sẵn sàng trình xuất Word!', 'error');
+    return;
+  }
+  const { headers, dataRows } = buildAccountsExportRows(list, includeUid);
+  const bodyHtml = `
+    <p style="font-size:10.5pt;margin:0 0 10px">Tổng số tài khoản: <strong>${list.length}</strong> • Ngày xuất: ${escapeHtml(new Date().toLocaleString('vi-VN'))}</p>
+    <table>
+      <thead><tr>${headers.map(h => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${dataRows.map(r => `<tr>${r.map((cell, idx) => `<td style="text-align:${idx === 1 || idx === 3 ? 'left' : 'center'}">${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')}
+      </tbody>
+    </table>
+  `;
+  const docHtml = buildWordDocumentHtml({
+    title: 'DANH SÁCH TÀI KHOẢN HỆ THỐNG',
+    subtitle: `Tổng hợp ${list.length} tài khoản RMClass Manager (V.1.5.1)`,
+    landscape: true,
+    bodyHtml,
+    showSignature: false
+  });
+  downloadWordBlob(docHtml, `DanhSach_TaiKhoan_${new Date().toISOString().slice(0, 10)}.doc`);
+  showToast(`Đã xuất ${list.length} tài khoản ra file Word (.doc)!`, 'success');
+}
+
+function exportFilteredAccountsExcel() {
+  openExportAccountsModal();
+}
+
+async function adminToggleEmailVerified(uid, verified) {
+  if (!isAdmin()) {
+    showToast('Chỉ Admin mới có quyền thay đổi xác minh email!', 'error');
+    return;
+  }
+  const u = allUsers[uid] || {};
+  try {
+    const res = await apiCall(`/api/admin/users/${uid}/email-verified`, 'PUT', { verified: Boolean(verified) });
+    if (res.success) {
+      if (allUsers[uid]) allUsers[uid].emailVerified = Boolean(verified);
+      showToast(verified ? `Đã đánh dấu xác minh Email cho ${u.fullName || u.email}!` : `Đã gỡ xác minh Email của ${u.fullName || u.email}`, 'success');
+      if (currentAdminTab === 'accounts') filterAccountsTable();
+      if (document.getElementById('admin-user-sec-box')) openAdminAccountDetailModal(uid);
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+async function adminGenerateVerifyLink(uid) {
+  if (!isAdmin()) return;
+  try {
+    const res = await apiCall(`/api/admin/users/${uid}/verification-link`, 'POST');
+    if (res.success && res.link) {
+      try { await navigator.clipboard?.writeText(res.link); } catch {}
+      openModal(`
+        <div class="modal-title">${rmIcon('check', 17)} Liên Kết Xác Minh Email</div>
+        <p class="text-muted" style="margin-bottom:10px">Gửi liên kết dưới đây cho <strong>${escapeHtml(res.email || '')}</strong> (đã tự động copy vào clipboard nếu trình duyệt hỗ trợ):</p>
+        <textarea id="admin-verify-link-ta" class="form-input" rows="3" readonly onclick="this.select()">${escapeHtml(res.link)}</textarea>
+        <div class="form-actions">
+          <button class="btn-primary btn-sm" onclick="navigator.clipboard?.writeText(document.getElementById('admin-verify-link-ta')?.value || '').then(()=>showToast('Đã copy link!','success'))">Copy liên kết</button>
+          <button class="btn-secondary btn-sm" onclick="closeModal()">Đóng</button>
+        </div>
+      `);
+    } else {
+      showToast('Lỗi: ' + (res.message || 'Không tạo được liên kết!'), 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
 }
 
 async function openAdminAccountDetailModal(uid) {
@@ -1395,8 +1673,12 @@ async function openAdminAccountDetailModal(uid) {
     </div>
     <div id="admin-user-sec-box" style="margin-bottom:14px"><p class="text-muted">${rmIcon('refresh', 13)} Đang tải thông tin bảo mật...</p></div>
     <div class="form-actions" style="flex-wrap:wrap">
-      ${isAdmin() ? `<button class="btn-secondary btn-sm" onclick="openAdminRenameModal('${uid}')"><i class="fas fa-pen"></i> Đổi tên</button>` : ''}
-      ${uid !== currentUser?.uid ? `
+      ${isAdmin() ? `
+        <button class="btn-secondary btn-sm" onclick="openAdminRenameModal('${uid}')"><i class="fas fa-pen"></i> Đổi tên</button>
+        <button class="btn-secondary btn-sm" onclick="adminToggleEmailVerified('${uid}', ${!u.emailVerified})"><i class="fas fa-envelope-open"></i> ${u.emailVerified ? 'Gỡ xác minh' : 'Xác minh Email'}</button>
+        <button class="btn-secondary btn-sm" onclick="adminGenerateVerifyLink('${uid}')"><i class="fas fa-link"></i> Link xác minh</button>
+      ` : ''}
+      ${(isAdmin() && uid !== currentUser?.uid) ? `
         <button class="btn-secondary btn-sm" onclick="openResetPasswordModal('${uid}')"><i class="fas fa-key"></i> Đặt lại MK</button>
         <button class="btn-secondary btn-sm" onclick="adminRevokeUserSessions('${uid}')"><i class="fas fa-sign-out-alt"></i> Thu hồi phiên</button>
         <button class="btn-danger btn-sm" onclick="${u.disabled ? `toggleAccountLock('${uid}', false)` : `openLockAccountModal('${uid}')`}">
@@ -1997,14 +2279,16 @@ async function renderAdminTools() {
     return;
   }
 
-  let settings = { allowStudentGradeInput: true, lockChat: false, lockForum: false, lockPrivilegedRegister: false, maintenanceMode: false };
+  let settings = { allowStudentGradeInput: true, lockChat: false, lockForum: false, lockPrivilegedRegister: false, requireEmailVerification: false, maintenanceMode: false, maintenanceEndAt: null, maintenanceAutoDisable: false, maintenanceMessage: '' };
   let recentAudit = [];
   let secCount = 0;
+  let sysStats = null;
 
-  const [setRes, auditRes, secRes] = await Promise.allSettled([
+  const [setRes, auditRes, secRes, statsRes] = await Promise.allSettled([
     apiCall('/api/admin/settings'),
     apiCall('/api/admin/audit-logs'),
-    apiCall('/api/admin/security-logs')
+    apiCall('/api/admin/security-logs'),
+    apiCall('/api/admin/system-stats')
   ]);
   if (setRes.status === 'fulfilled' && setRes.value?.success && setRes.value.settings) {
     settings = setRes.value.settings;
@@ -2015,6 +2299,9 @@ async function renderAdminTools() {
   }
   if (secRes.status === 'fulfilled' && secRes.value?.success && Array.isArray(secRes.value.logs)) {
     secCount = secRes.value.logs.length;
+  }
+  if (statsRes.status === 'fulfilled' && statsRes.value?.success && statsRes.value.stats) {
+    sysStats = statsRes.value.stats;
   }
 
   const classesOpts = sortClassesAZ(Object.values(allClasses)).map(c => `<option value="${c.id}">${escapeHtml(c.name)}</option>`).join('');
@@ -2038,45 +2325,67 @@ async function renderAdminTools() {
     `;
   };
 
+  const maintEtaText = settings.maintenanceMode && settings.maintenanceEndAt
+    ? `Hẹn giờ tới ${new Date(settings.maintenanceEndAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}`
+    : 'Chưa đặt bộ đếm';
+
   document.getElementById('admin-content').innerHTML = `
     <div class="admin-panel" style="display:flex;flex-direction:column;gap:18px">
-      <!-- Panel 1: Công tắc điều khiển hệ thống tức thì -->
+      ${sysStats ? `
+        <div class="admin-kpi-bar">
+          <div class="admin-kpi-pill"><strong>${sysStats.totalUsers}</strong><span>${rmIcon('users', 13)} Tài khoản</span></div>
+          <div class="admin-kpi-pill"><strong style="color:var(--success)">${sysStats.verifiedUsers}</strong><span>${rmIcon('check', 13)} Email Đã xác minh</span></div>
+          <div class="admin-kpi-pill"><strong style="color:${sysStats.unverifiedUsers ? '#D97706' : 'var(--success)'}">${sysStats.unverifiedUsers}</strong><span>${rmIcon('warning', 13)} Email Chưa xác minh</span></div>
+          <div class="admin-kpi-pill"><strong style="color:${sysStats.lockedUsers ? 'var(--danger)' : 'var(--success)'}">${sysStats.lockedUsers}</strong><span>${rmIcon('lock', 13)} Bị khóa</span></div>
+          <div class="admin-kpi-pill"><strong style="color:${sysStats.orphanReferences ? 'var(--danger)' : 'var(--success)'}">${sysStats.orphanReferences}</strong><span>${rmIcon('wrench', 13)} UID mồ côi</span></div>
+        </div>
+      ` : ''}
+
+      <!-- Panel 1: Công tắc điều khiển hệ thống + Bộ đếm Bảo trì -->
       <div class="admin-section">
         <div class="admin-section-header">
           <div class="admin-section-title"><i class="fas fa-sliders-h"></i> 1. Bảng Công Tắc Điều Khiển Hệ Thống Real-time</div>
-          <span class="badge badge-primary">Bấm nút để đổi trạng thái ngay</span>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn-primary btn-sm" onclick="openMaintenanceTimerModal()">${rmIcon('clock', 13)} Hẹn giờ Bảo trì (${escapeHtml(maintEtaText)})</button>
+          </div>
         </div>
         <div class="admin-switch-grid">
           ${switchItem('allowStudentGradeInput', `${rmIcon('edit', 14)} Học sinh tự nhập điểm`, 'Cho phép HS nhập vào ô điểm trống', true, `${rmIcon('check', 12)} Đang MỞ`, `${rmIcon('lock', 12)} Đang KHÓA`)}
           ${switchItem('lockPrivilegedRegister', `${rmIcon('key', 14)} Cổng tạo TK đặc quyền`, 'Đăng ký TK Giáo viên / Admin', false, `${rmIcon('lock', 12)} Đang KHÓA`, `${rmIcon('check', 12)} Đang MỞ`)}
+          ${switchItem('requireEmailVerification', `${rmIcon('check', 14)} Bắt buộc xác minh Email`, 'Chỉ cho phép đăng nhập khi đã xác minh email', true, `${rmIcon('check', 12)} Đang BẬT`, `${rmIcon('unlock', 12)} Tự chọn`)}
           ${switchItem('lockChat', `${rmIcon('chat', 14)} Khung Chat lớp`, 'Khóa nhắn tin toàn hệ thống', false, `${rmIcon('lock', 12)} Đang KHÓA`, `${rmIcon('check', 12)} Đang MỞ`)}
           ${switchItem('lockForum', `${rmIcon('forum', 14)} Diễn đàn (Forum)`, 'Khóa đăng bài & bình luận mới', false, `${rmIcon('lock', 12)} Đang KHÓA`, `${rmIcon('check', 12)} Đang MỞ`)}
           ${switchItem('maintenanceMode', `${rmIcon('warning', 14)} Chế độ Bảo trì`, 'Chỉ Admin truy cập API/Web', false, `${rmIcon('warning', 12)} ĐANG BẬT`, `${rmIcon('check', 12)} Bình thường`)}
         </div>
       </div>
 
-      <!-- Panel 2: Thao tác nhanh Tài khoản & Phân quyền + Panel 3: An ninh & Sao lưu -->
+      <!-- Panel 2: Thao tác nhanh Tài khoản & Phân quyền + Panel 3: An ninh, Dọn UID & Sao lưu -->
       <div class="tools-grid">
         <div class="tool-card">
           <div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
-              <h4 style="margin:0"><i class="fas fa-user-cog" style="color:var(--primary)"></i> 2. Tài Khoản &amp; Phân Quyền Nhanh</h4>
-              <button class="btn-success btn-sm" onclick="openAdminCreateUserModal()"><i class="fas fa-user-plus"></i> Tạo TK mới</button>
+              <h4 style="margin:0"><i class="fas fa-user-cog" style="color:var(--primary)"></i> 2. Tài Khoản, Xác Minh &amp; Phân Quyền</h4>
+              <div style="display:flex;gap:6px;flex-wrap:wrap">
+                <button class="btn-primary btn-sm" onclick="openExportAccountsModal()">${rmIcon('download', 12)} Xuất TK</button>
+                <button class="btn-success btn-sm" onclick="openAdminCreateUserModal()"><i class="fas fa-user-plus"></i> Tạo TK mới</button>
+              </div>
             </div>
             <input type="text" id="at-user-filter" class="form-input" style="margin-bottom:10px;padding:7px 11px" placeholder="Lọc nhanh tên / email tài khoản..." oninput="filterAdminToolUserDropdowns()"/>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
-            <div style="font-size:12px;font-weight:700;color:var(--primary-dark)">Đổi tên tài khoản bất kỳ:</div>
+            <div style="font-size:12px;font-weight:700;color:var(--primary-dark)">Đổi tên hoặc xác minh email nhanh:</div>
             <select id="at-rename-uid" class="form-select" onchange="onAdminToolsRenameSelectChange()">
-              <option value="">-- Chọn tài khoản cần đổi tên --</option>
+              <option value="">-- Chọn tài khoản --</option>
               ${allAccountsList.map(u => {
                 const tag = u.role === 'admin' ? 'Admin' : u.role === 'modder' ? 'Modder' : u.role === 'teacher' ? 'GV' : 'HS';
-                return `<option value="${u.uid}" data-hay="${escapeHtml((u.fullName || '') + ' ' + (u.email || ''))}">${escapeHtml(u.fullName || u.email)} (${tag})</option>`;
+                const vMark = u.emailVerified ? '✓' : 'Chưa XM';
+                return `<option value="${u.uid}" data-hay="${escapeHtml((u.fullName || '') + ' ' + (u.email || ''))}">${escapeHtml(u.fullName || u.email)} (${tag} • ${vMark})</option>`;
               }).join('')}
             </select>
-            <div style="display:flex;gap:6px">
-              <input type="text" id="at-rename-input" class="form-input" maxlength="80" placeholder="Tên hiển thị mới..."/>
-              <button class="btn-primary btn-sm" style="flex-shrink:0" onclick="renameAccountFromAdminTools()"><i class="fas fa-save"></i> Đổi tên</button>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <input type="text" id="at-rename-input" class="form-input" style="flex:1;min-width:140px" maxlength="80" placeholder="Tên hiển thị mới..."/>
+              <button class="btn-primary btn-sm" onclick="renameAccountFromAdminTools()"><i class="fas fa-save"></i> Đổi tên</button>
+              <button class="btn-success btn-sm" onclick="const uid=document.getElementById('at-rename-uid')?.value; if(uid) adminToggleEmailVerified(uid, true); else showToast('Chọn tài khoản trước!','warning');"><i class="fas fa-check-circle"></i> Xác minh Email</button>
             </div>
 
             <div style="font-size:12px;font-weight:700;color:#E65100;margin-top:4px">Gán vai trò (HS / GV / Modder):</div>
@@ -2100,8 +2409,8 @@ async function renderAdminTools() {
 
         <div class="tool-card green">
           <div>
-            <h4><i class="fas fa-shield-alt" style="color:var(--success)"></i> 3. An Ninh, Kiểm Toán &amp; Sao Lưu</h4>
-            <p>Theo dõi 5 thao tác Admin mới nhất, cảnh báo dò mã 3 lớp (${secCount} sự kiện) và sao lưu toàn dữ liệu JSON.</p>
+            <h4><i class="fas fa-shield-alt" style="color:var(--success)"></i> 3. An Ninh, Dọn Dẹp DB &amp; Sao Lưu</h4>
+            <p>Theo dõi 5 thao tác Admin mới nhất, cảnh báo dò mã (${secCount} sự kiện), dọn UID mồ côi &amp; sao lưu dữ liệu JSON.</p>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
             <div style="background:white;border:1px solid #C8E6C9;border-radius:8px;padding:8px 10px;max-height:135px;overflow-y:auto">
@@ -2115,6 +2424,7 @@ async function renderAdminTools() {
             <div style="display:flex;gap:6px;flex-wrap:wrap">
               <button class="btn-secondary btn-sm" onclick="openAdminAuditLogsModal()"><i class="fas fa-clipboard-list"></i> Nhật ký Admin</button>
               <button class="btn-secondary btn-sm" onclick="openSecurityLogsModal()"><i class="fas fa-user-secret"></i> Bảo mật (${secCount})</button>
+              <button class="btn-warning btn-sm" style="background:#FFF8E1;color:#92400E;border:1px solid #FCD34D" onclick="adminCleanupOrphanedData()"><i class="fas fa-broom"></i> Dọn UID mồ côi (${sysStats?.orphanReferences ?? 0})</button>
               <button class="btn-success btn-sm" onclick="downloadFullSystemBackup()"><i class="fas fa-download"></i> Backup JSON</button>
               <button class="btn-primary btn-sm" onclick="openAddUpdateLogModal()"><i class="fas fa-plus"></i> Update Log</button>
             </div>
@@ -2137,6 +2447,30 @@ async function renderAdminTools() {
       </div>
     </div>
   `;
+}
+
+async function adminCleanupOrphanedData() {
+  if (!isAdmin()) return;
+  const ok = await confirmDialog({
+    title: 'Quét & Dọn tham chiếu UID mồ côi',
+    icon: 'fa-broom',
+    tone: 'warning',
+    message: 'Hệ thống sẽ rà soát toàn bộ Lớp, Tổ, Sơ đồ chỗ ngồi, Bảng điểm và Vinh danh để xóa các tham chiếu tới tài khoản đã bị xóa trước đây.',
+    confirmText: 'Quét & Dọn ngay'
+  });
+  if (!ok) return;
+  try {
+    const res = await apiCall('/api/admin/cleanup-orphans', 'POST');
+    if (res.success) {
+      showToast(`Đã dọn sạch ${res.cleaned || 0} tham chiếu UID mồ côi!`, 'success');
+      await loadGlobalData();
+      renderAdminTools();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
 }
 
 function filterAdminToolUserDropdowns() {
