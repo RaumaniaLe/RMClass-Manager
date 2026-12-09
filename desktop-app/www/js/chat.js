@@ -191,14 +191,15 @@ function createChatMessageNode(m) {
   const senderNick = uObj?.nickname || '';
   const timeStr = m.timestamp ? new Date(m.timestamp).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : '';
 
+  const profileClick = m.senderUid ? `onclick="openUserProfileModal('${escapeHtml(m.senderUid)}')"` : '';
   const row = document.createElement('div');
   row.id = `chat-msg-${m.id}`;
   row.className = `chat-row ${isMine ? 'mine' : ''}`;
   row.innerHTML = `
-    <div class="chat-avatar">${renderAvatarHtml(uObj, 'student')}</div>
+    <div class="chat-avatar ${m.senderUid ? 'clickable-user-trigger' : ''}" ${profileClick} title="Xem hồ sơ &amp; nhạc chủ đề">${renderAvatarHtml(uObj, 'student')}</div>
     <div class="chat-bubble">
       <div class="chat-sender">
-        <span>${escapeHtml(m.senderName || 'Thành viên')}</span>
+        <span class="${m.senderUid ? 'clickable-user-trigger' : ''}" ${profileClick}>${escapeHtml(m.senderName || 'Thành viên')}</span>
         ${senderNick ? `<span class="nickname-badge" style="padding:1px 6px;font-size:10px">${rmIcon('tag', 10)} ${escapeHtml(senderNick)}</span>` : ''}
         ${roleTag}
       </div>

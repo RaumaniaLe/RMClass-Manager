@@ -1275,9 +1275,9 @@ function filterAccountsTable() {
         ` : ''}
         <td>
           <div style="display:flex;align-items:center;gap:8px">
-            <span style="width:32px;height:32px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${renderAvatarHtml(u, 'student')}</span>
+            <span class="clickable-user-trigger" onclick="openUserProfileModal('${u.uid}')" title="Xem hồ sơ &amp; nhạc chủ đề" style="width:32px;height:32px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${renderAvatarHtml(u, 'student')}</span>
             <div>
-              <strong>${escapeHtml(u.fullName || '—')}</strong> ${isSelf ? '<span class="badge badge-primary">Bạn</span>' : ''}
+              <strong class="clickable-user-trigger" onclick="openUserProfileModal('${u.uid}')" title="Xem hồ sơ &amp; nhạc chủ đề">${escapeHtml(u.fullName || '—')}</strong> ${isSelf ? '<span class="badge badge-primary">Bạn</span>' : ''}
               ${u.nickname ? `<span class="nickname-badge" style="margin-left:4px">${rmIcon('tag', 11)} ${escapeHtml(u.nickname)}</span>` : ''}
               <div style="display:flex;gap:4px;flex-wrap:wrap;margin-top:2px">
                 ${clsName ? `<span class="badge badge-primary" style="font-size:10px">${rmIcon('school', 10)} ${escapeHtml(clsName)}</span>` : ''}

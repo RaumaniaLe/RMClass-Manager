@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { getDB, getAuth } = require('../middleware/firebase');
-const { sanitizeAvatar } = require('../middleware/security');
+const { sanitizeAvatar, sanitizeBanner, sanitizeWallpaper, sanitizeThemeSong } = require('../middleware/security');
 
 function requireAuth(req, res, next) {
   if (!req.session.user) return res.status(401).json({ success: false, message: 'Chưa đăng nhập!' });
@@ -15,8 +15,9 @@ router.get('/directory', requireAuth, async (req, res) => {
     const snap = await db.ref('users').once('value');
     const raw = snap.val() || {};
     const directory = {};
+    const myUid = req.session.user.uid;
     for (const [uid, u] of Object.entries(raw)) {
-      directory[uid] = {
+      const entry = {
         uid: u.uid || uid,
         fullName: u.fullName || '',
         studentCode: u.studentCode || '',
@@ -25,9 +26,16 @@ router.get('/directory', requireAuth, async (req, res) => {
         classRole: u.classRole || '',
         classId: u.classId || '',
         avatar: u.avatar || '',
+        banner: u.banner || '',
         bio: u.bio || '',
-        themeColor: u.themeColor || ''
+        themeColor: u.themeColor || '',
+        themeSong: u.themeSong && u.themeSong.url ? u.themeSong : null
       };
+      if (uid === myUid) {
+        entry.wallpaper = u.wallpaper || '';
+        entry.wallpaperDim = typeof u.wallpaperDim === 'number' ? u.wallpaperDim : 28;
+      }
+      directory[uid] = entry;
     }
     res.json({ success: true, users: directory });
   } catch (err) {
@@ -46,9 +54,9 @@ router.get('/profile', requireAuth, async (req, res) => {
   }
 });
 
-// Cập nhật cài đặt tài khoản cá nhân (avatar, họ tên hiển thị, biệt danh, bio, màu chủ đề)
+// Cập nhật cài đặt tài khoản cá nhân (avatar, banner, wallpaper, nhạc chủ đề, họ tên, biệt danh, bio)
 router.put('/profile', requireAuth, async (req, res) => {
-  const { fullName, nickname, avatar, bio, themeColor } = req.body;
+  const { fullName, nickname, avatar, banner, wallpaper, wallpaperDim, themeSong, bio, themeColor } = req.body;
   const uid = req.session.user.uid;
   const updates = {};
 
@@ -67,6 +75,38 @@ router.put('/profile', requireAuth, async (req, res) => {
     }
     updates.avatar = safeAvatar;
     req.session.user.avatar = safeAvatar;
+  }
+  if (typeof banner === 'string') {
+    const safeBanner = sanitizeBanner(banner);
+    if (safeBanner === null) {
+      return res.status(400).json({ success: false, message: 'Ảnh banner không hợp lệ hoặc vượt quá kích thước cho phép!' });
+    }
+    updates.banner = safeBanner;
+    req.session.user.banner = safeBanner;
+  }
+  if (typeof wallpaper === 'string') {
+    const safeWp = sanitizeWallpaper(wallpaper);
+    if (safeWp === null) {
+      return res.status(400).json({ success: false, message: 'Hình nền wallpaper không hợp lệ hoặc vượt quá kích thước cho phép!' });
+    }
+    updates.wallpaper = safeWp;
+    req.session.user.wallpaper = safeWp;
+  }
+  if (wallpaperDim !== undefined && wallpaperDim !== null) {
+    const dimNum = Number(wallpaperDim);
+    if (!Number.isNaN(dimNum)) {
+      const clampedDim = Math.max(0, Math.min(75, Math.round(dimNum)));
+      updates.wallpaperDim = clampedDim;
+      req.session.user.wallpaperDim = clampedDim;
+    }
+  }
+  if (themeSong !== undefined) {
+    const checkedSong = sanitizeThemeSong(themeSong);
+    if (checkedSong.error) {
+      return res.status(400).json({ success: false, message: checkedSong.error });
+    }
+    updates.themeSong = checkedSong.value;
+    req.session.user.themeSong = checkedSong.value;
   }
   if (typeof bio === 'string') {
     updates.bio = bio.trim().slice(0, 160);

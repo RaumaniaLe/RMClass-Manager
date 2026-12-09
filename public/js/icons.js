@@ -469,6 +469,21 @@ const RM_ICON_DEFS = {
     stroke: '#059669',
     accent: '#10B981',
     svg: '<path d="M4.5 9.5a11 11 0 0 1 15 0" fill="none" stroke="#3B82F6" stroke-width="2.2" stroke-linecap="round"/><path d="M7.5 13a6.5 6.5 0 0 1 9 0" fill="none" stroke="#10B981" stroke-width="2.2" stroke-linecap="round"/><path d="M10.5 16.5a2 2 0 0 1 3 0" fill="none" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="19.2" r="1.4" fill="#EF4444"/>'
+  },
+  banner: {
+    stroke: '#1D4ED8',
+    accent: '#38BDF8',
+    svg: '<rect x="2.5" y="4.5" width="19" height="15" rx="3" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.8"/><circle cx="8" cy="9.5" r="2" fill="#FACC15" stroke="#B45309" stroke-width="1.2"/><path d="M4.5 17l5-5 3.6 3.2 2.8-2.6 3.6 4.4H4.5z" fill="#10B981" stroke="#047857" stroke-width="1.4" stroke-linejoin="round"/>'
+  },
+  wallpaper: {
+    stroke: '#0F766E',
+    accent: '#14B8A6',
+    svg: '<rect x="3" y="3.5" width="18" height="13.5" rx="2.6" fill="#0EA5E9" stroke="#0369A1" stroke-width="1.8"/><path d="M4.5 14.5l4.2-4.2 3.2 2.8 3.3-3.5 4.3 4.9H4.5z" fill="#34D399" stroke="#065F46" stroke-width="1.3" stroke-linejoin="round"/><circle cx="8" cy="7.5" r="1.5" fill="#FDE047"/><path d="M8.5 20.5h7m-3.5-3.5v3.5" stroke="#475569" stroke-width="2.1" stroke-linecap="round"/>'
+  },
+  headphones: {
+    stroke: '#7C3AED',
+    accent: '#EC4899',
+    svg: '<path d="M4.5 13v-1a7.5 7.5 0 0 1 15 0v1" fill="none" stroke="#7C3AED" stroke-width="2.3" stroke-linecap="round"/><rect x="3" y="12" width="4" height="7" rx="2" fill="#EC4899" stroke="#9D174D" stroke-width="1.6"/><rect x="17" y="12" width="4" height="7" rx="2" fill="#06B6D4" stroke="#0E7490" stroke-width="1.6"/>'
   }
 };
 

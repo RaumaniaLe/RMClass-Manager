@@ -203,8 +203,12 @@ router.post('/verify-token', async (req, res) => {
       classRole: userData.classRole || '',
       classId: userData.classId || '',
       avatar: userData.avatar || '',
+      banner: userData.banner || '',
+      wallpaper: userData.wallpaper || '',
+      wallpaperDim: typeof userData.wallpaperDim === 'number' ? userData.wallpaperDim : 28,
       bio: userData.bio || '',
       themeColor: userData.themeColor || '',
+      themeSong: userData.themeSong && userData.themeSong.url ? userData.themeSong : null,
       sessionIssuedAt: nowTs
     };
 

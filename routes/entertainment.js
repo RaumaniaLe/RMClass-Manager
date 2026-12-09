@@ -2,7 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const router = express.Router();
 const { getDB } = require('../middleware/firebase');
-const { createRateLimiter, validateParams } = require('../middleware/security');
+const { createRateLimiter, validateParams, parseMusicSourceUrl } = require('../middleware/security');
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 const ROUND_TTL_MS = 30 * 60 * 1000;
@@ -1114,27 +1114,7 @@ router.post('/minigames/:gameId/submit', requireAuth, jokeLimiter, async (req, r
 // ===== API NGHE NHẠC HỌC ĐƯỜNG (PLAYLIST CHUNG LỚP TỪ LINK YOUTUBE / AUDIO) =====
 const VALID_MUSIC_CATEGORIES = new Set(['Lo-Fi / Học bài', 'Nhạc trẻ / Chill', 'Nhạc không lời', 'Khác']);
 
-function parseMusicUrl(rawUrl) {
-  const s = String(rawUrl || '').trim();
-  const u = new URL(s);
-  if (u.protocol !== 'https:') {
-    throw new Error('Link nhạc phải bắt đầu bằng https:// an toàn!');
-  }
-  let youtubeId = '';
-  const host = u.hostname.replace(/^www\./, '').toLowerCase();
-  if (host === 'youtu.be') {
-    youtubeId = u.pathname.replace('/', '').split('/')[0];
-  } else if (host === 'youtube.com' || host === 'm.youtube.com') {
-    if (u.pathname === '/watch') youtubeId = u.searchParams.get('v') || '';
-    else if (u.pathname.startsWith('/embed/') || u.pathname.startsWith('/shorts/')) {
-      youtubeId = u.pathname.split('/')[2] || '';
-    }
-  }
-  if (youtubeId && /^[a-zA-Z0-9_-]{6,20}$/.test(youtubeId)) {
-    return { url: u.toString(), kind: 'youtube', youtubeId };
-  }
-  return { url: u.toString(), kind: 'audio', youtubeId: '' };
-}
+const parseMusicUrl = parseMusicSourceUrl;
 
 router.get('/music', async (req, res) => {
   try {

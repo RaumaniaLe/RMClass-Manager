@@ -385,6 +385,8 @@ async function handleLogout() {
       window.RMClassOffline.clearUserData(prevUid);
     }
     currentUser = null;
+    if (typeof applyPersonalWallpaper === 'function') applyPersonalWallpaper(null);
+    if (typeof closeFloatingMusicPlayer === 'function') closeFloatingMusicPlayer();
     navigateTo('auth');
     updateNavbar(null);
     if (typeof applySystemSettingsUI === 'function') applySystemSettingsUI();
@@ -394,6 +396,7 @@ async function handleLogout() {
       window.RMClassOffline.clearUserData(prevUid);
     }
     currentUser = null;
+    if (typeof applyPersonalWallpaper === 'function') applyPersonalWallpaper(null);
     navigateTo('auth');
     updateNavbar(null);
     showToast('Đã đăng xuất (cục bộ)!', 'info');

@@ -195,9 +195,9 @@ async function loadStudentGrades() {
       </div>
     ` : ''}
     <div class="student-info-bar">
-      <div class="student-avatar" style="width:56px;height:56px;border-radius:50%;background:#E3F2FD;display:flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(user, 'student')}</div>
+      <div class="student-avatar clickable-user-trigger" onclick="openUserProfileModal('${escapeHtml(uid)}')" title="Xem hồ sơ &amp; nhạc chủ đề" style="width:56px;height:56px;border-radius:50%;background:#E3F2FD;display:flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(user, 'student')}</div>
       <div class="student-info-text">
-        <h3>${escapeHtml(user.fullName || user.email)} ${getClassRoleBadge(user.classRole)}</h3>
+        <h3><span class="clickable-user-trigger" onclick="openUserProfileModal('${escapeHtml(uid)}')">${escapeHtml(user.fullName || user.email)}</span> ${getClassRoleBadge(user.classRole)}</h3>
         <p>
           <i class="fas fa-id-card"></i> Mã HS: ${escapeHtml(user.studentCode || 'N/A')} &nbsp;|&nbsp;
           <i class="fas fa-chalkboard"></i> Lớp: ${escapeHtml(cls.name || '')}

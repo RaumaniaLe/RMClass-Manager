@@ -118,8 +118,12 @@ function sanitizeUserForOffline(u) {
     classRole: u.classRole || '',
     classId: u.classId || '',
     avatar: u.avatar || '',
+    banner: u.banner || '',
+    wallpaper: u.wallpaper || '',
+    wallpaperDim: typeof u.wallpaperDim === 'number' ? u.wallpaperDim : 28,
     bio: u.bio || '',
-    themeColor: u.themeColor || ''
+    themeColor: u.themeColor || '',
+    themeSong: u.themeSong && u.themeSong.url ? u.themeSong : null
   };
 }
 

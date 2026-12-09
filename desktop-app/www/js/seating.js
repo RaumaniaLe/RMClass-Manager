@@ -299,9 +299,9 @@ function openSeatStudentModal(uid, aisleNum, r, c) {
   openModal(`
     <div class="modal-title"><i class="fas fa-chair"></i> Thông Tin Vị Trí Ngồi</div>
     <div style="display:flex;align-items:center;gap:14px;background:#F4F8FB;padding:14px;border-radius:10px;border:1px solid var(--border-light);margin-bottom:14px">
-      <div class="podium-avatar" style="width:52px;height:52px;font-size:24px">${renderAvatarHtml(u, 'student')}</div>
+      <div class="podium-avatar clickable-user-trigger" onclick="closeModal(); openUserProfileModal('${escapeHtml(uid)}')" title="Xem hồ sơ &amp; nhạc chủ đề" style="width:52px;height:52px;font-size:24px">${renderAvatarHtml(u, 'student')}</div>
       <div>
-        <div style="font-size:16px;font-weight:800;color:var(--primary-dark)">${escapeHtml(u.fullName || u.email)}</div>
+        <div class="clickable-user-trigger" onclick="closeModal(); openUserProfileModal('${escapeHtml(uid)}')" style="font-size:16px;font-weight:800;color:var(--primary-dark)">${escapeHtml(u.fullName || u.email)}</div>
         <div style="margin-top:4px;display:flex;gap:6px;flex-wrap:wrap">
           ${u.classRole ? getClassRoleBadge(u.classRole) : `<span class="badge badge-primary">${rmIcon('student', 13)} Thành viên</span>`}
           ${u.nickname ? `<span class="nickname-badge" style="margin:0">${rmIcon('tag', 11)} ${escapeHtml(u.nickname)}</span>` : ''}
@@ -311,6 +311,7 @@ function openSeatStudentModal(uid, aisleNum, r, c) {
     </div>
     <div class="form-actions">
       <button class="btn-primary" onclick="closeModal(); viewStudentGrades('${uid}')"><i class="fas fa-table"></i> Xem bảng điểm</button>
+      <button class="btn-success" onclick="closeModal(); openUserProfileModal('${escapeHtml(uid)}')">${rmIcon('headphones', 14)} Hồ sơ &amp; Nhạc</button>
       <button class="btn-secondary" onclick="closeModal()">Đóng</button>
     </div>
   `);

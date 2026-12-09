@@ -84,7 +84,13 @@ router.get('/users', requireStaff, async (req, res) => {
         classId: u.classId || '',
         nickname: u.nickname || '',
         avatar: u.avatar || '',
+        banner: u.banner || '',
         bio: u.bio || '',
+        themeSong: u.themeSong && u.themeSong.url ? u.themeSong : null,
+        ...(uid === req.session.user.uid ? {
+          wallpaper: u.wallpaper || '',
+          wallpaperDim: typeof u.wallpaperDim === 'number' ? u.wallpaperDim : 28
+        } : {}),
         disabled: Boolean(u.disabled),
         lockReason: u.lockReason || '',
         emailVerified: verified,

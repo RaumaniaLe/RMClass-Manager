@@ -32,7 +32,7 @@ app.use('/api', createRateLimiter({
 
 // Middleware
 app.use(cors());
-app.use(bodyParser.json({ limit: '1mb' }));
+app.use(bodyParser.json({ limit: '3mb' }));
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -209,7 +209,7 @@ app.get('/api/health', async (req, res) => {
     status: maint.maintenanceMode ? 'maintenance' : 'ok',
     maintenanceMode: maint.maintenanceMode,
     maintenanceEndAt: maint.maintenanceEndAt,
-    version: 'V.1.5.2',
+    version: 'V.1.5.3',
     timestamp: Date.now()
   });
 });

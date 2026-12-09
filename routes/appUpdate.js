@@ -42,7 +42,7 @@ function collectDirEntries(dir, relPrefix = '', skipNames = new Set()) {
 }
 
 function buildOtaPackage() {
-  let pkg = { version: '1.5.2' };
+  let pkg = { version: '1.5.3' };
   try {
     pkg = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8'));
   } catch {}
@@ -54,7 +54,7 @@ function buildOtaPackage() {
   }
 
   const hash = crypto.createHash('sha256');
-  hash.update(String(pkg.version || '1.5.2') + '\n');
+  hash.update(String(pkg.version || '1.5.3') + '\n');
   for (const f of files) {
     hash.update(`${f.path}:${f.encoding}:${f.size}\n`);
     hash.update(f.content);
@@ -63,15 +63,15 @@ function buildOtaPackage() {
   const bundleSha256 = hash.digest('hex');
 
   const manifest = {
-    version: pkg.version || '1.5.2',
-    releaseName: `RMClass Manager V.${pkg.version || '1.5.2'}`,
+    version: pkg.version || '1.5.3',
+    releaseName: `RMClass Manager V.${pkg.version || '1.5.3'}`,
     releaseDate: '2026-12-09',
     minDesktopVersion: '1.5.0',
     mode: 'pake-android-and-desktop-no-sw',
     fileCount: files.length,
     bundleSha256,
     bundleUrl: '/ota/web-bundle.json',
-    notes: '1.5.2: Ẩn nút tải xuống khi đã cài ứng dụng, Music Player giữ nguyên đoạn dừng và phát tiếp đúng vị trí, bổ sung Thông báo hệ thống thời gian thực & tối ưu Bảng điểm/Lớp học/Mobile.'
+    notes: '1.5.3 Personal Patch: Ảnh Banner tài khoản, Wallpaper cá nhân toàn ứng dụng & Nhạc chủ đề riêng theo hồ sơ cùng trình phát giữ đoạn V.1.5.2.'
   };
 
   const data = {

@@ -15,6 +15,8 @@ let htmlAudioEl = null;
 let ytLastTimeSec = 0;
 let ytDurationSec = 0;
 let ytCurrentTrackId = '';
+let floatingYtCollapsed = false;
+const profileThemeTracks = new Map();
 
 // Lắng nghe tiến độ phát từ YouTube IFrame API (enablejsapi=1) để giữ đúng giây khi tạm dừng / bật lại
 if (typeof window !== 'undefined' && !window.__rmYtMsgListenerBound) {
@@ -37,14 +39,17 @@ if (typeof window !== 'undefined' && !window.__rmYtMsgListenerBound) {
 }
 
 function sendYtPlayerCommand(func, args = '') {
-  const iframe = document.getElementById('rm-yt-embed-iframe');
-  if (!iframe || !iframe.contentWindow) return false;
-  try {
-    iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
-    return true;
-  } catch {
-    return false;
+  const ids = ['rm-yt-embed-iframe', 'rm-yt-floating-iframe'];
+  let sent = false;
+  for (const id of ids) {
+    const iframe = document.getElementById(id);
+    if (!iframe || !iframe.contentWindow) continue;
+    try {
+      iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+      sent = true;
+    } catch {}
   }
+  return sent;
 }
 
 function updateYtTimeLabel() {
@@ -71,7 +76,127 @@ function getAllMusicTracks() {
 
 function getActiveMusicTrack() {
   const all = getAllMusicTracks();
-  return all.find(t => t.id === activeTrackId) || all[0] || null;
+  return all.find(t => t.id === activeTrackId) || profileThemeTracks.get(activeTrackId) || all[0] || null;
+}
+
+function parseClientMusicUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (!s) return null;
+  try {
+    const u = new URL(s);
+    if (u.protocol !== 'https:') return null;
+    let youtubeId = '';
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+    if (host === 'youtu.be') {
+      youtubeId = u.pathname.replace('/', '').split('/')[0];
+    } else if (host === 'youtube.com' || host === 'm.youtube.com') {
+      if (u.pathname === '/watch') youtubeId = u.searchParams.get('v') || '';
+      else if (u.pathname.startsWith('/embed/') || u.pathname.startsWith('/shorts/')) {
+        youtubeId = u.pathname.split('/')[2] || '';
+      }
+    }
+    if (youtubeId && /^[a-zA-Z0-9_-]{6,20}$/.test(youtubeId)) {
+      return { url: u.toString(), kind: 'youtube', youtubeId };
+    }
+    return { url: u.toString(), kind: 'audio', youtubeId: '' };
+  } catch {
+    return null;
+  }
+}
+
+function registerProfileThemeTrack(uid, songObj, ownerName = '') {
+  if (!songObj || !songObj.url) return null;
+  const parsed = parseClientMusicUrl(songObj.url);
+  if (!parsed) return null;
+  const id = `theme_${uid}`;
+  const track = {
+    id,
+    title: songObj.title || 'Nhạc chủ đề cá nhân',
+    artist: songObj.artist || (ownerName ? `Nhạc chủ đề • ${ownerName}` : 'Nhạc chủ đề cá nhân'),
+    category: 'Nhạc chủ đề',
+    kind: parsed.kind,
+    youtubeId: parsed.youtubeId || songObj.youtubeId || '',
+    url: parsed.url,
+    isThemeSong: true,
+    ownerUid: uid,
+    ownerName: ownerName || ''
+  };
+  profileThemeTracks.set(id, track);
+  return track;
+}
+
+function playRegisteredThemeTrack(track) {
+  if (!track) return;
+  if (activeTrackId === track.id) {
+    togglePlayPauseMusic();
+    return;
+  }
+  floatingMusicDismissed = false;
+  floatingYtCollapsed = false;
+  stopAllPlaybackEngines();
+  activeTrackId = track.id;
+
+  if (track.kind === 'youtube') {
+    if (ytCurrentTrackId !== track.id) {
+      ytCurrentTrackId = track.id;
+      ytLastTimeSec = 0;
+      ytDurationSec = 0;
+    }
+    isMusicPlaying = true;
+    syncMusicUI();
+    showToast(`Đang phát nhạc chủ đề: ${track.title}`, 'info');
+    return;
+  }
+
+  const audio = ensureHtmlAudio();
+  if (audio.src !== track.url) {
+    audio.src = track.url;
+  }
+  audio.volume = musicVolume;
+  isMusicPlaying = true;
+  audio.play().catch(() => {
+    isMusicPlaying = false;
+    syncMusicUI();
+    showToast('Không thể phát link âm thanh này (trình duyệt hoặc nguồn không hỗ trợ).', 'warning');
+  });
+  syncMusicUI();
+}
+
+function playUserThemeSong(uid) {
+  const u = (typeof allUsers !== 'undefined' && allUsers[uid]) || (typeof currentUser !== 'undefined' && currentUser?.uid === uid ? currentUser : null);
+  const song = u?.themeSong;
+  if (!song || !song.url) {
+    showToast('Tài khoản này chưa cài nhạc chủ đề cá nhân.', 'info');
+    return;
+  }
+  const track = registerProfileThemeTrack(uid, song, u.fullName || u.nickname || '');
+  if (!track) {
+    showToast('Link nhạc chủ đề không hợp lệ!', 'warning');
+    return;
+  }
+  playRegisteredThemeTrack(track);
+}
+
+function playPreviewThemeSong({ title = '', artist = '', url = '' } = {}) {
+  const parsed = parseClientMusicUrl(url);
+  if (!parsed) {
+    showToast('Vui lòng nhập link nhạc HTTPS hợp lệ (YouTube hoặc .mp3/.m4a)!', 'warning');
+    return;
+  }
+  const track = registerProfileThemeTrack('preview', {
+    title: String(title || '').trim() || 'Nghe thử nhạc chủ đề',
+    artist: String(artist || '').trim() || 'Bản xem trước',
+    url: parsed.url
+  }, 'Xem trước');
+  if (track) playRegisteredThemeTrack(track);
+}
+
+function toggleFloatingYtDockCollapse() {
+  floatingYtCollapsed = !floatingYtCollapsed;
+  const dock = document.getElementById('floating-yt-dock');
+  if (dock) dock.classList.toggle('collapsed', floatingYtCollapsed);
+  const btn = document.getElementById('floating-yt-collapse-btn');
+  if (btn) btn.innerHTML = floatingYtCollapsed ? '<i class="fas fa-expand-alt"></i>' : '<i class="fas fa-compress-alt"></i>';
 }
 
 async function fetchMusicTracks(force = false) {
@@ -198,7 +323,7 @@ function togglePlayPauseMusic() {
       ytLastTimeSec = 0;
       ytDurationSec = 0;
     }
-    const iframeExists = Boolean(document.getElementById('rm-yt-embed-iframe'));
+    const iframeExists = Boolean(document.getElementById('rm-yt-embed-iframe') || document.getElementById('rm-yt-floating-iframe'));
     if (iframeExists) {
       sendYtPlayerCommand(isMusicPlaying ? 'playVideo' : 'pauseVideo');
     }
@@ -317,10 +442,31 @@ function addLocalAudioFiles(fileList) {
 
 function syncMusicUI() {
   renderFloatingMusicBar();
+  refreshYtMusicPlayerHost();
   if (typeof updateEntertainmentHero === 'function') {
     updateEntertainmentHero();
   }
   refreshMusicPaneView();
+  syncProfileThemeButtonsUI();
+}
+
+function syncProfileThemeButtonsUI() {
+  document.querySelectorAll('[data-theme-song-uid]').forEach(btn => {
+    const uid = btn.getAttribute('data-theme-song-uid');
+    const customTitle = btn.getAttribute('data-theme-title') || '';
+    const suffix = customTitle ? `: ${escapeHtml(customTitle)}` : '';
+    const isThis = activeTrackId === `theme_${uid}`;
+    if (isThis && isMusicPlaying) {
+      btn.innerHTML = `<i class="fas fa-pause"></i> ${customTitle ? `Tạm dừng${suffix}` : 'Tạm dừng nhạc'}`;
+      btn.classList.add('playing');
+    } else if (isThis && !isMusicPlaying && (ytLastTimeSec > 0 || (htmlAudioEl && htmlAudioEl.currentTime > 0))) {
+      btn.innerHTML = `<i class="fas fa-play"></i> ${customTitle ? `Tiếp tục${suffix}` : 'Tiếp tục phát'}`;
+      btn.classList.remove('playing');
+    } else {
+      btn.innerHTML = `<i class="fas fa-play"></i> ${customTitle ? `Nhạc chủ đề${suffix}` : 'Phát nhạc chủ đề'}`;
+      btn.classList.remove('playing');
+    }
+  });
 }
 
 function renderFloatingMusicBar() {
@@ -474,29 +620,67 @@ function ensureMusicPaneMounted(hostEl) {
 
 function refreshYtMusicPlayerHost() {
   const ytHost = document.getElementById('yt-music-player-host');
-  if (!ytHost) return;
+  const floatDock = document.getElementById('floating-yt-dock');
   const active = getActiveMusicTrack();
   const hasYtTrack = Boolean(active && active.kind === 'youtube' && active.youtubeId && (isMusicPlaying || (!floatingMusicDismissed && activeTrackId === active.id)));
   const nextId = hasYtTrack ? String(active.youtubeId) : '';
+  const startSec = active && ytCurrentTrackId === active.id ? Math.floor(ytLastTimeSec) : 0;
+  const autoParam = isMusicPlaying ? 1 : 0;
 
-  if (ytHost.dataset.ytId === nextId) {
-    // Giữ nguyên iframe khi tạm dừng hoặc chuyển trang/tab -> bật lại phát đúng giây đã dừng
+  if (ytHost) {
+    // Đang có vùng Phòng Nhạc trong DOM: ưu tiên gắn iframe cố định trong #yt-music-player-host
+    if (floatDock && floatDock.dataset.ytId) {
+      floatDock.dataset.ytId = '';
+      floatDock.innerHTML = '';
+      floatDock.classList.add('hidden');
+    }
+    if (ytHost.dataset.ytId === nextId) {
+      if (nextId) {
+        ytHost.style.display = 'block';
+        sendYtPlayerCommand(isMusicPlaying ? 'playVideo' : 'pauseVideo');
+      }
+      return;
+    }
+    ytHost.dataset.ytId = nextId;
     if (nextId) {
       ytHost.style.display = 'block';
-      sendYtPlayerCommand(isMusicPlaying ? 'playVideo' : 'pauseVideo');
+      ytHost.innerHTML = `<iframe id="rm-yt-embed-iframe" width="100%" height="215" src="https://www.youtube.com/embed/${escapeHtml(nextId)}?autoplay=${autoParam}&enablejsapi=1${startSec > 0 ? `&start=${startSec}` : ''}" title="${escapeHtml(active.title)}" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+    } else {
+      ytHost.style.display = 'none';
+      ytHost.innerHTML = '';
     }
     return;
   }
 
-  ytHost.dataset.ytId = nextId;
+  // Khi đang ở Trang chủ / Hồ sơ / Lớp học (chưa mở Phòng Nhạc): dùng trình dock nổi bền vững
+  if (!floatDock) return;
+  if (floatDock.dataset.ytId === nextId) {
+    if (nextId) {
+      floatDock.classList.remove('hidden');
+      floatDock.classList.toggle('collapsed', floatingYtCollapsed);
+      sendYtPlayerCommand(isMusicPlaying ? 'playVideo' : 'pauseVideo');
+    }
+    return;
+  }
+  floatDock.dataset.ytId = nextId;
   if (nextId) {
-    const startSec = ytCurrentTrackId === active.id ? Math.floor(ytLastTimeSec) : 0;
-    const autoParam = isMusicPlaying ? 1 : 0;
-    ytHost.style.display = 'block';
-    ytHost.innerHTML = `<iframe id="rm-yt-embed-iframe" width="100%" height="215" src="https://www.youtube.com/embed/${escapeHtml(nextId)}?autoplay=${autoParam}&enablejsapi=1${startSec > 0 ? `&start=${startSec}` : ''}" title="${escapeHtml(active.title)}" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+    floatDock.classList.remove('hidden');
+    floatDock.classList.toggle('collapsed', floatingYtCollapsed);
+    floatDock.innerHTML = `
+      <div class="floating-yt-dock-bar">
+        <span class="floating-yt-dock-label">${rmIcon('headphones', 13)} ${escapeHtml(active.title || 'YouTube')}</span>
+        <div style="display:flex;gap:4px">
+          <button type="button" id="floating-yt-collapse-btn" class="fmusic-btn" title="Thu gọn / Mở rộng video" onclick="toggleFloatingYtDockCollapse()"><i class="fas ${floatingYtCollapsed ? 'fa-expand-alt' : 'fa-compress-alt'}"></i></button>
+          <button type="button" class="fmusic-btn" title="Đóng trình phát" onclick="closeFloatingMusicPlayer()"><i class="fas fa-times"></i></button>
+        </div>
+      </div>
+      <div class="floating-yt-frame-wrap">
+        <iframe id="rm-yt-floating-iframe" width="100%" height="145" src="https://www.youtube.com/embed/${escapeHtml(nextId)}?autoplay=${autoParam}&enablejsapi=1${startSec > 0 ? `&start=${startSec}` : ''}" title="${escapeHtml(active.title)}" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+      </div>
+    `;
   } else {
-    ytHost.style.display = 'none';
-    ytHost.innerHTML = '';
+    floatDock.classList.add('hidden');
+    floatDock.innerHTML = '';
   }
 }
 

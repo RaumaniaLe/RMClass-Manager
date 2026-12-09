@@ -187,10 +187,10 @@ async function checkManualAppUpdate(forceReload = false, targetBox = null) {
     try {
       const res = await window.rmclassDesktop.checkOtaUpdate(true, Boolean(forceReload));
       if (res?.updated === true) {
-        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã cập nhật lên bản mới <strong>v${escapeHtml(res.version || '1.5.2')}</strong>!</div>`);
-        showToast(`Đã cập nhật bản mới v${res.version || '1.5.2'}!`, 'success');
+        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã cập nhật lên bản mới <strong>v${escapeHtml(res.version || '1.5.3')}</strong>!</div>`);
+        showToast(`Đã cập nhật bản mới v${res.version || '1.5.3'}!`, 'success');
       } else if (res?.ok && res?.updated === false) {
-        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Bạn đang dùng phiên bản mới nhất (<strong>v${escapeHtml(res.version || '1.5.2')}</strong>).</div>`);
+        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Bạn đang dùng phiên bản mới nhất (<strong>v${escapeHtml(res.version || '1.5.3')}</strong>).</div>`);
         showToast('Bạn đang dùng bản mới nhất!', 'info');
       } else if (res?.noUrl) {
         setMsg(`<div class="error-msg" style="margin:0">${rmIcon('warning', 15)} Ứng dụng đang chạy bản nội bộ (chưa gắn địa chỉ máy chủ).</div>`);
@@ -210,7 +210,7 @@ async function checkManualAppUpdate(forceReload = false, targetBox = null) {
     const r = await fetch(`/ota/version.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
-    const v = escapeHtml(data.version || '1.5.2');
+    const v = escapeHtml(data.version || '1.5.3');
     setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Máy chủ đang chạy phiên bản mới nhất <strong>V.${v}</strong>. ${forceReload ? 'Đang làm mới giao diện...' : 'Ứng dụng tự động cập nhật trực tiếp từ máy chủ!'}</div>`);
     if (forceReload) {
       if (window.rmclassPake?.forceRefreshFromServer) {
@@ -254,7 +254,7 @@ async function openInstallGuideModal() {
 
     ${isApp ? `
       <div class="success-msg" style="flex-direction:column;align-items:flex-start;gap:4px">
-        <div>${rmIcon('check', 16)} Bạn đang sử dụng <strong>Ứng dụng RMClass Manager (V.${escapeHtml(otaStatus?.activeVersion || '1.5.2')})</strong>.</div>
+        <div>${rmIcon('check', 16)} Bạn đang sử dụng <strong>Ứng dụng RMClass Manager (V.${escapeHtml(otaStatus?.activeVersion || '1.5.3')})</strong>.</div>
         <small>Mỗi lần mở ứng dụng khi có mạng, bạn sẽ tự động nhận được bản mới nhất từ máy chủ mà không cần cài đặt lại.</small>
       </div>
       <div style="background:linear-gradient(155deg,#EEF2FF,#E0E7FF);border:1.5px solid #A5B4FC;border-radius:12px;padding:12px 14px;margin-bottom:12px">
@@ -972,8 +972,25 @@ async function onUserLoggedIn(user) {
   cachedGradeReports = [];
   lastKnownPendingReportCount = null;
   await loadGlobalData();
+  if (allUsers[user.uid]) {
+    const me = allUsers[user.uid];
+    currentUser = {
+      ...currentUser,
+      avatar: me.avatar ?? currentUser.avatar ?? '',
+      banner: me.banner ?? currentUser.banner ?? '',
+      wallpaper: me.wallpaper ?? currentUser.wallpaper ?? '',
+      wallpaperDim: typeof me.wallpaperDim === 'number' ? me.wallpaperDim : (currentUser.wallpaperDim ?? 28),
+      bio: me.bio ?? currentUser.bio ?? '',
+      nickname: me.nickname ?? currentUser.nickname ?? '',
+      themeSong: me.themeSong !== undefined ? me.themeSong : (currentUser.themeSong || null)
+    };
+    if (window.RMClassOffline && !user._isOfflineSession) {
+      window.RMClassOffline.saveUserSession(currentUser);
+    }
+  }
   await loadPublicSystemSettings();
-  updateNavbar(user);
+  updateNavbar(currentUser);
+  if (typeof applyPersonalWallpaper === 'function') applyPersonalWallpaper(currentUser);
   if (!user._isOfflineSession) {
     bindGlobalGradeReportPing();
     loadGradeReports({ initial: true });
@@ -1351,7 +1368,7 @@ function navigateTo(pageName, opts = {}) {
 const DESKTOP_STUDY_QUOTES = [
   { text: 'Học tập không phải là đổ đầy một chiếc bình, mà là thắp sáng một ngọn lửa.', author: 'Góc Học Đường RMClass' },
   { text: 'Mỗi con điểm tích lũy đều là kết quả của sự chăm chỉ đều đặn từng ngày.', author: 'Raumania Class Manager' },
-  { text: 'Cùng bạn bè giữ nề nếp, sẻ chia bài giảng hay và chinh phục 13 Minigame mỗi ngày!', author: 'V.1.5.2 Desktop & Web' },
+  { text: 'Cùng bạn bè giữ nề nếp, sẻ chia bài giảng hay và chinh phục 13 Minigame mỗi ngày!', author: 'V.1.5.3 Personal Patch' },
   { text: 'Một tập thể lớp vững mạnh bắt đầu từ sự trung thực, tôn trọng và cùng nhau tiến bộ.', author: 'Nội quy lớp học' }
 ];
 
@@ -1422,7 +1439,31 @@ function renderEmailVerificationBanner() {
 function renderHome() {
   if (!currentUser) return;
   renderEmailVerificationBanner();
-  
+
+  const me = { ...(allUsers[currentUser.uid] || {}), ...currentUser };
+  const bannerEl = document.getElementById('home-welcome-banner');
+  if (bannerEl) {
+    const bannerCss = typeof getBannerBackgroundCss === 'function' ? getBannerBackgroundCss(me.banner) : '';
+    if (bannerCss) {
+      bannerEl.style.backgroundImage = bannerCss;
+      bannerEl.classList.add('has-user-banner');
+    } else {
+      bannerEl.style.backgroundImage = '';
+      bannerEl.classList.remove('has-user-banner');
+    }
+  }
+
+  const metaEl = document.getElementById('welcome-profile-meta');
+  if (metaEl) {
+    metaEl.innerHTML = `
+      <span class="clickable-user-trigger" onclick="openUserProfileModal('${escapeHtml(me.uid)}')" style="display:inline-flex;align-items:center;gap:6px;background:rgba(255,255,255,0.18);padding:3px 10px 3px 4px;border-radius:999px;border:1px solid rgba(255,255,255,0.3)">
+        <span style="width:24px;height:24px;border-radius:50%;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.28)">${renderAvatarHtml(me, 'student')}</span>
+        <span style="font-size:12px;font-weight:700">${me.nickname ? escapeHtml(me.nickname) : 'Hồ sơ của bạn'}</span>
+      </span>
+      ${me.bio ? `<span style="font-size:12px;opacity:0.9;font-style:italic">“${escapeHtml(me.bio)}”</span>` : ''}
+    `;
+  }
+
   document.getElementById('welcome-greeting').textContent = `Chào mừng, ${currentUser.fullName || currentUser.email}!`;
   document.getElementById('welcome-sub').innerHTML =
     currentUser.role === 'admin'
@@ -1432,6 +1473,25 @@ function renderHome() {
         : currentUser.role === 'teacher'
           ? `Bạn đang đăng nhập với quyền Giáo viên ${rmRoleIcon('teacher', 14)}`
           : `Đây là trang quản lý điểm học tập của lớp ${rmIcon('book', 14)}`;
+
+  const actionsEl = document.getElementById('welcome-personal-actions');
+  if (actionsEl) {
+    const shortSong = me.themeSong?.title ? (me.themeSong.title.length > 24 ? me.themeSong.title.slice(0, 24) + '…' : me.themeSong.title) : '';
+    actionsEl.innerHTML = `
+      ${me.themeSong?.url ? `
+        <button type="button" class="welcome-pill-btn" data-theme-song-uid="${escapeHtml(me.uid)}" data-theme-title="${escapeHtml(shortSong)}" onclick="playUserThemeSong('${escapeHtml(me.uid)}')">
+          <i class="fas fa-play"></i> Nhạc chủ đề: ${escapeHtml(shortSong)}
+        </button>
+      ` : ''}
+      <button type="button" class="welcome-pill-btn" onclick="openAccountSettings('banner')">
+        ${rmIcon('banner', 13)} Banner • Wallpaper • Nhạc
+      </button>
+      <button type="button" class="welcome-pill-btn" onclick="openUserProfileModal('${escapeHtml(me.uid)}')">
+        ${rmIcon('user', 13)} Hồ sơ cá nhân
+      </button>
+    `;
+  }
+  if (typeof syncProfileThemeButtonsUI === 'function') syncProfileThemeButtonsUI();
 
   renderDesktopQuoteStrip();
 
@@ -1499,13 +1559,13 @@ function renderHome() {
 function renderReleaseBanner() {
   const el = document.getElementById('release-announcement-banner');
   if (!el || !currentUser) return;
-  if (localStorage.getItem('release_1_5_2_banner_hidden') === '1') {
+  if (localStorage.getItem('release_1_5_3_banner_hidden') === '1') {
     el.innerHTML = '';
     return;
   }
   const appBadge = isRunningAsApp()
-    ? `${rmIcon('laptop', 13)} RMClass App V.1.5.2 (Bundled + OTA)`
-    : `${rmIcon('sparkles', 13)} BẢN CẬP NHẬT • V.1.5.2`;
+    ? `${rmIcon('laptop', 13)} RMClass App V.1.5.3 (Bundled + OTA)`
+    : `${rmIcon('sparkles', 13)} PERSONAL PATCH • V.1.5.3`;
 
   el.innerHTML = `
     <div class="release-banner-card">
@@ -1513,21 +1573,21 @@ function renderReleaseBanner() {
         <span class="release-banner-badge">${appBadge}</span>
         <button type="button" class="release-banner-dismiss" onclick="dismissReleaseBanner()"><i class="fas fa-times"></i> Ẩn thông báo</button>
       </div>
-      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Release 1.5.2 — Thông Báo Hệ Thống, Nhạc Tiếp Tục Đúng Đoạn &amp; Giao Diện Tối Ưu!</h3>
+      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Release 1.5.3 Personal Patch — Ảnh Banner Tài Khoản, Wallpaper App &amp; Nhạc Chủ Đề!</h3>
       <p>
-        Tự động ẩn nút tải xuống khi đã dùng App cài sẵn; bổ sung nút <strong>Tạm dừng / Tiếp tục phát đúng đoạn</strong> trong Trình phát nhạc; phát hành chức năng <strong>Thông báo hệ thống</strong> thời gian thực kèm nút Quay lại toàn trang, Mã QR Giới thiệu &amp; tối ưu Bảng điểm – Lớp học!
+        Mỗi tài khoản giờ đây có thể tự trang trí <strong>Ảnh Banner hồ sơ</strong>, chọn hoặc tải lên <strong>Wallpaper cá nhân</strong> phủ toàn ứng dụng và cài <strong>Nhạc chủ đề riêng</strong> (YouTube/MP3) để bạn bè ghé thăm hồ sơ là nghe được ngay!
       </p>
       <div class="release-banner-actions">
+        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openAccountSettings('banner')">
+          ${rmIcon('palette', 14)} Tùy chỉnh Cá Nhân Ngay
+        </button>
         ${isRunningAsApp() ? '' : `
-          <button type="button" class="btn-sm hide-when-installed-app" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openInstallGuideModal()">
+          <button type="button" class="btn-sm hide-when-installed-app" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openInstallGuideModal()">
             ${rmIcon('laptop', 14)} Tải App (PC / Android)
           </button>
         `}
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openOfflineConfigModal()">
-          ${rmIcon('offline', 14)} Offline &amp; OTA
-        </button>
         <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openTermsModal('all')">
-          ${rmIcon('file', 14)} Điều khoản 1.5.2
+          ${rmIcon('file', 14)} Điều khoản 1.5.3
         </button>
       </div>
     </div>
@@ -1535,7 +1595,7 @@ function renderReleaseBanner() {
 }
 
 function dismissReleaseBanner() {
-  localStorage.setItem('release_1_5_2_banner_hidden', '1');
+  localStorage.setItem('release_1_5_3_banner_hidden', '1');
   const el = document.getElementById('release-announcement-banner');
   if (el) el.innerHTML = '';
 }
@@ -2139,9 +2199,9 @@ async function renderWeeklyHonorBoard() {
                   <span class="badge badge-warning">${rmIcon('pin', 11)} Vinh danh</span>
                   ${staff ? `<button class="btn-icon" title="Bỏ ghim" onclick="unpinHonorStudent('${h.id}')"><i class="fas fa-times" style="color:var(--danger);font-size:12px"></i></button>` : ''}
                 </div>
-                <div class="podium-avatar" style="width:48px;height:48px;border:2px solid #FFB300">${renderAvatarHtml(u, 'star')}</div>
+                <div class="podium-avatar clickable-user-trigger" onclick="openUserProfileModal('${escapeHtml(h.uid)}')" title="Xem hồ sơ &amp; nhạc chủ đề" style="width:48px;height:48px;border:2px solid #FFB300">${renderAvatarHtml(u, 'star')}</div>
                 <div style="flex:1;min-width:0;padding-top:2px">
-                  <div style="font-weight:800;font-size:14px;color:var(--primary-dark)">${escapeHtml(pinDisplayName)}</div>
+                  <div class="clickable-user-trigger" onclick="openUserProfileModal('${escapeHtml(h.uid)}')" style="font-weight:800;font-size:14px;color:var(--primary-dark)">${escapeHtml(pinDisplayName)}</div>
                   <div style="font-size:12px;font-weight:700;color:#E65100;margin:2px 0">${rmIcon('trophy', 12)} ${escapeHtml(h.title)}</div>
                   ${h.reason ? `<div style="font-size:12px;color:var(--text-secondary)">${escapeHtml(h.reason)}</div>` : ''}
                   <div style="font-size:11px;color:var(--text-light);margin-top:4px">${clsName ? `Lớp ${escapeHtml(clsName)} • ` : ''}Bởi ${escapeHtml(h.byName || 'GV/Admin')}</div>
@@ -2172,7 +2232,7 @@ async function renderWeeklyHonorBoard() {
               const showScore = Number(r.fairScore ?? r.avgScore).toFixed(2);
               const rankName = formatStudentDisplayName(r.uid, r.studentName || 'Thành viên');
               return `
-                <div class="podium-item rank-${idx + 1}">
+                <div class="podium-item rank-${idx + 1} clickable-user-trigger" onclick="openUserProfileModal('${escapeHtml(r.uid)}')" title="Xem hồ sơ &amp; nhạc chủ đề">
                   <div class="podium-medal">${medals[idx]}</div>
                   <div class="podium-avatar">${renderAvatarHtml(u, 'student')}</div>
                   <div class="podium-info">
@@ -2198,7 +2258,7 @@ async function renderWeeklyHonorBoard() {
                       <tr>
                         <td><strong>#${idx + 4}</strong></td>
                         <td>
-                          <div style="display:flex;align-items:center;gap:8px">
+                          <div class="clickable-user-trigger" onclick="openUserProfileModal('${escapeHtml(r.uid)}')" style="display:flex;align-items:center;gap:8px" title="Xem hồ sơ &amp; nhạc chủ đề">
                             <span style="width:28px;height:28px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden">${renderAvatarHtml(u, 'student')}</span>
                             <span><strong>${escapeHtml(restName)}</strong> ${getClassRoleBadge(u.classRole)}</span>
                           </div>
@@ -2294,7 +2354,7 @@ async function unpinHonorStudent(id) {
   }
 }
 
-// ===== CÀI ĐẶT TÀI KHOẢN (CUSTOMIZE) =====
+// ===== CÀI ĐẶT TÀI KHOẢN, BANNER, WALLPAPER APP & NHẠC CHỦ ĐỀ (V.1.5.3 PERSONAL PATCH) =====
 const PRESET_AVATARS = [
   { val: 'rm:student:blue', icon: 'student', tone: 'blue', label: 'Học sinh' },
   { val: 'rm:star:amber', icon: 'star', tone: 'amber', label: 'Ngôi sao' },
@@ -2313,32 +2373,252 @@ const PRESET_AVATARS = [
   { val: 'rm:crown:amber', icon: 'crown', tone: 'amber', label: 'Vương miện' },
   { val: 'rm:teacher:green', icon: 'teacher', tone: 'green', label: 'Giáo viên' }
 ];
-let selectedSettingsAvatar = '';
 
-async function openAccountSettings() {
-  if (!currentUser) return;
-  const profile = allUsers[currentUser.uid] || currentUser;
-  selectedSettingsAvatar = profile.avatar || '';
+const PERSONAL_BANNER_PRESETS = [
+  { val: '', label: 'Mặc định', css: 'linear-gradient(135deg, #0D47A1 0%, #1565C0 55%, #00796B 100%)' },
+  { val: 'preset:banner-school', label: 'Học đường', css: 'linear-gradient(135deg, #1E3A8A 0%, #2563EB 52%, #0EA5E9 100%)' },
+  { val: 'preset:banner-aurora', label: 'Cực quang', css: 'linear-gradient(135deg, #0F172A 0%, #1D4ED8 45%, #10B981 100%)' },
+  { val: 'preset:banner-sunset', label: 'Hoàng hôn', css: 'linear-gradient(135deg, #9A3412 0%, #F97316 48%, #EC4899 100%)' },
+  { val: 'preset:banner-sakura', label: 'Anh đào', css: 'linear-gradient(135deg, #9D174D 0%, #EC4899 50%, #F9A8D4 100%)' },
+  { val: 'preset:banner-galaxy', label: 'Ngân hà', css: 'linear-gradient(135deg, #1E1B4B 0%, #6D28D9 52%, #06B6D4 100%)' },
+  { val: 'preset:banner-forest', label: 'Rừng xanh', css: 'linear-gradient(135deg, #064E3B 0%, #059669 55%, #6EE7B7 100%)' },
+  { val: 'preset:banner-gold', label: 'Vinh danh', css: 'linear-gradient(135deg, #78350F 0%, #D97706 52%, #FDE047 100%)' },
+  { val: 'preset:banner-ocean', label: 'Đại dương', css: 'linear-gradient(135deg, #0C4A6E 0%, #0284C7 52%, #2DD4BF 100%)' }
+];
+
+const PERSONAL_WALLPAPER_PRESETS = [
+  { val: '', label: 'Vở ô ly (Mặc định)', css: 'linear-gradient(145deg, #DCEBFB 0%, #EAF4EC 52%, #FDF5E4 100%)' },
+  {
+    val: 'preset:wp-starry',
+    label: 'Đêm sao',
+    css: 'url("data:image/svg+xml,%3Csvg width=%27160%27 height=%27160%27 viewBox=%270 0 160 160%27 xmlns=%27http://www.w3.org/2000/svg%27%3E%3Ccircle cx=%2724%27 cy=%2728%27 r=%271.6%27 fill=%27%23FEF08A%27 opacity=%270.75%27/%3E%3Ccircle cx=%27112%27 cy=%2742%27 r=%271.2%27 fill=%27%23FFFFFF%27 opacity=%270.6%27/%3E%3Ccircle cx=%2778%27 cy=%27118%27 r=%271.8%27 fill=%27%237DD3FC%27 opacity=%270.7%27/%3E%3Ccircle cx=%27142%27 cy=%27130%27 r=%271.4%27 fill=%27%23FEF08A%27 opacity=%270.55%27/%3E%3C/svg%3E"), radial-gradient(circle at 20% 20%, rgba(56,189,248,0.22), transparent 40%), linear-gradient(135deg, #0B1120 0%, #1E1B4B 55%, #0F172A 100%)'
+  },
+  {
+    val: 'preset:wp-sakura',
+    label: 'Anh đào',
+    css: 'radial-gradient(circle at 15% 15%, rgba(244,114,182,0.28), transparent 38%), radial-gradient(circle at 85% 80%, rgba(251,113,133,0.24), transparent 42%), linear-gradient(145deg, #FFF1F2 0%, #FCE7F3 50%, #FDE68A 100%)'
+  },
+  {
+    val: 'preset:wp-lofi',
+    label: 'Lo-Fi Chill',
+    css: 'radial-gradient(circle at 80% 18%, rgba(167,139,250,0.34), transparent 36%), radial-gradient(circle at 18% 82%, rgba(45,212,191,0.26), transparent 40%), linear-gradient(145deg, #1E1B4B 0%, #312E81 48%, #4C1D95 100%)'
+  },
+  {
+    val: 'preset:wp-ocean',
+    label: 'Biển xanh',
+    css: 'radial-gradient(circle at 10% 10%, rgba(186,230,253,0.45), transparent 40%), linear-gradient(155deg, #0284C7 0%, #0EA5E9 45%, #2DD4BF 100%)'
+  },
+  {
+    val: 'preset:wp-forest',
+    label: 'Rừng thông',
+    css: 'radial-gradient(circle at 85% 12%, rgba(167,243,208,0.3), transparent 36%), linear-gradient(145deg, #064E3B 0%, #047857 52%, #10B981 100%)'
+  },
+  {
+    val: 'preset:wp-sunset',
+    label: 'Hoàng hôn',
+    css: 'radial-gradient(circle at 75% 22%, rgba(254,240,138,0.35), transparent 38%), linear-gradient(145deg, #7C2D12 0%, #EA580C 48%, #FB7185 100%)'
+  },
+  {
+    val: 'preset:wp-minimal-dark',
+    label: 'Đêm dịu mắt',
+    css: 'linear-gradient(rgba(148,163,184,0.06) 1px, transparent 1px), linear-gradient(90deg, rgba(148,163,184,0.06) 1px, transparent 1px), linear-gradient(145deg, #0F172A 0%, #1E293B 100%)'
+  },
+  {
+    val: 'preset:wp-pastel-grid',
+    label: 'Sổ tay Pastel',
+    css: 'radial-gradient(circle at 12% 16%, rgba(147,197,253,0.35), transparent 34%), radial-gradient(circle at 88% 82%, rgba(167,243,208,0.35), transparent 38%), linear-gradient(145deg, #EFF6FF 0%, #F5F3FF 50%, #ECFDF5 100%)'
+  }
+];
+
+function isSafeMediaImgUrl(val) {
+  if (typeof val !== 'string') return false;
+  const trimmed = val.trim();
+  if (/^https:\/\/[^\s<>"'`\\)]+$/i.test(trimmed) && trimmed.length <= 700) return true;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(trimmed) && trimmed.length <= 950000) return true;
+  return false;
+}
+
+function getBannerBackgroundCss(bannerVal) {
+  const val = String(bannerVal || '').trim();
+  if (!val) return '';
+  const preset = PERSONAL_BANNER_PRESETS.find(p => p.val === val);
+  if (preset) return preset.css;
+  if (isSafeMediaImgUrl(val)) return `url("${val}")`;
+  return '';
+}
+
+function getWallpaperBackgroundCss(wpVal) {
+  const val = String(wpVal || '').trim();
+  if (!val) return '';
+  const preset = PERSONAL_WALLPAPER_PRESETS.find(p => p.val === val);
+  if (preset) return preset.css;
+  if (isSafeMediaImgUrl(val)) return `url("${val}")`;
+  return '';
+}
+
+function applyPersonalWallpaper(userObj = currentUser) {
+  const layer = document.getElementById('app-personal-wallpaper');
+  if (!layer || !document.body) return;
+  const wpVal = String(userObj?.wallpaper || '').trim();
+  const cssBg = getWallpaperBackgroundCss(wpVal);
+  if (!userObj || !cssBg) {
+    layer.classList.add('hidden');
+    layer.style.backgroundImage = '';
+    layer.style.removeProperty('--wp-dim');
+    document.body.classList.remove('has-personal-wallpaper');
+    return;
+  }
+  const rawDim = typeof userObj.wallpaperDim === 'number' ? userObj.wallpaperDim : 28;
+  const clamped = Math.max(0, Math.min(75, Number(rawDim)));
+  layer.style.backgroundImage = cssBg;
+  layer.style.setProperty('--wp-dim', String((clamped / 100).toFixed(2)));
+  layer.classList.remove('hidden');
+  document.body.classList.add('has-personal-wallpaper');
+}
+
+function getRoleDisplayPill(role) {
+  if (role === 'admin') return `<span class="role-badge role-admin">${rmRoleIcon('admin', 12)} Admin</span>`;
+  if (role === 'modder') return `<span class="role-badge role-modder">${rmRoleIcon('modder', 12)} Modder</span>`;
+  if (role === 'teacher') return `<span class="role-badge role-teacher">${rmRoleIcon('teacher', 12)} Giáo viên</span>`;
+  return `<span class="role-badge role-student">${rmRoleIcon('student', 12)} Học sinh</span>`;
+}
+
+async function openUserProfileModal(uid) {
+  if (!uid) return;
+  if (typeof fetchMusicTracks === 'function') fetchMusicTracks(false).catch(() => {});
+
+  let u = uid === currentUser?.uid
+    ? { ...(allUsers[uid] || {}), ...currentUser }
+    : allUsers[uid];
+
+  if (!u) {
+    try {
+      const res = await apiCall(`/api/user/${encodeURIComponent(uid)}`);
+      if (res.success && res.user) u = res.user;
+    } catch {}
+  }
+  if (!u) {
+    showToast('Không tìm thấy thông tin tài khoản!', 'warning');
+    return;
+  }
+
+  const isSelf = Boolean(currentUser && u.uid === currentUser.uid);
+  const bannerCss = getBannerBackgroundCss(u.banner) || 'linear-gradient(135deg, #0D47A1 0%, #1565C0 55%, #00796B 100%)';
+  const clsName = u.classId ? (allClasses[u.classId]?.name || '') : '';
+  const song = u.themeSong && u.themeSong.url ? u.themeSong : null;
 
   openModal(`
-    <div class="modal-title"><i class="fas fa-user-cog"></i> Cài đặt & Tùy chỉnh tài khoản</div>
-    <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px;padding:12px;background:#F8FBFF;border-radius:10px">
-      <div id="settings-avatar-preview" style="width:60px;height:60px;border-radius:50%;background:#E3F2FD;display:flex;align-items:center;justify-content:center;font-size:26px;overflow:hidden;border:2px solid var(--primary)">
-        ${renderAvatarHtml(profile, 'student')}
+    <div class="profile-card-modal">
+      <div class="profile-banner-cover profile-banner-lg" style="background-image:${escapeHtml(bannerCss)}">
+        <div class="profile-banner-overlay"></div>
+        <span class="profile-banner-tag">${rmIcon('banner', 12)} ${u.banner ? 'Ảnh Banner tài khoản' : 'Banner mặc định'}</span>
       </div>
-      <div>
-        <div style="font-weight:700;font-size:16px">
-          ${escapeHtml(profile.fullName || currentUser.email)}
-          ${profile.nickname ? `<span class="nickname-badge" style="margin-left:6px">${rmIcon('tag', 11)} ${escapeHtml(profile.nickname)}</span>` : ''}
+      <div class="profile-head-row">
+        <div class="profile-avatar-xl">${renderAvatarHtml(u, 'student')}</div>
+        <div style="flex:1;min-width:170px;padding-top:40px">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <strong style="font-size:18px;color:var(--primary-dark)">${escapeHtml(u.fullName || u.email || 'Thành viên')}</strong>
+            ${u.nickname ? `<span class="nickname-badge">${rmIcon('tag', 11)} ${escapeHtml(u.nickname)}</span>` : ''}
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:5px">
+            ${getRoleDisplayPill(u.role)}
+            ${u.classRole ? getClassRoleBadge(u.classRole) : ''}
+            ${clsName ? `<span class="badge badge-primary">${rmIcon('school', 11)} Lớp ${escapeHtml(clsName)}</span>` : ''}
+            ${u.studentCode ? `<span class="badge" style="background:#EFF6FF;color:#1E40AF">${rmIcon('book', 11)} ${escapeHtml(u.studentCode)}</span>` : ''}
+          </div>
         </div>
-        <div class="text-muted">${escapeHtml(currentUser.email)} &nbsp;|&nbsp; ${currentUser.role === 'admin' ? `${rmRoleIcon('admin', 12)} Admin` : currentUser.role === 'modder' ? `${rmRoleIcon('modder', 12)} Modder` : currentUser.role === 'teacher' ? `${rmRoleIcon('teacher', 12)} Giáo viên` : `${rmRoleIcon('student', 12)} Học sinh`}</div>
-        <div id="settings-email-verify-row" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px">
-          ${currentUser.emailVerified
-            ? `<span class="badge badge-success">${rmIcon('check', 11)} Email đã xác minh</span>`
-            : `<span class="badge badge-warning">${rmIcon('warning', 11)} Email chưa xác minh</span>
-               <button type="button" class="btn-primary btn-sm" style="padding:3px 9px;font-size:11.5px" onclick="sendVerificationEmailClient()"><i class="fas fa-paper-plane"></i> Gửi xác minh</button>
-               <button type="button" class="btn-success btn-sm" style="padding:3px 9px;font-size:11.5px" onclick="syncMyEmailVerificationStatus()"><i class="fas fa-sync"></i> Kiểm tra</button>`}
+      </div>
+
+      <div style="margin-top:14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:11px 14px">
+        <div style="font-size:11.5px;font-weight:700;color:var(--text-light);margin-bottom:3px;text-transform:uppercase">Khẩu hiệu / Giới thiệu</div>
+        <div style="font-size:13.5px;color:var(--text);line-height:1.5">
+          ${u.bio ? escapeHtml(u.bio) : '<span class="text-muted">Chưa viết khẩu hiệu cá nhân.</span>'}
         </div>
+      </div>
+
+      <div class="profile-theme-song-card">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
+          ${rmIconBadge('headphones', 'indigo', 20)}
+          <div style="min-width:0">
+            <div style="font-size:11px;font-weight:800;color:#5B21B6;text-transform:uppercase">Nhạc chủ đề tài khoản</div>
+            ${song ? `
+              <div style="font-weight:800;font-size:14px;color:var(--primary-dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(song.title || 'Nhạc chủ đề')}</div>
+              <div class="text-muted" style="font-size:12px">
+                ${escapeHtml(song.artist || 'Nhạc cá nhân')} • ${song.kind === 'youtube' ? 'YouTube' : 'Audio Link'}
+              </div>
+            ` : `<div class="text-muted" style="font-size:12.5px">Chưa cài đặt nhạc chủ đề cá nhân.</div>`}
+          </div>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          ${song ? `
+            <button type="button" class="profile-theme-play-btn" data-theme-song-uid="${escapeHtml(u.uid)}" onclick="playUserThemeSong('${escapeHtml(u.uid)}')">
+              <i class="fas fa-play"></i> Phát nhạc chủ đề
+            </button>
+          ` : isSelf ? `
+            <button type="button" class="btn-primary btn-sm" onclick="openAccountSettings('music')">
+              ${rmIcon('headphones', 13)} Cài nhạc ngay
+            </button>
+          ` : ''}
+        </div>
+      </div>
+
+      <div class="form-actions" style="margin-top:16px">
+        ${isSelf ? `<button type="button" class="btn-primary" onclick="openAccountSettings('banner')"><i class="fas fa-sliders-h"></i> Tùy chỉnh Hồ sơ / Banner / Wallpaper / Nhạc</button>` : ''}
+        ${u.role === 'student' && (isStaff() || isLopTruong() || isSelf) && u.classId ? `
+          <button type="button" class="btn-success" onclick="closeModal(); navigateTo('grades'); setTimeout(async()=>{ const cSel=document.getElementById('grades-class-select'); if(cSel){ cSel.value='${escapeHtml(u.classId)}'; await loadGradesForClass(); } const sSel=document.getElementById('grades-student-select'); if(sSel){ sSel.value='${escapeHtml(u.uid)}'; loadStudentGrades(); } }, 200);">
+            <i class="fas fa-table"></i> Xem bảng điểm
+          </button>
+        ` : ''}
+        <button type="button" class="btn-secondary" onclick="closeModal()">Đóng</button>
+      </div>
+    </div>
+  `);
+  if (typeof syncProfileThemeButtonsUI === 'function') syncProfileThemeButtonsUI();
+}
+
+let selectedSettingsAvatar = '';
+let selectedSettingsBanner = '';
+let selectedSettingsWallpaper = '';
+let selectedSettingsWallpaperDim = 28;
+let activeAccountCustomTab = 'avatar';
+
+async function openAccountSettings(initialTab = 'avatar') {
+  if (!currentUser) return;
+  const profile = { ...(allUsers[currentUser.uid] || {}), ...currentUser };
+  selectedSettingsAvatar = profile.avatar || '';
+  selectedSettingsBanner = profile.banner || '';
+  selectedSettingsWallpaper = profile.wallpaper || '';
+  selectedSettingsWallpaperDim = typeof profile.wallpaperDim === 'number' ? profile.wallpaperDim : 28;
+  activeAccountCustomTab = ['avatar', 'banner', 'wallpaper', 'music'].includes(initialTab) ? initialTab : 'avatar';
+  window.__rmRevertWallpaperOnModalClose = true;
+
+  const song = profile.themeSong && profile.themeSong.url ? profile.themeSong : {};
+  const bannerCss = getBannerBackgroundCss(selectedSettingsBanner) || PERSONAL_BANNER_PRESETS[0].css;
+
+  openModal(`
+    <div class="modal-title"><i class="fas fa-user-cog"></i> Cài đặt &amp; Tùy chỉnh tài khoản</div>
+
+    <div class="profile-identity-card" id="settings-profile-card-preview">
+      <div id="settings-banner-preview" class="profile-banner-cover" style="background-image:${escapeHtml(bannerCss)}">
+        <div class="profile-banner-overlay"></div>
+        <span class="profile-banner-tag">${rmIcon('banner', 12)} Banner tài khoản</span>
+      </div>
+      <div class="profile-head-row">
+        <div id="settings-avatar-preview" class="profile-avatar-xl">${renderAvatarHtml(profile, 'student')}</div>
+        <div style="flex:1;min-width:170px;padding-top:38px">
+          <div style="font-weight:800;font-size:16px;color:var(--primary-dark)">
+            ${escapeHtml(profile.fullName || currentUser.email)}
+            ${profile.nickname ? `<span class="nickname-badge" style="margin-left:6px">${rmIcon('tag', 11)} ${escapeHtml(profile.nickname)}</span>` : ''}
+          </div>
+          <div class="text-muted" style="font-size:12.5px">${escapeHtml(currentUser.email)} &nbsp;|&nbsp; ${currentUser.role === 'admin' ? `${rmRoleIcon('admin', 12)} Admin` : currentUser.role === 'modder' ? `${rmRoleIcon('modder', 12)} Modder` : currentUser.role === 'teacher' ? `${rmRoleIcon('teacher', 12)} Giáo viên` : `${rmRoleIcon('student', 12)} Học sinh`}</div>
+        </div>
+      </div>
+      <div id="settings-email-verify-row" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:10px">
+        ${currentUser.emailVerified
+          ? `<span class="badge badge-success">${rmIcon('check', 11)} Email đã xác minh</span>`
+          : `<span class="badge badge-warning">${rmIcon('warning', 11)} Email chưa xác minh</span>
+             <button type="button" class="btn-primary btn-sm" style="padding:3px 9px;font-size:11.5px" onclick="sendVerificationEmailClient()"><i class="fas fa-paper-plane"></i> Gửi xác minh</button>
+             <button type="button" class="btn-success btn-sm" style="padding:3px 9px;font-size:11.5px" onclick="syncMyEmailVerificationStatus()"><i class="fas fa-sync"></i> Kiểm tra</button>`}
       </div>
     </div>
 
@@ -2358,28 +2638,137 @@ async function openAccountSettings() {
       <input type="text" id="settings-bio" class="form-input" value="${escapeHtml(profile.bio || '')}" maxlength="160" placeholder="VD: Cố gắng học tốt mỗi ngày!"/>
     </div>
 
-    <div class="form-group">
-      <label>Chọn Avatar Vector có sẵn</label>
-      <div class="avatar-picker-grid">
-        ${PRESET_AVATARS.map(p => `
-          <button type="button" class="avatar-option ${selectedSettingsAvatar === p.val ? 'selected' : ''}" title="${escapeHtml(p.label)}" onclick="selectPresetAvatar('${p.val}', this)">${renderAvatarHtml({ avatar: p.val }, p.icon)}</button>
-        `).join('')}
+    <!-- 4 Tab Tùy chỉnh Cá nhân 1.5.3 -->
+    <div class="acct-custom-tabs">
+      <button type="button" class="acct-custom-tab ${activeAccountCustomTab === 'avatar' ? 'active' : ''}" data-acct-tab="avatar" onclick="switchAccountCustomTab('avatar')">
+        ${rmIcon('user', 14)} Avatar
+      </button>
+      <button type="button" class="acct-custom-tab ${activeAccountCustomTab === 'banner' ? 'active' : ''}" data-acct-tab="banner" onclick="switchAccountCustomTab('banner')">
+        ${rmIcon('banner', 14)} Ảnh Banner
+      </button>
+      <button type="button" class="acct-custom-tab ${activeAccountCustomTab === 'wallpaper' ? 'active' : ''}" data-acct-tab="wallpaper" onclick="switchAccountCustomTab('wallpaper')">
+        ${rmIcon('wallpaper', 14)} Wallpaper App
+      </button>
+      <button type="button" class="acct-custom-tab ${activeAccountCustomTab === 'music' ? 'active' : ''}" data-acct-tab="music" onclick="switchAccountCustomTab('music')">
+        ${rmIcon('headphones', 14)} Nhạc Chủ Đề
+      </button>
+    </div>
+
+    <!-- Panel 1: Avatar -->
+    <div id="acct-tab-avatar" class="acct-custom-panel ${activeAccountCustomTab === 'avatar' ? '' : 'hidden'}">
+      <div class="form-group">
+        <label>Chọn Avatar Vector có sẵn</label>
+        <div class="avatar-picker-grid">
+          ${PRESET_AVATARS.map(p => `
+            <button type="button" class="avatar-option ${selectedSettingsAvatar === p.val ? 'selected' : ''}" title="${escapeHtml(p.label)}" onclick="selectPresetAvatar('${p.val}', this)">${renderAvatarHtml({ avatar: p.val }, p.icon)}</button>
+          `).join('')}
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Hoặc tải ảnh đại diện từ máy / dán link ảnh</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="file" id="settings-avatar-file" accept="image/*" style="display:none" onchange="handleAvatarFileUpload(this)"/>
+          <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('settings-avatar-file').click()">
+            <i class="fas fa-upload"></i> Chọn ảnh từ máy
+          </button>
+          <input type="text" id="settings-avatar-url" class="form-input" style="flex:1;min-width:180px" value="${selectedSettingsAvatar.startsWith('http') ? escapeHtml(selectedSettingsAvatar) : ''}" placeholder="Hoặc dán URL ảnh (https://...)" oninput="previewAvatarUrl(this.value)"/>
+        </div>
       </div>
     </div>
 
-    <div class="form-group">
-      <label>Hoặc tải ảnh lên từ máy / dán link ảnh</label>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <input type="file" id="settings-avatar-file" accept="image/*" style="display:none" onchange="handleAvatarFileUpload(this)"/>
-        <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('settings-avatar-file').click()">
-          <i class="fas fa-upload"></i> Chọn ảnh từ máy
+    <!-- Panel 2: Ảnh Banner Tài Khoản -->
+    <div id="acct-tab-banner" class="acct-custom-panel ${activeAccountCustomTab === 'banner' ? '' : 'hidden'}">
+      <div class="form-group">
+        <label>${rmIcon('banner', 14)} Chọn mẫu Banner hoặc tải ảnh bìa cho tài khoản</label>
+        <div class="preset-thumb-grid" id="banner-preset-grid">
+          ${PERSONAL_BANNER_PRESETS.map(b => `
+            <button type="button" class="preset-thumb-btn ${selectedSettingsBanner === b.val ? 'selected' : ''}" data-banner-val="${escapeHtml(b.val)}" onclick="selectPresetBanner('${escapeHtml(b.val)}', this)">
+              <span class="preset-thumb-swatch" style="background-image:${escapeHtml(b.css)}"></span>
+              <span>${escapeHtml(b.label)}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Hoặc tải ảnh Banner từ máy (tự căn tỉ lệ rộng) / dán link HTTPS</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="file" id="settings-banner-file" accept="image/*" style="display:none" onchange="handleBannerFileUpload(this)"/>
+          <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('settings-banner-file').click()">
+            <i class="fas fa-image"></i> Tải ảnh Banner
+          </button>
+          <input type="url" id="settings-banner-url" class="form-input" style="flex:1;min-width:180px" value="${selectedSettingsBanner.startsWith('http') ? escapeHtml(selectedSettingsBanner) : ''}" placeholder="Dán URL ảnh banner (https://...)" oninput="previewBannerUrl(this.value)"/>
+          <button type="button" class="btn-secondary btn-sm" onclick="selectPresetBanner('', null)">Gỡ Banner</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Panel 3: Wallpaper Cá Nhân Toàn App -->
+    <div id="acct-tab-wallpaper" class="acct-custom-panel ${activeAccountCustomTab === 'wallpaper' ? '' : 'hidden'}">
+      <div class="form-group">
+        <label>${rmIcon('wallpaper', 14)} Hình nền (Wallpaper) cá nhân phủ toàn ứng dụng</label>
+        <div class="preset-thumb-grid" id="wallpaper-preset-grid">
+          ${PERSONAL_WALLPAPER_PRESETS.map(w => `
+            <button type="button" class="preset-thumb-btn ${selectedSettingsWallpaper === w.val ? 'selected' : ''}" data-wp-val="${escapeHtml(w.val)}" onclick="selectPresetWallpaper('${escapeHtml(w.val)}', this)">
+              <span class="preset-thumb-swatch" style="background-image:${escapeHtml(w.css)}"></span>
+              <span>${escapeHtml(w.label)}</span>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Hoặc tải hình nền riêng từ máy / dán link HTTPS</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="file" id="settings-wallpaper-file" accept="image/*" style="display:none" onchange="handleWallpaperFileUpload(this)"/>
+          <button type="button" class="btn-secondary btn-sm" onclick="document.getElementById('settings-wallpaper-file').click()">
+            <i class="fas fa-upload"></i> Chọn ảnh Wallpaper
+          </button>
+          <input type="url" id="settings-wallpaper-url" class="form-input" style="flex:1;min-width:180px" value="${selectedSettingsWallpaper.startsWith('http') ? escapeHtml(selectedSettingsWallpaper) : ''}" placeholder="Dán URL hình nền (https://...)" oninput="previewWallpaperUrl(this.value)"/>
+          <button type="button" class="btn-secondary btn-sm" onclick="selectPresetWallpaper('', null)">Về mặc định</button>
+        </div>
+      </div>
+      <div class="form-group" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <label style="margin:0;font-size:12.5px">Độ dịu nền tối (giúp dễ đọc chữ trên Wallpaper)</label>
+          <strong id="settings-wp-dim-label" style="font-size:12.5px;color:var(--primary)">${selectedSettingsWallpaperDim}%</strong>
+        </div>
+        <input type="range" id="settings-wallpaper-dim" min="0" max="75" step="5" value="${selectedSettingsWallpaperDim}" style="width:100%" oninput="updateWallpaperDimSlider(this.value)"/>
+      </div>
+    </div>
+
+    <!-- Panel 4: Nhạc Chủ Đề Tài Khoản -->
+    <div id="acct-tab-music" class="acct-custom-panel ${activeAccountCustomTab === 'music' ? '' : 'hidden'}">
+      <div class="form-group">
+        <label>${rmIcon('headphones', 14)} Chọn nhanh từ Phòng Nhạc lớp</label>
+        <select id="settings-themesong-preset" class="form-select" style="width:100%" onchange="applyThemeSongPresetSelect(this.value)">
+          <option value="">-- Hoặc nhập link YouTube / MP3 bên dưới --</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Tên bài hát chủ đề</label>
+          <input type="text" id="settings-themesong-title" class="form-input" maxlength="120" value="${escapeHtml(song.title || '')}" placeholder="VD: Giai điệu tuổi học trò..."/>
+        </div>
+        <div class="form-group">
+          <label>Nghệ sĩ / Nguồn</label>
+          <input type="text" id="settings-themesong-artist" class="form-input" maxlength="80" value="${escapeHtml(song.artist || '')}" placeholder="VD: Chill Beats..."/>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Link YouTube hoặc file âm thanh HTTPS (.mp3 / .m4a / .ogg)</label>
+        <input type="url" id="settings-themesong-url" class="form-input" value="${escapeHtml(song.url || '')}" placeholder="https://www.youtube.com/watch?v=... hoặc https://.../song.mp3"/>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+        <button type="button" class="btn-success btn-sm" onclick="previewAccountThemeSong()">
+          <i class="fas fa-play"></i> Nghe thử nhạc chủ đề
         </button>
-        <input type="text" id="settings-avatar-url" class="form-input" style="flex:1;min-width:180px" value="${selectedSettingsAvatar.startsWith('http') ? selectedSettingsAvatar : ''}" placeholder="Hoặc dán URL ảnh (https://...)" oninput="previewAvatarUrl(this.value)"/>
+        <button type="button" class="btn-secondary btn-sm" onclick="clearAccountThemeSongInputs()">
+          <i class="fas fa-times"></i> Xóa nhạc chủ đề
+        </button>
       </div>
     </div>
 
-    <div class="form-actions">
-      <button class="btn-primary" onclick="saveAccountSettings()"><i class="fas fa-save"></i> Lưu thông tin</button>
+    <div class="form-actions" style="margin-top:12px">
+      <button class="btn-primary" onclick="saveAccountSettings()"><i class="fas fa-save"></i> Lưu thông tin &amp; tùy chỉnh</button>
       <button class="btn-secondary" onclick="closeModal()">Đóng</button>
     </div>
 
@@ -2424,7 +2813,7 @@ async function openAccountSettings() {
     <div style="background:linear-gradient(155deg,#EEF2FF,#EFF6FF);padding:14px;border-radius:12px;border:1.5px solid #A5B4FC">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
         <div style="font-weight:700;font-size:14px;color:#312E81">${rmIcon('sync', 15)} Cập Nhật Ứng Dụng &amp; Chế Độ Offline</div>
-        <span class="version-pill-dark">V.1.5.2</span>
+        <span class="version-pill-dark">V.1.5.3</span>
       </div>
       <p class="text-muted" style="margin:0 0 10px;font-size:12px">
         Kiểm tra phiên bản mới nhất từ máy chủ hoặc bật lưu tạm dữ liệu để vẫn xem được bảng điểm khi mất mạng.
@@ -2438,6 +2827,176 @@ async function openAccountSettings() {
     </div>
   `);
   loadAccountSecurityActivity();
+  if (typeof fetchMusicTracks === 'function') {
+    fetchMusicTracks(false).then(populateAccountThemeSongPresets).catch(() => {});
+  } else {
+    populateAccountThemeSongPresets();
+  }
+}
+
+function switchAccountCustomTab(tab) {
+  activeAccountCustomTab = tab;
+  document.querySelectorAll('.acct-custom-tab').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-acct-tab') === tab);
+  });
+  document.querySelectorAll('.acct-custom-panel').forEach(p => {
+    p.classList.toggle('hidden', p.id !== `acct-tab-${tab}`);
+  });
+}
+
+function populateAccountThemeSongPresets() {
+  const sel = document.getElementById('settings-themesong-preset');
+  if (!sel || typeof getAllMusicTracks !== 'function') return;
+  const list = getAllMusicTracks().filter(t => t && t.kind !== 'local' && t.url);
+  sel.innerHTML = `<option value="">-- Chọn từ ${list.length} bài trong Phòng Nhạc (hoặc dán link dưới) --</option>` +
+    list.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.title)}${t.artist ? ` — ${escapeHtml(t.artist)}` : ''} (${t.kind === 'youtube' ? 'YouTube' : 'Audio'})</option>`).join('');
+}
+
+function applyThemeSongPresetSelect(trackId) {
+  if (!trackId || typeof getAllMusicTracks !== 'function') return;
+  const t = getAllMusicTracks().find(x => x.id === trackId);
+  if (!t) return;
+  const titleEl = document.getElementById('settings-themesong-title');
+  const artistEl = document.getElementById('settings-themesong-artist');
+  const urlEl = document.getElementById('settings-themesong-url');
+  if (titleEl) titleEl.value = t.title || '';
+  if (artistEl) artistEl.value = t.artist || '';
+  if (urlEl) urlEl.value = t.url || '';
+}
+
+function previewAccountThemeSong() {
+  const title = document.getElementById('settings-themesong-title')?.value.trim() || '';
+  const artist = document.getElementById('settings-themesong-artist')?.value.trim() || '';
+  const url = document.getElementById('settings-themesong-url')?.value.trim() || '';
+  if (typeof playPreviewThemeSong === 'function') {
+    playPreviewThemeSong({ title, artist, url });
+  }
+}
+
+function clearAccountThemeSongInputs() {
+  const sel = document.getElementById('settings-themesong-preset');
+  const titleEl = document.getElementById('settings-themesong-title');
+  const artistEl = document.getElementById('settings-themesong-artist');
+  const urlEl = document.getElementById('settings-themesong-url');
+  if (sel) sel.value = '';
+  if (titleEl) titleEl.value = '';
+  if (artistEl) artistEl.value = '';
+  if (urlEl) urlEl.value = '';
+  showToast('Đã xóa nhạc chủ đề trên biểu mẫu — bấm Lưu để xác nhận.', 'info');
+}
+
+function refreshSettingsBannerPreview() {
+  const prev = document.getElementById('settings-banner-preview');
+  if (!prev) return;
+  prev.style.backgroundImage = getBannerBackgroundCss(selectedSettingsBanner) || PERSONAL_BANNER_PRESETS[0].css;
+}
+
+function selectPresetBanner(val, btnEl) {
+  selectedSettingsBanner = val || '';
+  document.querySelectorAll('#banner-preset-grid .preset-thumb-btn').forEach(b => {
+    b.classList.toggle('selected', b.getAttribute('data-banner-val') === selectedSettingsBanner);
+  });
+  if (btnEl) btnEl.classList.add('selected');
+  const urlEl = document.getElementById('settings-banner-url');
+  if (urlEl && !selectedSettingsBanner.startsWith('http')) urlEl.value = '';
+  refreshSettingsBannerPreview();
+}
+
+function previewBannerUrl(url) {
+  const val = url.trim();
+  selectedSettingsBanner = val;
+  document.querySelectorAll('#banner-preset-grid .preset-thumb-btn').forEach(b => b.classList.remove('selected'));
+  refreshSettingsBannerPreview();
+}
+
+function compressUploadedImageFile(file, { maxW = 800, maxH = 260, coverCrop = false, quality = 0.78 } = {}, onDone) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      if (coverCrop) {
+        canvas.width = maxW;
+        canvas.height = maxH;
+        const ctx = canvas.getContext('2d');
+        const targetRatio = maxW / maxH;
+        const imgRatio = img.width / img.height;
+        let sx = 0, sy = 0, sw = img.width, sh = img.height;
+        if (imgRatio > targetRatio) {
+          sw = img.height * targetRatio;
+          sx = (img.width - sw) / 2;
+        } else {
+          sh = img.width / targetRatio;
+          sy = (img.height - sh) / 2;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, maxW, maxH);
+      } else {
+        const scale = Math.min(1, maxW / img.width, maxH / img.height);
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      }
+      onDone(canvas.toDataURL('image/jpeg', quality));
+    };
+    img.src = e.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function handleBannerFileUpload(input) {
+  const file = input.files?.[0];
+  compressUploadedImageFile(file, { maxW: 800, maxH: 260, coverCrop: true, quality: 0.78 }, (dataUrl) => {
+    selectedSettingsBanner = dataUrl;
+    document.querySelectorAll('#banner-preset-grid .preset-thumb-btn').forEach(b => b.classList.remove('selected'));
+    const urlEl = document.getElementById('settings-banner-url');
+    if (urlEl) urlEl.value = '';
+    refreshSettingsBannerPreview();
+  });
+}
+
+function previewPersonalWallpaperLive() {
+  applyPersonalWallpaper({
+    ...currentUser,
+    wallpaper: selectedSettingsWallpaper,
+    wallpaperDim: selectedSettingsWallpaperDim
+  });
+}
+
+function selectPresetWallpaper(val, btnEl) {
+  selectedSettingsWallpaper = val || '';
+  document.querySelectorAll('#wallpaper-preset-grid .preset-thumb-btn').forEach(b => {
+    b.classList.toggle('selected', b.getAttribute('data-wp-val') === selectedSettingsWallpaper);
+  });
+  if (btnEl) btnEl.classList.add('selected');
+  const urlEl = document.getElementById('settings-wallpaper-url');
+  if (urlEl && !selectedSettingsWallpaper.startsWith('http')) urlEl.value = '';
+  previewPersonalWallpaperLive();
+}
+
+function previewWallpaperUrl(url) {
+  selectedSettingsWallpaper = url.trim();
+  document.querySelectorAll('#wallpaper-preset-grid .preset-thumb-btn').forEach(b => b.classList.remove('selected'));
+  previewPersonalWallpaperLive();
+}
+
+function handleWallpaperFileUpload(input) {
+  const file = input.files?.[0];
+  compressUploadedImageFile(file, { maxW: 1280, maxH: 720, coverCrop: false, quality: 0.74 }, (dataUrl) => {
+    selectedSettingsWallpaper = dataUrl;
+    document.querySelectorAll('#wallpaper-preset-grid .preset-thumb-btn').forEach(b => b.classList.remove('selected'));
+    const urlEl = document.getElementById('settings-wallpaper-url');
+    if (urlEl) urlEl.value = '';
+    previewPersonalWallpaperLive();
+  });
+}
+
+function updateWallpaperDimSlider(val) {
+  selectedSettingsWallpaperDim = Math.max(0, Math.min(75, Number(val || 0)));
+  const lbl = document.getElementById('settings-wp-dim-label');
+  if (lbl) lbl.textContent = `${selectedSettingsWallpaperDim}%`;
+  previewPersonalWallpaperLive();
 }
 
 function updatePasswordStrengthUI(inputId, targetId) {
@@ -2649,6 +3208,10 @@ async function saveAccountSettings() {
   const fullName = document.getElementById('settings-fullname').value.trim();
   const nickname = document.getElementById('settings-nickname')?.value.trim() || '';
   const bio = document.getElementById('settings-bio').value.trim();
+  const songTitle = document.getElementById('settings-themesong-title')?.value.trim() || '';
+  const songArtist = document.getElementById('settings-themesong-artist')?.value.trim() || '';
+  const songUrl = document.getElementById('settings-themesong-url')?.value.trim() || '';
+
   if (!fullName) {
     showToast('Họ và tên không được để trống!', 'warning');
     return;
@@ -2659,17 +3222,37 @@ async function saveAccountSettings() {
       fullName,
       nickname,
       bio,
-      avatar: selectedSettingsAvatar
+      avatar: selectedSettingsAvatar,
+      banner: selectedSettingsBanner,
+      wallpaper: selectedSettingsWallpaper,
+      wallpaperDim: selectedSettingsWallpaperDim,
+      themeSong: songUrl ? { title: songTitle, artist: songArtist, url: songUrl } : { url: '' }
     });
     if (res.success) {
-      currentUser = { ...currentUser, fullName, nickname, bio, avatar: selectedSettingsAvatar };
+      const savedSong = res.updates?.themeSong !== undefined ? res.updates.themeSong : (currentUser.themeSong || null);
+      const patch = {
+        fullName,
+        nickname,
+        bio,
+        avatar: selectedSettingsAvatar,
+        banner: selectedSettingsBanner,
+        wallpaper: selectedSettingsWallpaper,
+        wallpaperDim: selectedSettingsWallpaperDim,
+        themeSong: savedSong
+      };
+      currentUser = { ...currentUser, ...patch };
       if (allUsers[currentUser.uid]) {
-        allUsers[currentUser.uid] = { ...allUsers[currentUser.uid], fullName, nickname, bio, avatar: selectedSettingsAvatar };
+        allUsers[currentUser.uid] = { ...allUsers[currentUser.uid], ...patch };
       }
+      if (window.RMClassOffline) {
+        window.RMClassOffline.saveUserSession(currentUser);
+      }
+      window.__rmRevertWallpaperOnModalClose = false;
+      applyPersonalWallpaper(currentUser);
       updateNavbar(currentUser);
       renderHome();
       closeModal();
-      showToast('Đã lưu cài đặt tài khoản!', 'success');
+      showToast('Đã lưu cài đặt hồ sơ, Banner, Wallpaper & Nhạc chủ đề!', 'success');
     } else {
       showToast('Lỗi: ' + res.message, 'error');
     }
@@ -2740,7 +3323,7 @@ function openTermsModal(section = 'all') {
         <button type="button" class="subject-pill ${activeLegalTab === 'privacy' ? 'active' : ''}" onclick="setTermsModalTab('privacy')">${rmIcon('lock', 13)} Chính sách Riêng tư (8 điều)</button>
         <button type="button" class="subject-pill ${activeLegalTab === 'terms' ? 'active' : ''}" onclick="setTermsModalTab('terms')">${rmIcon('file', 13)} Điều khoản Dịch vụ (10 điều)</button>
       </div>
-      <span class="version-pill-dark">V.1.5.2</span>
+      <span class="version-pill-dark">V.1.5.3</span>
     </div>
     <div style="max-height:60vh;overflow-y:auto;padding-right:6px">
       ${shownHtml}
@@ -2773,7 +3356,7 @@ function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm"/> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">V.1.5.2</span> là hệ thống quản lý lớp học trên Web, App Máy tính 1 chạm (<code>pake-app/</code> .exe/.msi), App Android (<code>android-app/</code> .apk) và mở toàn màn hình iOS/Android dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">V.1.5.3</span> là hệ thống quản lý lớp học trên Web, App Máy tính 1 chạm (<code>pake-app/</code> .exe/.msi), App Android (<code>android-app/</code> .apk) và mở toàn màn hình iOS/Android dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
       <div class="about-qr-mini-card">
         <img src="/icons/qr-about.png" alt="Mã QR RMClass" class="about-qr-mini-img" onclick="openAboutQrZoomModal()"/>
         <div style="flex:1;min-width:170px">
@@ -2968,6 +3551,12 @@ function quickFixHardReset() {
 
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
+  {
+    version: 'Release 1.5.3 (Personal Patch)',
+    topic: 'Ảnh Banner cho từng tài khoản, Wallpaper App cá nhân & Nhạc chủ đề riêng theo hồ sơ',
+    date: '09/12/2026',
+    changes: '• Thêm khả năng đặt Ảnh Banner riêng cho mỗi tài khoản (chọn từ 9 mẫu gradient có sẵn, tải ảnh từ máy tự động căn tỉ lệ 800×260 hoặc dán link HTTPS) hiển thị trên Thẻ hồ sơ & Welcome Banner Trang chủ.\n• Bổ sung Wallpaper cá nhân phủ toàn ứng dụng cho từng người dùng (8 mẫu nghệ thuật cài sẵn hoặc tải ảnh từ máy/URL HTTPS + thanh trượt điều chỉnh Độ dịu nền chống chói).\n• Thêm phần Nhạc chủ đề cá nhân trong hồ sơ tài khoản (chọn nhanh từ Phòng Nhạc lớp hoặc dán link YouTube/MP3 HTTPS); mọi thành viên có thể bấm xem Hồ sơ của nhau trong Chat, Forum, Bảng Vinh Danh, Sơ đồ lớp để ngắm Banner và nghe Nhạc chủ đề.'
+  },
   {
     version: 'Release 1.5.2',
     topic: 'Ẩn nút tải trên App đã cài, Music Tạm dừng/Tiếp tục đúng đoạn, Thông báo hệ thống & Tối ưu toàn diện',
@@ -3205,7 +3794,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="V.1.5.2" placeholder="VD: V.1.5.2"/>
+        <input type="text" id="ul-version" class="form-input" value="V.1.5.3" placeholder="VD: V.1.5.3"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>
@@ -3255,6 +3844,10 @@ function openModal(htmlContent) {
 function closeModal(e) {
   if (!e || e.target === document.getElementById('modal-overlay')) {
     document.getElementById('modal-overlay').classList.add('hidden');
+    if (window.__rmRevertWallpaperOnModalClose) {
+      window.__rmRevertWallpaperOnModalClose = false;
+      applyPersonalWallpaper(currentUser);
+    }
   }
 }
 

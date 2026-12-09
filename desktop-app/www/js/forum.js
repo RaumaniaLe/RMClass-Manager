@@ -100,10 +100,10 @@ function renderForumPosts() {
       <div class="forum-post-card">
         <div class="forum-post-header">
           <div style="display:flex;align-items:center;gap:10px">
-            <div class="podium-avatar" style="width:40px;height:40px">${renderAvatarHtml(authorObj, 'student')}</div>
+            <div class="podium-avatar ${post.authorUid ? 'clickable-user-trigger' : ''}" style="width:40px;height:40px" ${post.authorUid ? `onclick="openUserProfileModal('${escapeHtml(post.authorUid)}')"` : ''} title="Xem hồ sơ &amp; nhạc chủ đề">${renderAvatarHtml(authorObj, 'student')}</div>
             <div>
               <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-                <strong>${escapeHtml(post.authorName || 'Thành viên')}</strong>
+                <strong class="${post.authorUid ? 'clickable-user-trigger' : ''}" ${post.authorUid ? `onclick="openUserProfileModal('${escapeHtml(post.authorUid)}')"` : ''}>${escapeHtml(post.authorName || 'Thành viên')}</strong>
                 ${authorObj?.nickname ? `<span class="nickname-badge" style="padding:1px 6px;font-size:10px">${rmIcon('tag', 10)} ${escapeHtml(authorObj.nickname)}</span>` : ''}
                 ${roleTag}
               </div>
