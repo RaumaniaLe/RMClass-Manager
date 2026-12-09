@@ -3595,3 +3595,43 @@ body {
   padding-bottom: 10px;
   border-bottom: 1px solid var(--border-light);
 }
+
+/* ===== V.1.5.2: ẨN TẢI APP KHI ĐÃ CÀI & THÔNG BÁO HỆ THỐNG ===== */
+body.is-installed-app .hide-when-installed-app {
+  display: none !important;
+}
+.system-notice-bar {
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: white;
+  background: linear-gradient(90deg, #1565C0, #2563EB);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+}
+.system-notice-bar.hidden { display: none !important; }
+.system-notice-bar.level-success { background: linear-gradient(90deg, #15803D, #059669); }
+.system-notice-bar.level-warning { background: linear-gradient(90deg, #B45309, #D97706); }
+.system-notice-bar.level-important { background: linear-gradient(90deg, #B91C1C, #DC2626); }
+.sys-notice-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.sys-notice-btn {
+  background: rgba(255, 255, 255, 0.2);
+  color: white;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.sys-notice-btn:hover { background: rgba(255, 255, 255, 0.32); }

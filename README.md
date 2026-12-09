@@ -1,4 +1,4 @@
-# 🎓 RMClass Manager (`V.1.5.1`)
+# 🎓 RMClass Manager (`V.1.5.2`)
 *(Raumania Class Manager — Leader Dev: **Raumania Le^** | Script & Fix Bug: **Antigravity models**)*
 
 Hệ thống quản lý lớp học toàn diện cho Giáo viên, Ban cán sự và Học sinh: Bảng điểm 2 học kỳ (11 môn, Bayesian ranking, xuất Excel/Word A4, danh sách A → Z), Sơ đồ lớp 2 dãy, Điểm trật tự, Video bài giảng YouTube, Diễn đàn, Chat theo lớp, Giải trí Long MX, Nghe nhạc giữ phiên phát & 13 Minigame random mỗi ngày (tách Lý – Hóa – Sinh).

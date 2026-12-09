@@ -24,7 +24,7 @@
       <div class="school-logo"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-splash"/></div>
       <h2>RMClass Manager</h2>
       <p style="font-size:13px;opacity:0.85;margin-bottom:6px">Raumania Class Manager</p>
-      <span class="version-pill" style="margin-bottom:16px">V.1.5.1</span>
+      <span class="version-pill" style="margin-bottom:16px">V.1.5.2</span>
       <div class="loading-bar"><div class="loading-fill"></div></div>
     </div>
   </div>
@@ -57,12 +57,13 @@
       </div>
     </div>
     <div id="offline-mode-bar" class="offline-mode-bar hidden"></div>
+    <div id="system-notice-banner" class="system-notice-bar hidden no-print"></div>
     <!-- Navbar -->
     <nav class="navbar" id="navbar">
       <div class="navbar-brand" onclick="navigateTo(currentUser ? 'home' : 'auth')" style="cursor:pointer">
         <img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-nav"/>
         <span class="brand-text">RMClass Manager</span>
-        <span class="version-pill-nav">V.1.5.1</span>
+        <span class="version-pill-nav">V.1.5.2</span>
       </div>
       <div class="navbar-menu" id="navbar-menu">
         <a href="#" class="nav-link auth-required-nav" data-page="home" data-hub="home"><span data-rm-icon="home:16"></span> <span>Trang chủ</span></a>
@@ -105,7 +106,7 @@
         <div class="auth-container">
           <!-- Tên trang web nổi bật ngay trên giữa trang đăng nhập -->
           <div class="auth-hero-title">
-            <div class="auth-hero-badge"><img src="/icons/icon-192.png" alt="" class="rm-logo-img rm-logo-xs"/> HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • V.1.5.1</div>
+            <div class="auth-hero-badge"><img src="/icons/icon-192.png" alt="" class="rm-logo-img rm-logo-xs"/> HỆ THỐNG QUẢN LÝ LỚP HỌC THÔNG MINH • V.1.5.2</div>
             <h1>RMClass Manager</h1>
             <p class="auth-hero-sub">Raumania Class Manager — Kết nối Giáo viên, Ban cán sự &amp; Học sinh</p>
           </div>
@@ -572,7 +573,7 @@
         <div class="page-container">
           <div class="about-hero">
             <div><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-hero"/></div>
-            <div class="about-badge"><img src="/icons/icon-192.png" alt="" class="rm-logo-img rm-logo-xs"/> GIỚI THIỆU HỆ THỐNG • V.1.5.1</div>
+            <div class="about-badge"><img src="/icons/icon-192.png" alt="" class="rm-logo-img rm-logo-xs"/> GIỚI THIỆU HỆ THỐNG • V.1.5.2</div>
             <h1>RMClass Manager</h1>
             <p class="about-subtitle">Raumania Class Manager — Nền tảng quản lý điểm số, sơ đồ lớp, diễn đàn học sinh và nề nếp học đường theo thời gian thực</p>
             <div class="author-chip">
@@ -649,7 +650,7 @@
                 <strong class="devlog-val">Antigravity models</strong>
               </div>
               <p class="text-muted" style="margin-top:10px;line-height:1.5">
-                Phiên bản chính thức: <span class="version-pill-dark">Release 1.5.1</span> — Gỡ Service Worker PWA, hỗ trợ App 1 chạm cho Máy tính (<code>.exe</code>/<code>.msi</code> Pake) &amp; Android (<code>.apk</code>), toàn màn hình iPhone (<code>manifest.json</code> không cache dính), sửa UID mồ côi &amp; tối ưu UI Mobile/Web.
+                Phiên bản chính thức: <span class="version-pill-dark">Release 1.5.2</span> — Ẩn nút tải app khi chạy trong ứng dụng cài sẵn, hỗ trợ tạm dừng &amp; phát tiếp nhạc đúng đoạn đang nghe, bổ sung Thông báo hệ thống thời gian thực, cùng App 1 chạm cho Máy tính (<code>.exe</code>/<code>.msi</code> Pake), Android (<code>.apk</code>) &amp; iPhone toàn màn hình.
               </p>
               <div style="margin-top:12px">
                 <button type="button" class="btn-secondary btn-sm" style="border-color:#E53935;color:#C62828;background:#FFF5F5" onclick="openSpecialThanksModal()">
@@ -661,7 +662,7 @@
             <div class="pledge-card">
               <div class="admin-section-title" style="margin-bottom:12px;color:var(--success)"><i class="fas fa-user-shield"></i> Chính Sách Riêng Tư &amp; Điều Khoản Dịch Vụ</div>
               <ul class="pledge-list">
-                <li><strong><i class="fas fa-lock" style="color:#1565C0"></i> Chính sách Riêng tư (V.1.5.1):</strong> Chỉ thu thập thông tin phục vụ lớp học, bảo mật 3 lớp, lưu bộ nhớ Offline tách biệt vào AppData trên Desktop App (tự xóa khi Đăng xuất) và cập nhật OTA kiểm tra SHA-256 + Fallback dự phòng.</li>
+                <li><strong><i class="fas fa-lock" style="color:#1565C0"></i> Chính sách Riêng tư (V.1.5.2):</strong> Chỉ thu thập thông tin phục vụ lớp học, bảo mật 3 lớp, lưu bộ nhớ Offline tách biệt vào AppData trên Desktop App (tự xóa khi Đăng xuất) và cập nhật OTA kiểm tra SHA-256 + Fallback dự phòng.</li>
                 <li><strong><i class="fas fa-book-open" style="color:#0277BD"></i> Quy định về Điểm số (SMAS):</strong> Điểm số hiển thị trên hệ thống và trong tệp xuất chỉ dùng ghi chú tham khảo nội bộ, không liên quan đến SMAS và không sử dụng để phúc khảo dưới mọi hình thức.</li>
                 <li><strong><i class="fas fa-clock" style="color:#EF6C00"></i> Lưu trữ, Video &amp; 13 Minigame học đường:</strong> Truyện Cười Long MX tự xóa sau 30 ngày; 13 Minigame (tách riêng Lý, Hóa, Sinh) mở cả tuần random mỗi ngày; Video YouTube/Nhạc cộng đồng chỉ chia sẻ nội dung học đường lành mạnh.</li>
                 <li><strong><i class="fas fa-shield-alt" style="color:#2E7D32"></i> Điều khoản sử dụng &amp; Offline/OTA:</strong> Giữ bí mật tài khoản, tự bảo quản thiết bị khi bật Offline và không can thiệp trái phép vào hệ thống.</li>
@@ -687,7 +688,7 @@
           <div class="admin-section mt-16" style="text-align:center">
             <p style="margin-bottom:14px;color:var(--text-secondary)">Tải ứng dụng về <strong>Máy tính</strong> hoặc <strong>Android (.apk)</strong> chỉ với <strong>1 chạm</strong>, hoặc mở toàn màn hình trên <strong>iPhone / iPad</strong> và đọc kỹ <strong>Chính sách &amp; Điều khoản</strong> sử dụng hệ thống.</p>
             <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap">
-              <button class="btn-primary" onclick="openInstallGuideModal()">
+              <button class="btn-primary hide-when-installed-app" onclick="openInstallGuideModal()">
                 <i class="fas fa-download"></i> Tải App &amp; Hướng dẫn cài đặt
               </button>
               <button class="btn-success" onclick="openTermsModal('privacy')">
@@ -724,10 +725,10 @@
     <!-- Footer -->
     <footer class="app-footer no-print">
       <div class="footer-inner">
-        <span class="footer-brand-wrap"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-sm"/> <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">V.1.5.1</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
+        <span class="footer-brand-wrap"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-sm"/> <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">V.1.5.2</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
         <div class="footer-links">
-          <a href="#" onclick="openInstallGuideModal(); return false;"><i class="fas fa-download"></i> Tải App &amp; Hướng dẫn cài</a>
-          <span>•</span>
+          <a href="#" class="hide-when-installed-app" onclick="openInstallGuideModal(); return false;"><i class="fas fa-download"></i> Tải App &amp; Hướng dẫn cài</a>
+          <span class="hide-when-installed-app">•</span>
           <a href="#" onclick="openOfflineConfigModal(); return false;"><i class="fas fa-wifi"></i> Chế độ Offline</a>
           <span>•</span>
           <a href="#" onclick="openQuickFixModal(); return false;"><i class="fas fa-wrench"></i> Sửa lỗi nhanh</a>

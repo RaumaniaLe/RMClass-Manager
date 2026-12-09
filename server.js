@@ -189,7 +189,8 @@ app.get('/api/public/settings', async (req, res) => {
         maintenanceMode: maint.maintenanceMode,
         maintenanceEndAt: maint.maintenanceEndAt,
         maintenanceAutoDisable: maint.maintenanceAutoDisable,
-        maintenanceMessage: maint.maintenanceMessage
+        maintenanceMessage: maint.maintenanceMessage,
+        systemNotice: raw.systemNotice || null
       }
     });
   } catch (err) {
@@ -208,7 +209,7 @@ app.get('/api/health', async (req, res) => {
     status: maint.maintenanceMode ? 'maintenance' : 'ok',
     maintenanceMode: maint.maintenanceMode,
     maintenanceEndAt: maint.maintenanceEndAt,
-    version: 'V.1.5.1',
+    version: 'V.1.5.2',
     timestamp: Date.now()
   });
 });

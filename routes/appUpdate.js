@@ -42,7 +42,7 @@ function collectDirEntries(dir, relPrefix = '', skipNames = new Set()) {
 }
 
 function buildOtaPackage() {
-  let pkg = { version: '1.5.1' };
+  let pkg = { version: '1.5.2' };
   try {
     pkg = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8'));
   } catch {}
@@ -54,7 +54,7 @@ function buildOtaPackage() {
   }
 
   const hash = crypto.createHash('sha256');
-  hash.update(String(pkg.version || '1.5.1') + '\n');
+  hash.update(String(pkg.version || '1.5.2') + '\n');
   for (const f of files) {
     hash.update(`${f.path}:${f.encoding}:${f.size}\n`);
     hash.update(f.content);
@@ -63,15 +63,15 @@ function buildOtaPackage() {
   const bundleSha256 = hash.digest('hex');
 
   const manifest = {
-    version: pkg.version || '1.5.1',
-    releaseName: `RMClass Manager V.${pkg.version || '1.5.1'}`,
-    releaseDate: '2026-12-07',
+    version: pkg.version || '1.5.2',
+    releaseName: `RMClass Manager V.${pkg.version || '1.5.2'}`,
+    releaseDate: '2026-12-09',
     minDesktopVersion: '1.5.0',
     mode: 'pake-android-and-desktop-no-sw',
     fileCount: files.length,
     bundleSha256,
     bundleUrl: '/ota/web-bundle.json',
-    notes: '1.5.1: Gỡ bỏ Service Worker PWA (giữ manifest toàn màn hình không cache dính), hỗ trợ App Máy tính 1 chạm (Pake .msi/.exe), App Android (.apk), Desktop Bundled OTA, sửa lỗi hiển thị UID mồ côi & tối ưu UI Mobile/Web.'
+    notes: '1.5.2: Ẩn nút tải xuống khi đã cài ứng dụng, Music Player giữ nguyên đoạn dừng và phát tiếp đúng vị trí, bổ sung Thông báo hệ thống thời gian thực & tối ưu Bảng điểm/Lớp học/Mobile.'
   };
 
   const data = {

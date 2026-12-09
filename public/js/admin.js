@@ -2341,11 +2341,12 @@ async function renderAdminTools() {
         </div>
       ` : ''}
 
-      <!-- Panel 1: Công tắc điều khiển hệ thống + Bộ đếm Bảo trì -->
+      <!-- Panel 1: Công tắc điều khiển hệ thống + Bộ đếm Bảo trì + Thông báo hệ thống -->
       <div class="admin-section">
         <div class="admin-section-header">
           <div class="admin-section-title"><i class="fas fa-sliders-h"></i> 1. Bảng Công Tắc Điều Khiển Hệ Thống Real-time</div>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" class="btn-secondary btn-sm" onclick="openSystemNoticeEditorModal()">${rmIcon('megaphone', 13)} Thông báo hệ thống (${settings.systemNotice?.active ? 'Đang hiện' : 'Tắt'})</button>
             <button type="button" class="btn-primary btn-sm" onclick="openMaintenanceTimerModal()">${rmIcon('clock', 13)} Hẹn giờ Bảo trì (${escapeHtml(maintEtaText)})</button>
           </div>
         </div>
@@ -2700,6 +2701,107 @@ async function adminResetClassGrades() {
     const res = await apiCall(`/api/admin/class-grades/${classId}`, 'DELETE');
     if (res.success) showToast(`Đã xóa toàn bộ điểm lớp ${clsName}!`, 'success');
     else showToast('Lỗi: ' + res.message, 'error');
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+function openSystemNoticeEditorModal() {
+  if (!isAdmin()) return;
+  const cur = (typeof systemSettings !== 'undefined' && systemSettings.systemNotice) || {};
+  const level = cur.level || 'info';
+  openModal(`
+    <div class="modal-title">${rmIcon('megaphone', 18)} Thông Báo Hệ Thống Toàn Web</div>
+    <p class="text-muted" style="margin-bottom:12px">Hiển thị thanh thông báo nổi thời gian thực cho toàn bộ Học sinh, Giáo viên &amp; Modder (có thể chọn tự bật Popup khi phát thông báo mới).</p>
+    <div class="form-group">
+      <label>Tiêu đề thông báo *</label>
+      <input type="text" id="sys-notice-title" class="form-input" maxlength="100" value="${escapeHtml(cur.title || '')}" placeholder="VD: Thông báo lịch kiểm tra giữa kỳ..."/>
+    </div>
+    <div class="form-group">
+      <label>Nội dung thông báo hệ thống *</label>
+      <textarea id="sys-notice-msg" class="form-input" rows="4" maxlength="500" placeholder="Nhập nội dung cần gửi tới toàn bộ người dùng...">${escapeHtml(cur.message || '')}</textarea>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Mức độ hiển thị</label>
+        <select id="sys-notice-level" class="form-select" style="width:100%">
+          <option value="info" ${level === 'info' ? 'selected' : ''}>Thông tin (Xanh dương)</option>
+          <option value="success" ${level === 'success' ? 'selected' : ''}>Tin vui / Hoàn tất (Xanh lá)</option>
+          <option value="warning" ${level === 'warning' ? 'selected' : ''}>Lưu ý (Vàng cam)</option>
+          <option value="important" ${level === 'important' ? 'selected' : ''}>Khẩn cấp (Đỏ)</option>
+        </select>
+      </div>
+      <div class="form-group" style="display:flex;align-items:center;gap:8px;padding-top:22px">
+        <input type="checkbox" id="sys-notice-popup" ${cur.showPopup !== false ? 'checked' : ''} style="width:16px;height:16px;cursor:pointer"/>
+        <label for="sys-notice-popup" style="margin:0;cursor:pointer;font-weight:600">Tự bật cửa sổ Popup nổi 1 lần</label>
+      </div>
+    </div>
+    <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap">
+      ${cur.active ? `<button type="button" class="btn-danger btn-sm" onclick="clearSystemNoticeFromAdmin()">Tắt thông báo hiện tại</button>` : '<span></span>'}
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn-secondary" onclick="closeModal()">Hủy</button>
+        <button type="button" class="btn-primary" onclick="saveSystemNoticeFromModal()">${rmIcon('megaphone', 14)} Phát thông báo ngay</button>
+      </div>
+    </div>
+  `);
+}
+
+async function saveSystemNoticeFromModal() {
+  const title = document.getElementById('sys-notice-title')?.value.trim() || '';
+  const message = document.getElementById('sys-notice-msg')?.value.trim() || '';
+  const level = document.getElementById('sys-notice-level')?.value || 'info';
+  const showPopup = Boolean(document.getElementById('sys-notice-popup')?.checked);
+
+  if (!title && !message) {
+    showToast('Vui lòng nhập tiêu đề hoặc nội dung thông báo!', 'warning');
+    return;
+  }
+
+  const noticePayload = {
+    id: `notice_${Date.now()}`,
+    active: true,
+    title: title.slice(0, 100),
+    message: message.slice(0, 500),
+    level,
+    showPopup,
+    updatedAt: Date.now(),
+    authorName: currentUser?.fullName || 'Admin'
+  };
+
+  try {
+    const res = await apiCall('/api/admin/settings', 'PUT', { systemNotice: noticePayload });
+    if (res.success) {
+      if (typeof systemSettings !== 'undefined') {
+        systemSettings.systemNotice = noticePayload;
+        if (typeof applySystemSettingsUI === 'function') applySystemSettingsUI();
+      }
+      if (cachedAdminSettingsSnapshot) cachedAdminSettingsSnapshot.systemNotice = noticePayload;
+      closeModal();
+      showToast('Đã phát thông báo hệ thống tới toàn bộ người dùng!', 'success');
+      if (currentPageName === 'admin' && currentAdminTab === 'admin-tools') renderAdminTools();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+async function clearSystemNoticeFromAdmin() {
+  try {
+    const res = await apiCall('/api/admin/settings', 'PUT', { systemNotice: { active: false, updatedAt: Date.now() } });
+    if (res.success) {
+      if (typeof systemSettings !== 'undefined') {
+        systemSettings.systemNotice = null;
+        if (typeof applySystemSettingsUI === 'function') applySystemSettingsUI();
+      }
+      if (cachedAdminSettingsSnapshot) cachedAdminSettingsSnapshot.systemNotice = null;
+      closeModal();
+      showToast('Đã tắt thông báo hệ thống!', 'success');
+      if (currentPageName === 'admin' && currentAdminTab === 'admin-tools') renderAdminTools();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
   } catch {
     showToast('Lỗi kết nối!', 'error');
   }

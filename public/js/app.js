@@ -148,14 +148,17 @@ async function cleanupLegacyPwaServiceWorkers() {
 }
 
 function updateInstallAppButton() {
+  const installed = isRunningAsApp();
+  if (document.body) {
+    document.body.classList.toggle('is-installed-app', installed);
+  }
   const btn = document.getElementById('btn-download-app') || document.getElementById('btn-install-pwa');
   if (!btn) return;
-  btn.style.display = 'flex';
-  const label = btn.querySelector('.install-btn-label');
-  if (isRunningAsApp()) {
-    if (label) label.textContent = 'App';
-    btn.title = 'Thông tin ứng dụng RMClass & Kiểm tra bản mới';
+  if (installed) {
+    btn.style.display = 'none';
   } else {
+    btn.style.display = 'flex';
+    const label = btn.querySelector('.install-btn-label');
     if (label) label.textContent = 'Tải App';
     btn.title = 'Tải App RMClass (Máy tính / Android .apk) & Hướng dẫn iPhone toàn màn hình';
   }
@@ -184,10 +187,10 @@ async function checkManualAppUpdate(forceReload = false, targetBox = null) {
     try {
       const res = await window.rmclassDesktop.checkOtaUpdate(true, Boolean(forceReload));
       if (res?.updated === true) {
-        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã cập nhật lên bản mới <strong>v${escapeHtml(res.version || '1.5.1')}</strong>!</div>`);
-        showToast(`Đã cập nhật bản mới v${res.version || '1.5.1'}!`, 'success');
+        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã cập nhật lên bản mới <strong>v${escapeHtml(res.version || '1.5.2')}</strong>!</div>`);
+        showToast(`Đã cập nhật bản mới v${res.version || '1.5.2'}!`, 'success');
       } else if (res?.ok && res?.updated === false) {
-        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Bạn đang dùng phiên bản mới nhất (<strong>v${escapeHtml(res.version || '1.5.1')}</strong>).</div>`);
+        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Bạn đang dùng phiên bản mới nhất (<strong>v${escapeHtml(res.version || '1.5.2')}</strong>).</div>`);
         showToast('Bạn đang dùng bản mới nhất!', 'info');
       } else if (res?.noUrl) {
         setMsg(`<div class="error-msg" style="margin:0">${rmIcon('warning', 15)} Ứng dụng đang chạy bản nội bộ (chưa gắn địa chỉ máy chủ).</div>`);
@@ -207,7 +210,7 @@ async function checkManualAppUpdate(forceReload = false, targetBox = null) {
     const r = await fetch(`/ota/version.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
-    const v = escapeHtml(data.version || '1.5.1');
+    const v = escapeHtml(data.version || '1.5.2');
     setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Máy chủ đang chạy phiên bản mới nhất <strong>V.${v}</strong>. ${forceReload ? 'Đang làm mới giao diện...' : 'Ứng dụng tự động cập nhật trực tiếp từ máy chủ!'}</div>`);
     if (forceReload) {
       if (window.rmclassPake?.forceRefreshFromServer) {
@@ -251,7 +254,7 @@ async function openInstallGuideModal() {
 
     ${isApp ? `
       <div class="success-msg" style="flex-direction:column;align-items:flex-start;gap:4px">
-        <div>${rmIcon('check', 16)} Bạn đang sử dụng <strong>Ứng dụng RMClass Manager (V.${escapeHtml(otaStatus?.activeVersion || '1.5.1')})</strong>.</div>
+        <div>${rmIcon('check', 16)} Bạn đang sử dụng <strong>Ứng dụng RMClass Manager (V.${escapeHtml(otaStatus?.activeVersion || '1.5.2')})</strong>.</div>
         <small>Mỗi lần mở ứng dụng khi có mạng, bạn sẽ tự động nhận được bản mới nhất từ máy chủ mà không cần cài đặt lại.</small>
       </div>
       <div style="background:linear-gradient(155deg,#EEF2FF,#E0E7FF);border:1.5px solid #A5B4FC;border-radius:12px;padding:12px 14px;margin-bottom:12px">
@@ -622,6 +625,123 @@ function bindSystemSettingsRealtime() {
   firebaseDb.ref('settings').on('value', (snap) => {
     const raw = snap.val() || {};
     const prev = { ...systemSettings };
+let lastRenderedSystemNoticeId = '';
+
+function dismissSystemNotice(noticeId) {
+  const id = noticeId || systemSettings.systemNotice?.id || '';
+  if (id) {
+    try { localStorage.setItem('rm_dismissed_sys_notice', id); } catch {}
+  }
+  const banner = document.getElementById('system-notice-banner');
+  if (banner) {
+    banner.classList.add('hidden');
+    banner.innerHTML = '';
+  }
+}
+
+function openSystemNoticePopupModal(noticeArg = null) {
+  const notice = noticeArg || systemSettings.systemNotice;
+  if (!notice || !notice.active) {
+    showToast('Hiện không có thông báo hệ thống nào đang bật.', 'info');
+    return;
+  }
+  const levelMap = {
+    info: { label: 'Thông báo hệ thống', badge: 'badge-primary', icon: 'megaphone' },
+    success: { label: 'Tin vui / Cập nhật', badge: 'badge-success', icon: 'check' },
+    warning: { label: 'Lưu ý quan trọng', badge: 'badge-warning', icon: 'warning' },
+    important: { label: 'Thông báo khẩn cấp', badge: 'badge-danger', icon: 'bell' }
+  };
+  const meta = levelMap[notice.level] || levelMap.info;
+  const timeStr = notice.updatedAt ? new Date(notice.updatedAt).toLocaleString('vi-VN') : '';
+
+  openModal(`
+    <div class="modal-title">${rmIcon(meta.icon, 18)} ${escapeHtml(notice.title || meta.label)}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px">
+      <span class="badge ${meta.badge}">${escapeHtml(meta.label)}</span>
+      ${timeStr ? `<small class="text-muted">${rmIcon('clock', 12)} ${escapeHtml(timeStr)}</small>` : ''}
+      ${notice.authorName ? `<small class="text-muted">• Đăng bởi: <strong>${escapeHtml(notice.authorName)}</strong></small>` : ''}
+    </div>
+    <div style="background:#F8FAFC;border:1.5px solid #CBD5E1;border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.6;white-space:pre-line;color:var(--text)">${escapeHtml(notice.message || '')}</div>
+    <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap">
+      ${'Notification' in window && Notification.permission === 'default' ? `
+        <button type="button" class="btn-secondary btn-sm" onclick="requestSystemBrowserNotification()"><i class="fas fa-bell"></i> Bật thông báo trình duyệt</button>
+      ` : '<span></span>'}
+      <button type="button" class="btn-primary" onclick="closeModal()">Đã hiểu</button>
+    </div>
+  `);
+}
+
+function requestSystemBrowserNotification() {
+  if (!('Notification' in window)) return;
+  Notification.requestPermission().then(perm => {
+    if (perm === 'granted') {
+      showToast('Đã bật thông báo hệ thống trên thiết bị này!', 'success');
+    } else {
+      showToast('Trình duyệt chưa cấp quyền hiển thị thông báo.', 'info');
+    }
+  }).catch(() => {});
+}
+
+function renderSystemNoticeUI() {
+  const banner = document.getElementById('system-notice-banner');
+  const notice = systemSettings.systemNotice;
+  if (!banner) return;
+
+  if (!notice || !notice.active || (!notice.title && !notice.message)) {
+    banner.classList.add('hidden');
+    banner.innerHTML = '';
+    return;
+  }
+
+  const nid = String(notice.id || notice.updatedAt || 'active');
+  let dismissedId = '';
+  let seenPopupId = '';
+  try {
+    dismissedId = localStorage.getItem('rm_dismissed_sys_notice') || '';
+    seenPopupId = localStorage.getItem('rm_seen_sys_popup') || '';
+  } catch {}
+
+  const levelClass = ['success', 'warning', 'important'].includes(notice.level) ? `level-${notice.level}` : '';
+  const iconKey = notice.level === 'important' ? 'bell' : notice.level === 'warning' ? 'warning' : notice.level === 'success' ? 'sparkles' : 'megaphone';
+
+  if (dismissedId !== nid) {
+    banner.className = `system-notice-bar no-print ${levelClass}`;
+    banner.innerHTML = `
+      <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">
+        ${rmIcon(iconKey, 16)}
+        <div style="min-width:0;line-height:1.4">
+          ${notice.title ? `<strong>${escapeHtml(notice.title)}:</strong> ` : ''}
+          <span>${escapeHtml(notice.message || '')}</span>
+        </div>
+      </div>
+      <div class="sys-notice-actions">
+        <button type="button" class="sys-notice-btn" onclick="openSystemNoticePopupModal()">Chi tiết</button>
+        <button type="button" class="sys-notice-btn" onclick="dismissSystemNotice('${escapeHtml(nid)}')" title="Ẩn thông báo này">Đã đọc</button>
+      </div>
+    `;
+  } else {
+    banner.classList.add('hidden');
+    banner.innerHTML = '';
+  }
+
+  const blockedByMaint = Boolean(systemSettings.maintenanceMode && currentUser?.role !== 'admin');
+  if (!blockedByMaint && notice.showPopup && seenPopupId !== nid && lastRenderedSystemNoticeId !== nid) {
+    lastRenderedSystemNoticeId = nid;
+    try { localStorage.setItem('rm_seen_sys_popup', nid); } catch {}
+    setTimeout(() => {
+      openSystemNoticePopupModal(notice);
+      try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+          new Notification(notice.title || 'Thông báo hệ thống RMClass', {
+            body: String(notice.message || '').slice(0, 180),
+            icon: '/icons/icon-192.png'
+          });
+        }
+      } catch {}
+    }, 350);
+  }
+}
+
     systemSettings = {
       allowStudentGradeInput: raw.allowStudentGradeInput !== false,
       lockChat: raw.lockChat === true,
@@ -631,7 +751,8 @@ function bindSystemSettingsRealtime() {
       maintenanceMode: raw.maintenanceMode === true,
       maintenanceEndAt: Number(raw.maintenanceEndAt || 0) || null,
       maintenanceAutoDisable: raw.maintenanceAutoDisable === true,
-      maintenanceMessage: raw.maintenanceMessage || ''
+      maintenanceMessage: raw.maintenanceMessage || '',
+      systemNotice: raw.systemNotice || null
     };
     maintAutoRetried = false;
     applySystemSettingsUI();
@@ -680,6 +801,7 @@ function applySystemSettingsUI() {
     }
   }
   ensureMaintenanceTimerLoop();
+  if (typeof renderSystemNoticeUI === 'function') renderSystemNoticeUI();
 
   const updatePrivilegedGate = (noticeId, fieldsId, roleLabel) => {
     const noticeEl = document.getElementById(noticeId);
@@ -1007,7 +1129,7 @@ function openMobileMoreSheet() {
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openOfflineConfigModal()"><span class="tile-emoji">${rmIconBadge('offline', 'indigo', 20)}</span><span>Chạy Offline</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">${rmIconBadge('wrench', 'blue', 20)}</span><span>Sửa lỗi nhanh</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal('all')"><span class="tile-emoji">${rmIconBadge('file', 'green', 20)}</span><span>Điều khoản</span></button>
-        <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); openInstallGuideModal()"><span class="tile-emoji">${rmIconBadge('laptop', 'amber', 20)}</span><span>Tải App</span></button>
+        ${isRunningAsApp() ? '' : `<button type="button" class="mobile-sheet-tile hide-when-installed-app" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); openInstallGuideModal()"><span class="tile-emoji">${rmIconBadge('laptop', 'amber', 20)}</span><span>Tải App</span></button>`}
       </div>
     `;
     overlay.classList.remove('hidden');
@@ -1031,7 +1153,7 @@ function openMobileMoreSheet() {
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">${rmIconBadge('wrench', 'blue', 20)}</span><span>Sửa lỗi nhanh</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openOfflineConfigModal()"><span class="tile-emoji">${rmIconBadge('offline', 'indigo', 20)}</span><span>Chạy Offline</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal('all')"><span class="tile-emoji">${rmIconBadge('file', 'green', 20)}</span><span>Chính sách &amp; ĐK</span></button>
-      <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); openInstallGuideModal()"><span class="tile-emoji">${rmIconBadge('laptop', 'amber', 20)}</span><span>Tải App</span></button>
+      ${isRunningAsApp() ? '' : `<button type="button" class="mobile-sheet-tile hide-when-installed-app" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); openInstallGuideModal()"><span class="tile-emoji">${rmIconBadge('laptop', 'amber', 20)}</span><span>Tải App</span></button>`}
       <button type="button" class="mobile-sheet-tile" style="background:#FFF1F2;border-color:#FFCDD2;color:#C62828" onclick="closeMobileMoreSheet(); handleLogout()"><span class="tile-emoji"><span class="rm-ico-badge tone-coral"><i class="fas fa-sign-out-alt"></i></span></span><span>Đăng xuất</span></button>
     </div>
   `;
@@ -1229,7 +1351,7 @@ function navigateTo(pageName, opts = {}) {
 const DESKTOP_STUDY_QUOTES = [
   { text: 'Học tập không phải là đổ đầy một chiếc bình, mà là thắp sáng một ngọn lửa.', author: 'Góc Học Đường RMClass' },
   { text: 'Mỗi con điểm tích lũy đều là kết quả của sự chăm chỉ đều đặn từng ngày.', author: 'Raumania Class Manager' },
-  { text: 'Cùng bạn bè giữ nề nếp, sẻ chia bài giảng hay và chinh phục 13 Minigame mỗi ngày!', author: 'V.1.5.1 Desktop & Web' },
+  { text: 'Cùng bạn bè giữ nề nếp, sẻ chia bài giảng hay và chinh phục 13 Minigame mỗi ngày!', author: 'V.1.5.2 Desktop & Web' },
   { text: 'Một tập thể lớp vững mạnh bắt đầu từ sự trung thực, tôn trọng và cùng nhau tiến bộ.', author: 'Nội quy lớp học' }
 ];
 
@@ -1377,13 +1499,13 @@ function renderHome() {
 function renderReleaseBanner() {
   const el = document.getElementById('release-announcement-banner');
   if (!el || !currentUser) return;
-  if (localStorage.getItem('release_1_5_1_banner_hidden') === '1') {
+  if (localStorage.getItem('release_1_5_2_banner_hidden') === '1') {
     el.innerHTML = '';
     return;
   }
   const appBadge = isRunningAsApp()
-    ? `${rmIcon('laptop', 13)} RMClass Desktop V.1.5.1 (Bundled + OTA • No PWA)`
-    : `${rmIcon('sparkles', 13)} BẢN CẬP NHẬT • V.1.5.1`;
+    ? `${rmIcon('laptop', 13)} RMClass App V.1.5.2 (Bundled + OTA)`
+    : `${rmIcon('sparkles', 13)} BẢN CẬP NHẬT • V.1.5.2`;
 
   el.innerHTML = `
     <div class="release-banner-card">
@@ -1391,19 +1513,21 @@ function renderReleaseBanner() {
         <span class="release-banner-badge">${appBadge}</span>
         <button type="button" class="release-banner-dismiss" onclick="dismissReleaseBanner()"><i class="fas fa-times"></i> Ẩn thông báo</button>
       </div>
-      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Release 1.5.1 — App 1 Chạm (PC Pake + Android APK), Toàn Màn Hình iPhone &amp; UI Tối Ưu!</h3>
+      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Release 1.5.2 — Thông Báo Hệ Thống, Nhạc Tiếp Tục Đúng Đoạn &amp; Giao Diện Tối Ưu!</h3>
       <p>
-        Gỡ Service Worker PWA (không còn lỗi cache dính) và bổ sung trọn bộ cài đặt 1 chạm cho mọi thiết bị: <strong>Máy tính Pake (.exe/.msi)</strong>, <strong>Android (.apk)</strong> cùng <strong>iPhone toàn màn hình</strong>; đồng thời sửa lỗi hiện mã UID học sinh đã xóa và tinh gọn UI Mobile + trang trí Web PC!
+        Tự động ẩn nút tải xuống khi đã dùng App cài sẵn; bổ sung nút <strong>Tạm dừng / Tiếp tục phát đúng đoạn</strong> trong Trình phát nhạc; phát hành chức năng <strong>Thông báo hệ thống</strong> thời gian thực kèm nút Quay lại toàn trang, Mã QR Giới thiệu &amp; tối ưu Bảng điểm – Lớp học!
       </p>
       <div class="release-banner-actions">
-        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openInstallGuideModal()">
-          ${rmIcon('laptop', 14)} Tải App (PC / Android)
-        </button>
+        ${isRunningAsApp() ? '' : `
+          <button type="button" class="btn-sm hide-when-installed-app" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openInstallGuideModal()">
+            ${rmIcon('laptop', 14)} Tải App (PC / Android)
+          </button>
+        `}
         <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openOfflineConfigModal()">
           ${rmIcon('offline', 14)} Offline &amp; OTA
         </button>
         <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openTermsModal('all')">
-          ${rmIcon('file', 14)} Điều khoản 1.5.1
+          ${rmIcon('file', 14)} Điều khoản 1.5.2
         </button>
       </div>
     </div>
@@ -1411,7 +1535,7 @@ function renderReleaseBanner() {
 }
 
 function dismissReleaseBanner() {
-  localStorage.setItem('release_1_5_1_banner_hidden', '1');
+  localStorage.setItem('release_1_5_2_banner_hidden', '1');
   const el = document.getElementById('release-announcement-banner');
   if (el) el.innerHTML = '';
 }
@@ -2300,7 +2424,7 @@ async function openAccountSettings() {
     <div style="background:linear-gradient(155deg,#EEF2FF,#EFF6FF);padding:14px;border-radius:12px;border:1.5px solid #A5B4FC">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
         <div style="font-weight:700;font-size:14px;color:#312E81">${rmIcon('sync', 15)} Cập Nhật Ứng Dụng &amp; Chế Độ Offline</div>
-        <span class="version-pill-dark">V.1.5.1</span>
+        <span class="version-pill-dark">V.1.5.2</span>
       </div>
       <p class="text-muted" style="margin:0 0 10px;font-size:12px">
         Kiểm tra phiên bản mới nhất từ máy chủ hoặc bật lưu tạm dữ liệu để vẫn xem được bảng điểm khi mất mạng.
@@ -2616,7 +2740,7 @@ function openTermsModal(section = 'all') {
         <button type="button" class="subject-pill ${activeLegalTab === 'privacy' ? 'active' : ''}" onclick="setTermsModalTab('privacy')">${rmIcon('lock', 13)} Chính sách Riêng tư (8 điều)</button>
         <button type="button" class="subject-pill ${activeLegalTab === 'terms' ? 'active' : ''}" onclick="setTermsModalTab('terms')">${rmIcon('file', 13)} Điều khoản Dịch vụ (10 điều)</button>
       </div>
-      <span class="version-pill-dark">V.1.5.1</span>
+      <span class="version-pill-dark">V.1.5.2</span>
     </div>
     <div style="max-height:60vh;overflow-y:auto;padding-right:6px">
       ${shownHtml}
@@ -2649,7 +2773,7 @@ function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm"/> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">V.1.5.1</span> là hệ thống quản lý lớp học trên Web, App Máy tính 1 chạm (<code>pake-app/</code> .exe/.msi), App Android (<code>android-app/</code> .apk) và mở toàn màn hình iOS/Android dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">V.1.5.2</span> là hệ thống quản lý lớp học trên Web, App Máy tính 1 chạm (<code>pake-app/</code> .exe/.msi), App Android (<code>android-app/</code> .apk) và mở toàn màn hình iOS/Android dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
       <div class="about-qr-mini-card">
         <img src="/icons/qr-about.png" alt="Mã QR RMClass" class="about-qr-mini-img" onclick="openAboutQrZoomModal()"/>
         <div style="flex:1;min-width:170px">
@@ -2844,6 +2968,12 @@ function quickFixHardReset() {
 
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
+  {
+    version: 'Release 1.5.2',
+    topic: 'Ẩn nút tải trên App đã cài, Music Tạm dừng/Tiếp tục đúng đoạn, Thông báo hệ thống & Tối ưu toàn diện',
+    date: '09/12/2026',
+    changes: '• Tự động ẩn nút Tải App / Tải xuống trên thanh điều hướng, banner Trang chủ, Footer và Mobile Drawer khi đang sử dụng ứng dụng đã cài (PC Pake, Electron Desktop, Android APK hoặc iOS Standalone).\n• Nâng cấp Trình phát nhạc (YouTube & Audio): giữ nguyên phiên phát khi bấm Tạm dừng và tự động phát tiếp đúng giây đã dừng.\n• Bổ sung chức năng Thông báo Hệ thống thời gian thực (banner nổi nhiều cấp độ, cửa sổ Popup xem chi tiết và thông báo thiết bị) do Admin điều khiển trực tiếp trong Tools Admin.\n• Hoàn thiện Mã QR trang Giới thiệu, nút Quay lại toàn trang (#global-back-bar), chống dính chữ Navbar trên cửa sổ nhỏ, tối ưu Bảng điểm/Lớp học/Mobile, Xuất DS Tài khoản Excel/Word/CSV, Xác minh Email, khóa chỉnh sửa của Modder trong mục Tài khoản & Bộ đếm thời gian Bảo trì.'
+  },
   {
     version: 'Release 1.5.1',
     topic: 'App 1 chạm PC/Android (.apk), 13 Minigame mỗi ngày (tách Lý–Hóa–Sinh), Icon đa sắc, Nhạc bền vững & DS A→Z',
@@ -3075,7 +3205,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="V.1.5.1" placeholder="VD: V.1.5.1"/>
+        <input type="text" id="ul-version" class="form-input" value="V.1.5.2" placeholder="VD: V.1.5.2"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>

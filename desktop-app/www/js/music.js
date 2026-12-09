@@ -12,6 +12,50 @@ let musicSleepEndsAt = null;
 let floatingMusicDismissed = false;
 
 let htmlAudioEl = null;
+let ytLastTimeSec = 0;
+let ytDurationSec = 0;
+let ytCurrentTrackId = '';
+
+// Lắng nghe tiến độ phát từ YouTube IFrame API (enablejsapi=1) để giữ đúng giây khi tạm dừng / bật lại
+if (typeof window !== 'undefined' && !window.__rmYtMsgListenerBound) {
+  window.__rmYtMsgListenerBound = true;
+  window.addEventListener('message', (e) => {
+    try {
+      if (!e || typeof e.data !== 'string' || !e.data.startsWith('{')) return;
+      const msg = JSON.parse(e.data);
+      if (msg.event === 'infoDelivery' && msg.info) {
+        if (typeof msg.info.currentTime === 'number' && isFinite(msg.info.currentTime)) {
+          ytLastTimeSec = msg.info.currentTime;
+          updateYtTimeLabel();
+        }
+        if (typeof msg.info.duration === 'number' && isFinite(msg.info.duration) && msg.info.duration > 0) {
+          ytDurationSec = msg.info.duration;
+        }
+      }
+    } catch {}
+  });
+}
+
+function sendYtPlayerCommand(func, args = '') {
+  const iframe = document.getElementById('rm-yt-embed-iframe');
+  if (!iframe || !iframe.contentWindow) return false;
+  try {
+    iframe.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function updateYtTimeLabel() {
+  const active = getActiveMusicTrack();
+  if (!active || active.kind !== 'youtube') return;
+  const labelEl = document.getElementById('music-yt-status-time');
+  if (labelEl) {
+    const durPart = ytDurationSec > 0 ? ` / ${fmtAudioSec(ytDurationSec)}` : '';
+    labelEl.textContent = `${isMusicPlaying ? 'Đang phát' : 'Đã tạm dừng tại'}: ${fmtAudioSec(ytLastTimeSec)}${durPart}`;
+  }
+}
 
 function compareMusicTracksAZ(a, b) {
   if (typeof compareTextAZ === 'function') {
@@ -108,6 +152,11 @@ async function playMusicTrack(trackId) {
   activeTrackId = track.id;
 
   if (track.kind === 'youtube') {
+    if (ytCurrentTrackId !== track.id) {
+      ytCurrentTrackId = track.id;
+      ytLastTimeSec = 0;
+      ytDurationSec = 0;
+    }
     isMusicPlaying = true;
     syncMusicUI();
     showToast(`Đang mở trình phát YouTube: ${track.title}`, 'info');
@@ -144,6 +193,15 @@ function togglePlayPauseMusic() {
     isMusicPlaying = !isMusicPlaying;
     activeTrackId = track.id;
     floatingMusicDismissed = false;
+    if (ytCurrentTrackId !== track.id) {
+      ytCurrentTrackId = track.id;
+      ytLastTimeSec = 0;
+      ytDurationSec = 0;
+    }
+    const iframeExists = Boolean(document.getElementById('rm-yt-embed-iframe'));
+    if (iframeExists) {
+      sendYtPlayerCommand(isMusicPlaying ? 'playVideo' : 'pauseVideo');
+    }
     syncMusicUI();
     return;
   }
@@ -227,6 +285,7 @@ function closeFloatingMusicPlayer() {
   isMusicPlaying = false;
   floatingMusicDismissed = true;
   stopAllPlaybackEngines();
+  sendYtPlayerCommand('pauseVideo');
   syncMusicUI();
 }
 
@@ -417,18 +476,24 @@ function refreshYtMusicPlayerHost() {
   const ytHost = document.getElementById('yt-music-player-host');
   if (!ytHost) return;
   const active = getActiveMusicTrack();
-  const shouldPlayYt = Boolean(active && active.kind === 'youtube' && active.youtubeId && isMusicPlaying);
-  const nextId = shouldPlayYt ? String(active.youtubeId) : '';
+  const hasYtTrack = Boolean(active && active.kind === 'youtube' && active.youtubeId && (isMusicPlaying || (!floatingMusicDismissed && activeTrackId === active.id)));
+  const nextId = hasYtTrack ? String(active.youtubeId) : '';
 
   if (ytHost.dataset.ytId === nextId) {
-    // Giữ nguyên iframe đang phát -> không bao giờ reset nhạc khi chuyển trang/tab
+    // Giữ nguyên iframe khi tạm dừng hoặc chuyển trang/tab -> bật lại phát đúng giây đã dừng
+    if (nextId) {
+      ytHost.style.display = 'block';
+      sendYtPlayerCommand(isMusicPlaying ? 'playVideo' : 'pauseVideo');
+    }
     return;
   }
 
   ytHost.dataset.ytId = nextId;
   if (nextId) {
+    const startSec = ytCurrentTrackId === active.id ? Math.floor(ytLastTimeSec) : 0;
+    const autoParam = isMusicPlaying ? 1 : 0;
     ytHost.style.display = 'block';
-    ytHost.innerHTML = `<iframe id="rm-yt-embed-iframe" width="100%" height="215" src="https://www.youtube.com/embed/${escapeHtml(nextId)}?autoplay=1&enablejsapi=1" title="${escapeHtml(active.title)}" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+    ytHost.innerHTML = `<iframe id="rm-yt-embed-iframe" width="100%" height="215" src="https://www.youtube.com/embed/${escapeHtml(nextId)}?autoplay=${autoParam}&enablejsapi=1${startSec > 0 ? `&start=${startSec}` : ''}" title="${escapeHtml(active.title)}" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
   } else {
     ytHost.style.display = 'none';
     ytHost.innerHTML = '';
@@ -446,26 +511,36 @@ function refreshMusicPaneView() {
 
   const infoEl = document.getElementById('music-now-playing-info');
   if (infoEl) {
+    const isPausedMidway = !isMusicPlaying && active && activeTrackId === active.id && (
+      (active.kind === 'youtube' && ytLastTimeSec > 0) ||
+      ((active.kind === 'audio' || active.kind === 'local') && htmlAudioEl && htmlAudioEl.currentTime > 0)
+    );
+    const pausedSec = active?.kind === 'youtube' ? ytLastTimeSec : (htmlAudioEl?.currentTime || 0);
     infoEl.innerHTML = `
       <div class="music-disc ${isMusicPlaying ? 'spinning' : ''}">${rmIcon('music', 24)}</div>
       <div style="min-width:0;flex:1">
         <div style="font-size:11.5px;font-weight:700;text-transform:uppercase;opacity:0.86">
-          ${isMusicPlaying ? `${rmIcon('volume', 13)} Đang phát nhạc học đường` : `${rmIcon('music', 13)} Sẵn sàng phát nhạc`}
+          ${isMusicPlaying ? `${rmIcon('volume', 13)} Đang phát nhạc học đường` : isPausedMidway ? `${rmIcon('pause', 13)} Đã tạm dừng tại ${fmtAudioSec(pausedSec)}` : `${rmIcon('music', 13)} Sẵn sàng phát nhạc`}
         </div>
         <div style="font-size:18px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
           ${escapeHtml(active?.title || 'Chọn file từ máy hoặc chia sẻ link YouTube/MP3')}
         </div>
-        <div style="font-size:12.5px;opacity:0.9">${escapeHtml(active?.artist || 'Playlist Học Đường Cộng Đồng')}</div>
+        <div style="font-size:12.5px;opacity:0.9">${escapeHtml(active?.artist || 'Playlist Học Đường Cộng Đồng')} ${active?.kind === 'youtube' ? `<span id="music-yt-status-time" style="opacity:0.85;margin-left:6px"></span>` : ''}</div>
       </div>
     `;
+    updateYtTimeLabel();
   }
 
   const ctrlEl = document.getElementById('music-main-controls-wrap');
   if (ctrlEl) {
+    const canResume = !isMusicPlaying && active && activeTrackId === active.id && (
+      (active.kind === 'youtube' && ytLastTimeSec > 0) ||
+      ((active.kind === 'audio' || active.kind === 'local') && htmlAudioEl && htmlAudioEl.currentTime > 0)
+    );
     ctrlEl.innerHTML = `
       <button type="button" class="btn-sm music-ctrl-btn" onclick="prevMusicTrack()" title="Bài trước"><i class="fas fa-step-backward"></i></button>
       <button type="button" class="btn-sm music-play-main" onclick="togglePlayPauseMusic()">
-        <i class="fas ${isMusicPlaying ? 'fa-pause' : 'fa-play'}"></i> ${isMusicPlaying ? 'Tạm dừng' : 'Phát ngay'}
+        <i class="fas ${isMusicPlaying ? 'fa-pause' : 'fa-play'}"></i> ${isMusicPlaying ? 'Tạm dừng' : canResume ? 'Tiếp tục phát' : 'Phát ngay'}
       </button>
       <button type="button" class="btn-sm music-ctrl-btn" onclick="nextMusicTrack()" title="Bài kế tiếp"><i class="fas fa-step-forward"></i></button>
       <button type="button" class="btn-sm music-ctrl-btn" onclick="toggleMusicLoopMode()" title="Chế độ lặp">${rmIcon('repeat', 14)} ${musicLoopMode === 'one' ? '1 bài' : 'Danh sách'}</button>
