@@ -30,7 +30,7 @@ function buildAppDataPayload() {
   } catch {}
   return {
     schemaVersion: 1,
-    appVersion: '1.5.1',
+    appVersion: '1.6.1',
     config: readOfflineConfig(),
     lastUserUid,
     snapshots,
@@ -315,6 +315,32 @@ const RMClassOffline = {
       sizeKb: Math.max(1, Math.round(bytes / 1024)),
       appDataBacked: Boolean(window.rmclassDesktop?.writeAppDataStore)
     };
+  },
+
+  pruneOldCache() {
+    const uid = getActiveSnapshotUid();
+    if (!uid) return 0;
+    const snap = readOfflineSnapshot(uid);
+    const entries = Object.entries(snap.api || {});
+    if (entries.length === 0) return 0;
+    const potato = typeof isPotatoMode === 'function' && isPotatoMode();
+    const limit = potato ? 14 : 36;
+    entries.sort((a, b) => Number(b[1]?.savedAt || 0) - Number(a[1]?.savedAt || 0));
+    let removed = 0;
+    const kept = {};
+    for (const [k, v] of entries) {
+      const heavyForumOrEnt = potato && (k.startsWith('/api/forum') || k.startsWith('/api/entertainment'));
+      if (heavyForumOrEnt || Object.keys(kept).length >= limit) {
+        removed++;
+      } else {
+        kept[k] = v;
+      }
+    }
+    if (removed > 0) {
+      snap.api = kept;
+      writeOfflineSnapshot(uid, snap);
+    }
+    return removed;
   },
 
   async syncQueue() {

@@ -169,7 +169,7 @@ function updateEntertainmentHero() {
   heroWrap.innerHTML = `
     <div class="longmx-hero">
       <div>
-        <div class="release-banner-badge" style="margin-bottom:8px">GIẢI TRÍ • NHẠC HỌC ĐƯỜNG • 13 MINIGAME • V.1.5.1</div>
+        <div class="release-banner-badge" style="margin-bottom:8px">GIẢI TRÍ • NHẠC HỌC ĐƯỜNG • 13 MINIGAME • V.1.6.1</div>
         <h2 style="font-size:26px;font-weight:800;margin-bottom:4px">${rmIcon('jokes', 24)} Long MX, ${rmIcon('music', 24)} Nhạc Học Đường &amp; ${rmIcon('games', 24)} 13 Minigame</h2>
         <p style="font-size:13.5px;opacity:0.93">Truyện cười Long MX tự động hàng tuần (xóa sau 30 ngày) • Nghe nhạc không reset khi đổi trang • 13 Minigame mở cả tuần (Random ${openCount} môn mỗi ngày)!</p>
       </div>
@@ -891,5 +891,20 @@ async function deleteLongMxJoke(id) {
     }
   } catch {
     showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+function cleanupEntertainmentModule(clearDom = true) {
+  stopEntertainmentCountdown();
+  if (!clearDom) return;
+  const jokesPane = document.getElementById('ent-pane-jokes');
+  if (jokesPane) jokesPane.innerHTML = '';
+  const gamesPane = document.getElementById('ent-pane-games');
+  if (gamesPane && !activeGameSession) gamesPane.innerHTML = '';
+  // Tuyệt đối giữ nguyên #ent-pane-music nếu có bài hát đang bật để nhạc không bị reset!
+  const hasMusic = typeof activeTrackId !== 'undefined' && Boolean(activeTrackId);
+  if (!hasMusic) {
+    const musicPane = document.getElementById('ent-pane-music');
+    if (musicPane) musicPane.innerHTML = '';
   }
 }

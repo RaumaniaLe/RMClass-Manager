@@ -42,7 +42,7 @@ function collectDirEntries(dir, relPrefix = '', skipNames = new Set()) {
 }
 
 function buildOtaPackage() {
-  let pkg = { version: '1.6.0' };
+  let pkg = { version: '1.6.1' };
   try {
     pkg = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8'));
   } catch {}
@@ -54,7 +54,7 @@ function buildOtaPackage() {
   }
 
   const hash = crypto.createHash('sha256');
-  hash.update(String(pkg.version || '1.6.0') + '\n');
+  hash.update(String(pkg.version || '1.6.1') + '\n');
   for (const f of files) {
     hash.update(`${f.path}:${f.encoding}:${f.size}\n`);
     hash.update(f.content);
@@ -63,15 +63,15 @@ function buildOtaPackage() {
   const bundleSha256 = hash.digest('hex');
 
   const manifest = {
-    version: pkg.version || '1.6.0',
-    releaseName: `RMClass Manager V.${pkg.version || '1.6.0'}`,
+    version: pkg.version || '1.6.1',
+    releaseName: `RMClass Manager V.${pkg.version || '1.6.1'}`,
     releaseDate: '2026-12-13',
     minDesktopVersion: '1.5.0',
     mode: 'pake-android-and-desktop-no-sw',
     fileCount: files.length,
     bundleSha256,
     bundleUrl: '/ota/web-bundle.json',
-    notes: '1.6.0 AI Patch: Tích hợp Trợ lý AI Robert Raumania giải bài tập chi tiết, kiểm tra lỗi sai bài làm (chữ & ảnh), hỗ trợ sử dụng Web và bảo vệ tuyệt đối thông tin cá nhân.'
+    notes: '1.6.1 Optimization Patch: Tối ưu RAM toàn diện (tự dọn listener & DOM trang ẩn, bỏ blur GPU nặng), thêm mục Cài đặt với Potato Machine cho máy yếu, tùy chỉnh Màu sắc/Dark Mode/Bố cục và mở rộng câu hỏi cho cả 13 Minigame.'
   };
 
   const data = {

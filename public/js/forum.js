@@ -2,16 +2,20 @@
 
 let cachedForumPosts = [];
 let forumListenerBound = false;
+let forumRef = null;
+let forumValueHandler = null;
 let pendingForumImage = '';
 
 async function initForumPage() {
   if (firebaseDb && !forumListenerBound) {
     forumListenerBound = true;
-    firebaseDb.ref('forum').on('value', () => {
+    forumRef = firebaseDb.ref('forum');
+    forumValueHandler = () => {
       if (document.getElementById('page-forum')?.classList.contains('active')) {
         loadForumPosts();
       }
-    });
+    };
+    forumRef.on('value', forumValueHandler);
   }
   await loadForumPosts();
 }
@@ -92,8 +96,11 @@ function renderForumPosts() {
             ? getClassRoleBadge(post.authorClassRole)
             : `<span class="role-badge role-student">${rmRoleIcon('student', 11)} Học sinh</span>`;
 
+    const deferImages = typeof shouldDeferForumImages === 'function' && shouldDeferForumImages();
     const imageHtml = post.image
-      ? `<div class="forum-post-image-wrap"><img src="${escapeHtml(post.image)}" alt="Ảnh bài viết" class="forum-post-image" loading="lazy" onclick="openForumImageZoom(this.src)"/></div>`
+      ? (deferImages
+        ? `<div class="forum-deferred-img-box"><span class="text-muted" style="font-size:12px"><i class="fas fa-image"></i> Ảnh bài viết đang tạm ẩn để tiết kiệm RAM</span><button type="button" class="btn-secondary btn-sm" data-deferred-src="${escapeHtml(post.image)}" onclick="revealDeferredForumImage(this)">Xem ảnh</button></div>`
+        : `<div class="forum-post-image-wrap"><img src="${escapeHtml(post.image)}" alt="Ảnh bài viết" class="forum-post-image" loading="lazy" decoding="async" onclick="openForumImageZoom(this.src)"/></div>`)
       : '';
 
     return `
@@ -380,5 +387,41 @@ async function deleteForumComment(postId, commentId) {
     }
   } catch {
     showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+function revealDeferredForumImage(btn) {
+  const src = btn?.getAttribute('data-deferred-src');
+  const box = btn?.closest('.forum-deferred-img-box');
+  if (!src || !box) return;
+  const wrap = document.createElement('div');
+  wrap.className = 'forum-post-image-wrap';
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = 'Ảnh bài viết';
+  img.className = 'forum-post-image';
+  img.loading = 'lazy';
+  img.decoding = 'async';
+  img.onclick = () => {
+    if (typeof openForumImageZoom === 'function') openForumImageZoom(img.src);
+  };
+  wrap.appendChild(img);
+  box.replaceWith(wrap);
+}
+
+function cleanupForumModule(clearDom = true) {
+  if (forumRef && forumValueHandler) {
+    try { forumRef.off('value', forumValueHandler); } catch {}
+  }
+  forumRef = null;
+  forumValueHandler = null;
+  forumListenerBound = false;
+  pendingForumImage = '';
+  if (clearDom) {
+    cachedForumPosts = [];
+    const el = document.getElementById('forum-content');
+    if (el) {
+      el.innerHTML = `<div class="empty-state">${typeof rmIconBadge === 'function' ? rmIconBadge('forum', 'cyan', 26) : ''}<p>Đang chờ tải bài viết diễn đàn...</p></div>`;
+    }
   }
 }

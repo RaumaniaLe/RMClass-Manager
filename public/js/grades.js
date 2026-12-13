@@ -2029,3 +2029,25 @@ async function submitGradeReport(classId, targetUid) {
     showToast('Lỗi kết nối máy chủ!', 'error');
   }
 }
+
+function cleanupGradesModule(clearDom = true) {
+  if (gradesListener) {
+    try { gradesListener(); } catch {}
+    gradesListener = null;
+  }
+  if (typeof gradesRealtimeSyncTimer !== 'undefined' && gradesRealtimeSyncTimer) {
+    clearTimeout(gradesRealtimeSyncTimer);
+    gradesRealtimeSyncTimer = null;
+  }
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+  currentGradesData = {};
+  if (clearDom) {
+    const el = document.getElementById('grades-content');
+    if (el) {
+      el.innerHTML = `<div class="empty-state">${typeof rmIconBadge === 'function' ? rmIconBadge('grades', 'blue', 26) : ''}<p>Chọn lớp và học sinh để xem điểm</p></div>`;
+    }
+  }
+}

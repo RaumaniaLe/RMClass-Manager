@@ -111,8 +111,9 @@ async function loadClassChat() {
   renderChatShell(cls, res.messages || []);
 
   // Lắng nghe từng tin nhắn mới/xóa (không re-render cả danh sách)
+  const maxChatMsgs = typeof getMaxChatDomMessages === 'function' ? getMaxChatDomMessages() : 60;
   if (firebaseDb) {
-    const ref = firebaseDb.ref(`chat/${classId}`).limitToLast(60);
+    const ref = firebaseDb.ref(`chat/${classId}`).limitToLast(maxChatMsgs);
     const onAdded = (snap) => {
       const m = snap.val();
       if (!m || !m.id || renderedChatIds.has(m.id)) return;
@@ -162,8 +163,10 @@ function renderChatShell(cls, initialMessages) {
     return;
   }
 
+  const maxMsgs = typeof getMaxChatDomMessages === 'function' ? getMaxChatDomMessages() : 60;
+  const trimmedInitial = initialMessages.slice(-maxMsgs);
   const frag = document.createDocumentFragment();
-  initialMessages.forEach(m => {
+  trimmedInitial.forEach(m => {
     if (!m || !m.id || renderedChatIds.has(m.id)) return;
     renderedChatIds.add(m.id);
     frag.appendChild(createChatMessageNode(m));
@@ -222,8 +225,9 @@ function appendChatMessageEl(m, shouldScroll = true) {
   renderedChatIds.add(m.id);
   box.appendChild(createChatMessageNode(m));
 
-  // Giữ DOM tối đa 100 tin để luôn nhẹ và không lag
-  while (box.children.length > 100) {
+  // Giới hạn DOM tin nhắn theo Potato Machine / Tiêu chuẩn để tiết kiệm RAM
+  const maxMsgs = typeof getMaxChatDomMessages === 'function' ? getMaxChatDomMessages() : 60;
+  while (box.children.length > maxMsgs) {
     const first = box.firstElementChild;
     if (first) {
       renderedChatIds.delete(first.id.replace('chat-msg-', ''));
@@ -308,5 +312,19 @@ async function deleteChatMessage(msgId) {
     }
   } catch {
     showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+function cleanupChatModule(clearDom = true) {
+  if (chatListener) {
+    try { chatListener(); } catch {}
+    chatListener = null;
+  }
+  renderedChatIds.clear();
+  if (clearDom) {
+    const el = document.getElementById('chat-content');
+    if (el) {
+      el.innerHTML = `<div class="empty-state">${typeof rmIconBadge === 'function' ? rmIconBadge('chat', 'indigo', 26) : ''}<p>Chọn lớp để vào phòng Chat</p></div>`;
+    }
   }
 }

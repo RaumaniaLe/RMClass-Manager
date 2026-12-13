@@ -343,3 +343,12 @@ async function deleteLectureVideo(id) {
     showToast('Lỗi kết nối!', 'error');
   }
 }
+
+function cleanupVideosModule(clearDom = true) {
+  if (clearDom) {
+    const wrap = document.getElementById('videos-content');
+    if (wrap) {
+      wrap.innerHTML = `<div class="empty-state">${typeof rmIconBadge === 'function' ? rmIconBadge('videos', 'coral', 26) : ''}<p>Đang chờ tải kho video bài giảng...</p></div>`;
+    }
+  }
+}

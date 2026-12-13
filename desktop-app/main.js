@@ -694,6 +694,7 @@ function createMainWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      backgroundThrottling: true,
       devTools: process.env.RMCLASS_DEVTOOLS === '1'
     }
   });
@@ -834,6 +835,17 @@ ipcMain.handle('rmclass:write-offline-store', (_event, storeObj) => {
 ipcMain.handle('rmclass:clear-offline-store', () => {
   try {
     if (fs.existsSync(OFFLINE_STORE_PATH)) fs.unlinkSync(OFFLINE_STORE_PATH);
+    return true;
+  } catch {
+    return false;
+  }
+});
+
+ipcMain.handle('rmclass:trim-memory', async () => {
+  try {
+    if (mainWindow?.webContents?.session) {
+      await mainWindow.webContents.session.clearCache();
+    }
     return true;
   } catch {
     return false;

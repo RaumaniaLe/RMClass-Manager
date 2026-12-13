@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('rmclassDesktop', {
   readAppDataStore: () => ipcRenderer.invoke('rmclass:read-offline-store'),
   writeAppDataStore: (storeObj) => ipcRenderer.invoke('rmclass:write-offline-store', storeObj),
   clearAppDataStore: () => ipcRenderer.invoke('rmclass:clear-offline-store'),
+  trimMemory: () => ipcRenderer.invoke('rmclass:trim-memory'),
   restartApp: () => ipcRenderer.invoke('rmclass:restart-app'),
   onOtaStatus: (callback) => {
     if (typeof callback !== 'function') return () => {};

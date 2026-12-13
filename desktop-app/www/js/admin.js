@@ -2807,3 +2807,12 @@ async function clearSystemNoticeFromAdmin() {
     showToast('Lỗi kết nối!', 'error');
   }
 }
+
+function cleanupAdminModule(clearDom = true) {
+  if (clearDom) {
+    const bannerWrap = document.getElementById('staff-command-banner-wrap');
+    if (bannerWrap) bannerWrap.innerHTML = '';
+    const adminContent = document.getElementById('admin-content');
+    if (adminContent) adminContent.innerHTML = '';
+  }
+}

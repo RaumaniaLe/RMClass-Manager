@@ -212,7 +212,7 @@ app.get('/api/health', async (req, res) => {
     status: maint.maintenanceMode ? 'maintenance' : 'ok',
     maintenanceMode: maint.maintenanceMode,
     maintenanceEndAt: maint.maintenanceEndAt,
-    version: 'V.1.6.0',
+    version: 'V.1.6.1',
     timestamp: Date.now()
   });
 });

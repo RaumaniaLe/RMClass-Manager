@@ -358,3 +358,17 @@ async function deleteConductLog(uid, logId) {
     showToast('Lỗi kết nối!', 'error');
   }
 }
+
+function cleanupConductModule(clearDom = true) {
+  if (conductListener) {
+    try { conductListener(); } catch {}
+    conductListener = null;
+  }
+  lastConductData = null;
+  if (clearDom) {
+    const el = document.getElementById('conduct-content');
+    if (el) {
+      el.innerHTML = `<div class="empty-state">${typeof rmIconBadge === 'function' ? rmIconBadge('conduct', 'amber', 26) : ''}<p>Chọn lớp để xem điểm trật tự &amp; xếp loại tuần/tháng</p></div>`;
+    }
+  }
+}

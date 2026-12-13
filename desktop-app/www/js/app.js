@@ -67,8 +67,9 @@ function getClassRoleBadge(roleKey) {
 
 function renderAvatarHtml(user, defaultIcon = 'student') {
   const av = user?.avatar || '';
-  if (av.startsWith('http://') || av.startsWith('https://') || av.startsWith('data:image/')) {
-    return `<img src="${av}" alt="avatar" class="avatar-img"/>`;
+  const potatoAvatar = typeof isPotatoUltra === 'function' && isPotatoUltra();
+  if (!potatoAvatar && (av.startsWith('http://') || av.startsWith('https://') || av.startsWith('data:image/'))) {
+    return `<img src="${av}" alt="avatar" class="avatar-img" loading="lazy" decoding="async"/>`;
   }
   if (av.startsWith('rm:')) {
     const parts = av.split(':');
@@ -187,10 +188,10 @@ async function checkManualAppUpdate(forceReload = false, targetBox = null) {
     try {
       const res = await window.rmclassDesktop.checkOtaUpdate(true, Boolean(forceReload));
       if (res?.updated === true) {
-        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã cập nhật lên bản mới <strong>v${escapeHtml(res.version || '1.6.0')}</strong>!</div>`);
-        showToast(`Đã cập nhật bản mới v${res.version || '1.6.0'}!`, 'success');
+        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã cập nhật lên bản mới <strong>v${escapeHtml(res.version || '1.6.1')}</strong>!</div>`);
+        showToast(`Đã cập nhật bản mới v${res.version || '1.6.1'}!`, 'success');
       } else if (res?.ok && res?.updated === false) {
-        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Bạn đang dùng phiên bản mới nhất (<strong>v${escapeHtml(res.version || '1.6.0')}</strong>).</div>`);
+        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Bạn đang dùng phiên bản mới nhất (<strong>v${escapeHtml(res.version || '1.6.1')}</strong>).</div>`);
         showToast('Bạn đang dùng bản mới nhất!', 'info');
       } else if (res?.noUrl) {
         setMsg(`<div class="error-msg" style="margin:0">${rmIcon('warning', 15)} Ứng dụng đang chạy bản nội bộ (chưa gắn địa chỉ máy chủ).</div>`);
@@ -210,7 +211,7 @@ async function checkManualAppUpdate(forceReload = false, targetBox = null) {
     const r = await fetch(`/ota/version.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
-    const v = escapeHtml(data.version || '1.6.0');
+    const v = escapeHtml(data.version || '1.6.1');
     setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Máy chủ đang chạy phiên bản mới nhất <strong>V.${v}</strong>. ${forceReload ? 'Đang làm mới giao diện...' : 'Ứng dụng tự động cập nhật trực tiếp từ máy chủ!'}</div>`);
     if (forceReload) {
       if (window.rmclassPake?.forceRefreshFromServer) {
@@ -254,7 +255,7 @@ async function openInstallGuideModal() {
 
     ${isApp ? `
       <div class="success-msg" style="flex-direction:column;align-items:flex-start;gap:4px">
-        <div>${rmIcon('check', 16)} Bạn đang sử dụng <strong>Ứng dụng RMClass Manager (V.${escapeHtml(otaStatus?.activeVersion || '1.6.0')})</strong>.</div>
+        <div>${rmIcon('check', 16)} Bạn đang sử dụng <strong>Ứng dụng RMClass Manager (V.${escapeHtml(otaStatus?.activeVersion || '1.6.1')})</strong>.</div>
         <small>Mỗi lần mở ứng dụng khi có mạng, bạn sẽ tự động nhận được bản mới nhất từ máy chủ mà không cần cài đặt lại.</small>
       </div>
       <div style="background:linear-gradient(155deg,#EEF2FF,#E0E7FF);border:1.5px solid #A5B4FC;border-radius:12px;padding:12px 14px;margin-bottom:12px">
@@ -919,6 +920,7 @@ async function quickDisableMaintenance() {
 }
 
 window.addEventListener('load', async () => {
+  if (typeof applyUiPreferences === 'function') applyUiPreferences();
   updateInstallAppButton();
   initDesktopShellUXGuards();
   // Dọn Service Worker PWA cũ & đồng bộ dữ liệu Offline từ OS AppData (Desktop App) trước khi kiểm tra phiên
@@ -931,12 +933,14 @@ window.addEventListener('load', async () => {
   
   const [, user] = await Promise.all([loadPublicSystemSettings(), checkSession()]);
   
-  // Ẩn loading
+  // Ẩn loading & ngừng mọi animation splash để tiết kiệm RAM/CPU
   const ls = document.getElementById('loading-screen');
   if (ls) {
+    ls.classList.add('done');
     ls.style.opacity = '0';
     setTimeout(() => {
       ls.style.display = 'none';
+      ls.innerHTML = '';
       applySystemSettingsUI();
     }, 500);
   }
@@ -1148,6 +1152,7 @@ function openMobileMoreSheet() {
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickAuthTab('register')"><span class="tile-emoji">${rmIconBadge('edit', 'green', 20)}</span><span>Đăng ký TK</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openEntertainmentMusicTab()"><span class="tile-emoji">${rmIconBadge('music', 'teal', 20)}</span><span>Nghe nhạc</span></button>
         <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#93C5FD;color:#1D4ED8" onclick="closeMobileMoreSheet(); openRobertAiDrawer()"><span class="tile-emoji">${rmIconBadge('robot', 'blue', 20)}</span><span>AI Robert</span></button>
+        <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openAppSettingsModal()"><span class="tile-emoji">${rmIconBadge('sliders', 'indigo', 20)}</span><span>Cài đặt &amp; RAM</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">${rmIconBadge('about', 'cyan', 20)}</span><span>Giới thiệu</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openOfflineConfigModal()"><span class="tile-emoji">${rmIconBadge('offline', 'indigo', 20)}</span><span>Chạy Offline</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">${rmIconBadge('wrench', 'blue', 20)}</span><span>Sửa lỗi nhanh</span></button>
@@ -1171,6 +1176,7 @@ function openMobileMoreSheet() {
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('forum')"><span class="tile-emoji">${rmIconBadge('forum', 'cyan', 20)}</span><span>Forum</span></button>
       <button type="button" class="mobile-sheet-tile" style="background:#E0F2F1;border-color:#80CBC4;color:#004D40" onclick="closeMobileMoreSheet(); openEntertainmentMusicTab()"><span class="tile-emoji">${rmIconBadge('music', 'teal', 20)}</span><span>Nghe nhạc</span></button>
       <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#93C5FD;color:#1D4ED8" onclick="closeMobileMoreSheet(); openRobertAiDrawer()"><span class="tile-emoji">${rmIconBadge('robot', 'blue', 20)}</span><span>AI Robert</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openAppSettingsModal()"><span class="tile-emoji">${rmIconBadge('sliders', 'indigo', 20)}</span><span>Cài đặt &amp; RAM</span></button>
       ${staff ? `<button type="button" class="mobile-sheet-tile" style="background:#FFF8E1;border-color:#FFE082;color:#E65100" onclick="closeMobileMoreSheet(); navigateTo('admin')"><span class="tile-emoji">${rmIconBadge('admin', 'amber', 20)}</span><span>Quản lý</span></button>` : ''}
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openAccountSettings()"><span class="tile-emoji">${rmIconBadge('lock', 'indigo', 20)}</span><span>TK &amp; Bảo mật</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">${rmIconBadge('about', 'cyan', 20)}</span><span>Giới thiệu</span></button>
@@ -1296,11 +1302,29 @@ window.addEventListener('popstate', () => {
   }
 });
 
+function cleanupInactivePageResources(activePage) {
+  const clearDom = typeof shouldAggressiveCleanupDom === 'function' ? shouldAggressiveCleanupDom() : true;
+  if (activePage !== 'grades' && typeof cleanupGradesModule === 'function') cleanupGradesModule(clearDom);
+  if (activePage !== 'videos' && typeof cleanupVideosModule === 'function') cleanupVideosModule(clearDom);
+  if (activePage !== 'conduct' && typeof cleanupConductModule === 'function') cleanupConductModule(clearDom);
+  if (activePage !== 'seating' && typeof cleanupSeatingModule === 'function') cleanupSeatingModule(clearDom);
+  if (activePage !== 'chat' && typeof cleanupChatModule === 'function') cleanupChatModule(clearDom);
+  if (activePage !== 'forum' && typeof cleanupForumModule === 'function') cleanupForumModule(clearDom);
+  if (activePage !== 'entertainment' && typeof cleanupEntertainmentModule === 'function') cleanupEntertainmentModule(clearDom);
+  if (activePage !== 'admin' && typeof cleanupAdminModule === 'function') cleanupAdminModule(clearDom);
+  if (typeof trimRobertAiMemory === 'function') trimRobertAiMemory(false);
+}
+
 function navigateTo(pageName, opts = {}) {
+  const prevPage = currentPageName;
   let targetPage = VALID_PAGES.has(pageName) ? pageName : '404';
   if (!currentUser && !PUBLIC_PAGES.has(targetPage)) {
     showToast('Vui lòng đăng nhập để sử dụng tính năng lớp học!', 'info');
     targetPage = 'auth';
+  }
+
+  if (prevPage && prevPage !== targetPage) {
+    cleanupInactivePageResources(targetPage);
   }
 
   if (targetPage === 'auth') {
@@ -1375,7 +1399,7 @@ function navigateTo(pageName, opts = {}) {
 const DESKTOP_STUDY_QUOTES = [
   { text: 'Học tập không phải là đổ đầy một chiếc bình, mà là thắp sáng một ngọn lửa.', author: 'Góc Học Đường RMClass' },
   { text: 'Mỗi con điểm tích lũy đều là kết quả của sự chăm chỉ đều đặn từng ngày.', author: 'Raumania Class Manager' },
-  { text: 'Cùng bạn bè giữ nề nếp, sẻ chia bài giảng hay và học cùng Trợ lý AI Robert Raumania mỗi ngày!', author: 'V.1.6.0 AI Assistant & Web' },
+  { text: 'Cùng bạn bè giữ nề nếp, sẻ chia bài giảng hay và học cùng Trợ lý AI Robert Raumania mỗi ngày!', author: 'V.1.6.1 Tối ưu & AI Web' },
   { text: 'Một tập thể lớp vững mạnh bắt đầu từ sự trung thực, tôn trọng và cùng nhau tiến bộ.', author: 'Nội quy lớp học' }
 ];
 
@@ -1569,13 +1593,13 @@ function renderHome() {
 function renderReleaseBanner() {
   const el = document.getElementById('release-announcement-banner');
   if (!el || !currentUser) return;
-  if (localStorage.getItem('release_1_6_0_banner_hidden') === '1') {
+  if (localStorage.getItem('release_1_6_1_banner_hidden') === '1') {
     el.innerHTML = '';
     return;
   }
   const appBadge = isRunningAsApp()
-    ? `${rmIcon('laptop', 13)} RMClass App V.1.6.0 (Bundled + OTA)`
-    : `${rmIcon('robot', 13)} AI ASSISTANT • V.1.6.0`;
+    ? `${rmIcon('laptop', 13)} RMClass App V.1.6.1 (Bundled + OTA)`
+    : `${rmIcon('potato', 13)} OPTIMIZATION PATCH • V.1.6.1`;
 
   el.innerHTML = `
     <div class="release-banner-card">
@@ -1583,24 +1607,22 @@ function renderReleaseBanner() {
         <span class="release-banner-badge">${appBadge}</span>
         <button type="button" class="release-banner-dismiss" onclick="dismissReleaseBanner()"><i class="fas fa-times"></i> Ẩn thông báo</button>
       </div>
-      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Release 1.6.0 — Tích Hợp Trợ Lý AI Robert Raumania (Giải Bài Tập, Check Lỗi &amp; Hỗ Trợ Web)!</h3>
+      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Release 1.6.1 — Tối Ưu RAM Toàn Diện, Chế Độ Potato Machine, Tùy Chỉnh Giao Diện &amp; Nâng Cấp 13 Minigame!</h3>
       <p>
-        Gặp gỡ <strong>Robert Raumania AI</strong>: giải thích bài tập từng bước từ chữ hoặc ảnh chụp, kiểm tra và chỉ rõ lỗi sai trong bài làm, hướng dẫn sử dụng toàn bộ Web — hoạt động độc lập và <strong>tuyệt đối không trả lời thông tin cá nhân trên hệ thống</strong>!
+        Tăng tốc và giảm tiêu hao RAM đáng kể nhờ tự động dọn trang ẩn &amp; ngắt listener nền, thêm mục <strong>Cài đặt (Potato Machine + Đổi Màu + Dark Mode + Bố cục)</strong>, bổ sung hàng loạt câu hỏi mới cho cả 13 Minigame và giữ nguyên <strong>Robert Raumania AI</strong>!
       </p>
       <div class="release-banner-actions">
-        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openRobertAiDrawer()">
-          ${rmIcon('robot', 14)} Mở Robert Raumania AI
+        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openAppSettingsModal('potato')">
+          ${rmIcon('sliders', 14)} Cài đặt &amp; Potato Mode
         </button>
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openRobertAiGuideModal()">
-          ${rmIcon('book', 14)} Hướng dẫn AI
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openAppSettingsModal('appearance')">
+          ${rmIcon('palette', 14)} Đổi màu &amp; Dark Mode
         </button>
-        ${isRunningAsApp() ? '' : `
-          <button type="button" class="btn-sm hide-when-installed-app" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openInstallGuideModal()">
-            ${rmIcon('laptop', 14)} Tải App (PC / Android)
-          </button>
-        `}
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openEntertainmentGamesTab()">
+          ${rmIcon('games', 14)} Thử Minigame Mới
+        </button>
         <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openTermsModal('all')">
-          ${rmIcon('file', 14)} Điều khoản 1.6.0
+          ${rmIcon('file', 14)} Điều khoản 1.6.1
         </button>
       </div>
     </div>
@@ -1608,7 +1630,7 @@ function renderReleaseBanner() {
 }
 
 function dismissReleaseBanner() {
-  localStorage.setItem('release_1_6_0_banner_hidden', '1');
+  localStorage.setItem('release_1_6_1_banner_hidden', '1');
   const el = document.getElementById('release-announcement-banner');
   if (el) el.innerHTML = '';
 }
@@ -2472,8 +2494,10 @@ function getWallpaperBackgroundCss(wpVal) {
 function applyPersonalWallpaper(userObj = currentUser) {
   const layer = document.getElementById('app-personal-wallpaper');
   if (!layer || !document.body) return;
+  const prefs = typeof readUiPreferences === 'function' ? readUiPreferences() : null;
+  const wpBlocked = Boolean(prefs && (prefs.disableWallpapers || prefs.potatoTier === 'potato-ultra'));
   const wpVal = String(userObj?.wallpaper || '').trim();
-  const cssBg = getWallpaperBackgroundCss(wpVal);
+  const cssBg = wpBlocked ? '' : getWallpaperBackgroundCss(wpVal);
   if (!userObj || !cssBg) {
     layer.classList.add('hidden');
     layer.style.backgroundImage = '';
@@ -2826,7 +2850,7 @@ async function openAccountSettings(initialTab = 'avatar') {
     <div style="background:linear-gradient(155deg,#EEF2FF,#EFF6FF);padding:14px;border-radius:12px;border:1.5px solid #A5B4FC">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
         <div style="font-weight:700;font-size:14px;color:#312E81">${rmIcon('sync', 15)} Cập Nhật Ứng Dụng &amp; Chế Độ Offline</div>
-        <span class="version-pill-dark">V.1.6.0</span>
+        <span class="version-pill-dark">V.1.6.1</span>
       </div>
       <p class="text-muted" style="margin:0 0 10px;font-size:12px">
         Kiểm tra phiên bản mới nhất từ máy chủ hoặc bật lưu tạm dữ liệu để vẫn xem được bảng điểm khi mất mạng.
@@ -3336,7 +3360,7 @@ function openTermsModal(section = 'all') {
         <button type="button" class="subject-pill ${activeLegalTab === 'privacy' ? 'active' : ''}" onclick="setTermsModalTab('privacy')">${rmIcon('lock', 13)} Chính sách Riêng tư (8 điều)</button>
         <button type="button" class="subject-pill ${activeLegalTab === 'terms' ? 'active' : ''}" onclick="setTermsModalTab('terms')">${rmIcon('file', 13)} Điều khoản Dịch vụ (10 điều)</button>
       </div>
-      <span class="version-pill-dark">V.1.6.0</span>
+      <span class="version-pill-dark">V.1.6.1</span>
     </div>
     <div style="max-height:60vh;overflow-y:auto;padding-right:6px">
       ${shownHtml}
@@ -3564,6 +3588,12 @@ function quickFixHardReset() {
 
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
+  {
+    version: 'Release 1.6.1 (Optimization, Potato Mode & Custom UI Patch)',
+    topic: 'Tối ưu Web giảm ăn RAM, thêm Cài đặt & Potato Machine cho máy yếu, Tùy chỉnh Màu/Bố cục & Mở rộng Minigame',
+    date: '13/12/2026',
+    changes: '• Tối ưu RAM thực tế: tự động ngắt Firebase listener ẩn (Bảng điểm, Trật tự, Sơ đồ, Chat, Forum), dừng bộ đếm Giải trí khi rời trang, bỏ backdrop-filter blur nặng trên thẻ, đặt background-attachment: scroll, giải phóng DOM trang ẩn và cắt ảnh base64 thừa trong Robert AI / Offline cache.\n• Thêm mục Cài đặt riêng (#btn-app-settings) với 3 tab: Potato Machine (Tiêu chuẩn / Tiết Kiệm RAM Eco / Potato Siêu Nhẹ + đồng hồ DOM/Heap + nút Dọn RAM ngay), Màu sắc & Dark Mode (8 bảng màu + bộ chọn màu Hex tự do), và Bố cục (Mật độ Compact/Standard/Comfortable, Độ rộng trang, Bo góc, Cỡ chữ & Thu gọn Hero).\n• Mở rộng ngân hàng câu hỏi cho toàn bộ 13 Minigame (tăng mạnh số câu các môn + thêm 3 dạng bài Toán thực tế mới).\n• Tối ưu các module Bảng điểm, Chat (giới hạn DOM tin nhắn theo máy), Forum (nút Xem ảnh tiết kiệm RAM), Video, Quản lý và Electron Desktop (backgroundThrottling + clearCache).'
+  },
   {
     version: 'Release 1.6.0 (AI Patch — Robert Raumania)',
     topic: 'Tích hợp Trợ lý AI Robert Raumania hỗ trợ Giải bài tập, Check lỗi sai, Hướng dẫn Web & Bảo vệ riêng tư',
@@ -3813,7 +3843,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="V.1.6.0" placeholder="VD: V.1.6.0"/>
+        <input type="text" id="ul-version" class="form-input" value="V.1.6.1" placeholder="VD: V.1.6.1"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>

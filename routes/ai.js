@@ -1,4 +1,4 @@
-// routes/ai.js — Trợ lý AI Robert Raumania (V.1.6.0) dùng Google GenAI SDK (@google/genai)
+// routes/ai.js — Trợ lý AI Robert Raumania (V.1.6.1) dùng Google GenAI SDK (@google/genai)
 const express = require('express');
 const router = express.Router();
 const { GoogleGenAI } = require('@google/genai');
@@ -119,7 +119,7 @@ router.get('/status', requireAuth, async (req, res) => {
   res.json({
     success: true,
     assistantName: 'Robert Raumania',
-    version: '1.6.0',
+    version: '1.6.1',
     configured,
     enabled,
     model: getConfiguredModel()

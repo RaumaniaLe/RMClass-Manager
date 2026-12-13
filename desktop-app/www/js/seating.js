@@ -546,3 +546,19 @@ async function saveSeatingConfig() {
     showToast('Lỗi kết nối!', 'error');
   }
 }
+
+function cleanupSeatingModule(clearDom = true) {
+  if (seatingListener) {
+    try { seatingListener(); } catch {}
+    seatingListener = null;
+  }
+  seatingSwapMode = false;
+  seatingSwapFirst = null;
+  seatingQuickPickUid = '';
+  if (clearDom) {
+    const el = document.getElementById('seating-content');
+    if (el) {
+      el.innerHTML = `<div class="empty-state">${typeof rmIconBadge === 'function' ? rmIconBadge('seating', 'green', 26) : ''}<p>Chọn lớp để xem sơ đồ chỗ ngồi 2 dãy</p></div>`;
+    }
+  }
+}

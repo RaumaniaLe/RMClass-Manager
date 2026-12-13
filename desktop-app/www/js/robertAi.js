@@ -1,4 +1,4 @@
-// robertAi.js — Trợ lý AI học tập & Hỗ trợ Web "Robert Raumania" (V.1.6.0)
+// robertAi.js — Trợ lý AI học tập & Hỗ trợ Web "Robert Raumania" (V.1.6.1)
 
 let robertAiOpen = false;
 let robertAiWide = false;
@@ -18,7 +18,7 @@ let robertAiMessages = [
     role: 'assistant',
     mode: 'auto',
     text:
-      'Xin chào! Mình là **Robert Raumania** 🤖 — trợ lý học tập và hướng dẫn sử dụng **RMClass Manager V.1.6.0**.\n\n' +
+      'Xin chào! Mình là **Robert Raumania** 🤖 — trợ lý học tập và hướng dẫn sử dụng **RMClass Manager V.1.6.1**.\n\n' +
       'Mình có thể giúp bạn:\n' +
       '• **Giải bài tập từng bước** nhiều môn (nhập đề bài hoặc đính kèm ảnh chụp / dán ảnh `Ctrl+V`).\n' +
       '• **Kiểm tra & soi lỗi sai** trong bài làm của bạn (chỉ rõ sai ở bước nào, vì sao sai và sửa lại cho đúng).\n' +
@@ -291,7 +291,7 @@ function renderRobertAiDrawerBody() {
     ${!currentUser ? `
       <div class="robert-guest-box">
         <div style="margin-bottom:8px">${rmIconBadge('robot', 'blue', 26)}</div>
-        <h4 style="margin:0 0 6px;color:var(--primary-dark)">Trợ lý AI Robert Raumania (V.1.6.0)</h4>
+        <h4 style="margin:0 0 6px;color:var(--primary-dark)">Trợ lý AI Robert Raumania (V.1.6.1)</h4>
         <p class="text-muted" style="font-size:12.5px;line-height:1.5;margin-bottom:12px">
           Hỗ trợ giải bài tập nhiều môn, kiểm tra lỗi sai từng bước từ chữ hoặc ảnh chụp, và hướng dẫn sử dụng toàn bộ tính năng Web RMClass Manager.
         </p>
@@ -432,7 +432,25 @@ async function sendRobertAiMessage() {
     });
   } finally {
     robertAiSending = false;
+    trimRobertAiMemory(typeof isPotatoMode === 'function' && isPotatoMode());
     renderRobertAiDrawerBody();
+  }
+}
+
+function trimRobertAiMemory(clearAllImages = false) {
+  const maxMessages = typeof isPotatoMode === 'function' && isPotatoMode() ? 12 : 20;
+  if (robertAiMessages.length > maxMessages) {
+    robertAiMessages = [robertAiMessages[0], ...robertAiMessages.slice(-(maxMessages - 1))];
+  }
+  let keptNewestImage = clearAllImages;
+  for (let i = robertAiMessages.length - 1; i >= 0; i--) {
+    if (robertAiMessages[i]?.image) {
+      if (keptNewestImage) {
+        delete robertAiMessages[i].image;
+      } else {
+        keptNewestImage = true;
+      }
+    }
   }
 }
 
@@ -450,7 +468,7 @@ function openRobertAiGuideModal() {
   ` : '';
 
   openModal(`
-    <div class="modal-title">${rmIcon('robot', 20)} Hướng Dẫn Sử Dụng AI Robert Raumania (V.1.6.0)</div>
+    <div class="modal-title">${rmIcon('robot', 20)} Hướng Dẫn Sử Dụng AI Robert Raumania (V.1.6.1)</div>
     <div style="max-height:66vh;overflow-y:auto;padding-right:4px">
       <div style="background:linear-gradient(135deg,#EFF6FF,#EEF2FF);border:1.5px solid #BFDBFE;border-radius:12px;padding:12px 14px;margin-bottom:12px">
         <div style="font-weight:800;color:#1E3A8A;margin-bottom:6px">1. Ba chế độ hỗ trợ chính</div>

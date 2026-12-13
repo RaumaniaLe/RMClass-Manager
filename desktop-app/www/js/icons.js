@@ -489,6 +489,31 @@ const RM_ICON_DEFS = {
     stroke: '#1D4ED8',
     accent: '#38BDF8',
     svg: '<path d="M12 3v3" stroke="#F59E0B" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="2.6" r="1.4" fill="#EF4444"/><rect x="4" y="6" width="16" height="12.5" rx="3.5" fill="#3B82F6" stroke="#1E3A8A" stroke-width="1.8"/><rect x="6.5" y="9" width="11" height="5.5" rx="2" fill="#0F172A"/><circle cx="9.5" cy="11.8" r="1.3" fill="#38BDF8"/><circle cx="14.5" cy="11.8" r="1.3" fill="#34D399"/><path d="M9 16h6" stroke="#FEF08A" stroke-width="1.8" stroke-linecap="round"/><path d="M2.5 11.5v3M21.5 11.5v3" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round"/>'
+  },
+  potato: {
+    stroke: '#92400E',
+    accent: '#F59E0B',
+    svg: '<path d="M12 3.6c4.8 0 8.5 3.6 8.5 8.2 0 5-3.9 8.6-8.7 8.6-4.7 0-8.3-3-8.3-7.6 0-5.1 3.7-9.2 8.5-9.2z" fill="#FCD34D" stroke="#B45309" stroke-width="1.8"/><circle cx="9" cy="9.5" r="1.1" fill="#92400E"/><circle cx="14.2" cy="12" r="1.2" fill="#92400E"/><circle cx="9.5" cy="15" r="0.9" fill="#92400E"/><path d="M15.8 5.2l1.8-2.2M17.6 6.8l2.4-.7" stroke="#22C55E" stroke-width="2" stroke-linecap="round"/>'
+  },
+  sun: {
+    stroke: '#D97706',
+    accent: '#FACC15',
+    svg: '<circle cx="12" cy="12" r="4.6" fill="#FACC15" stroke="#EA580C" stroke-width="1.8"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3L17 7M7 17l-1.7 1.7" stroke="#F59E0B" stroke-width="2.1" stroke-linecap="round"/>'
+  },
+  moon: {
+    stroke: '#4338CA',
+    accent: '#818CF8',
+    svg: '<path d="M20.2 14.5A8.2 8.2 0 0 1 9.5 3.8a8.4 8.4 0 1 0 10.7 10.7z" fill="#818CF8" stroke="#3730A3" stroke-width="1.8" stroke-linejoin="round"/><circle cx="16.5" cy="6.5" r="1.2" fill="#FDE047"/>'
+  },
+  layout: {
+    stroke: '#0369A1',
+    accent: '#38BDF8',
+    svg: '<rect x="3" y="3.5" width="18" height="17" rx="2.6" fill="#EFF6FF" stroke="#0284C7" stroke-width="1.8"/><rect x="5.5" y="6" width="13" height="3.8" rx="1" fill="#3B82F6"/><rect x="5.5" y="11.5" width="5.5" height="6.5" rx="1" fill="#10B981"/><rect x="12.5" y="11.5" width="6" height="6.5" rx="1" fill="#F59E0B"/>'
+  },
+  ram: {
+    stroke: '#047857',
+    accent: '#10B981',
+    svg: '<rect x="2.5" y="6.5" width="19" height="10" rx="2" fill="#10B981" stroke="#065F46" stroke-width="1.8"/><rect x="5.2" y="9" width="3.5" height="5" rx="0.6" fill="#1E293B"/><rect x="10.2" y="9" width="3.5" height="5" rx="0.6" fill="#1E293B"/><rect x="15.2" y="9" width="3.5" height="5" rx="0.6" fill="#1E293B"/><path d="M5.5 16.5v2.2M9.5 16.5v2.2M14.5 16.5v2.2M18.5 16.5v2.2" stroke="#F59E0B" stroke-width="2" stroke-linecap="round"/>'
   }
 };
 
