@@ -387,6 +387,8 @@ async function handleLogout() {
     currentUser = null;
     if (typeof applyPersonalWallpaper === 'function') applyPersonalWallpaper(null);
     if (typeof closeFloatingMusicPlayer === 'function') closeFloatingMusicPlayer();
+    if (typeof closeRobertAiDrawer === 'function') closeRobertAiDrawer();
+    if (typeof resetRobertAiConversation === 'function') resetRobertAiConversation();
     navigateTo('auth');
     updateNavbar(null);
     if (typeof applySystemSettingsUI === 'function') applySystemSettingsUI();

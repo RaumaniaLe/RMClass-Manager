@@ -484,6 +484,11 @@ const RM_ICON_DEFS = {
     stroke: '#7C3AED',
     accent: '#EC4899',
     svg: '<path d="M4.5 13v-1a7.5 7.5 0 0 1 15 0v1" fill="none" stroke="#7C3AED" stroke-width="2.3" stroke-linecap="round"/><rect x="3" y="12" width="4" height="7" rx="2" fill="#EC4899" stroke="#9D174D" stroke-width="1.6"/><rect x="17" y="12" width="4" height="7" rx="2" fill="#06B6D4" stroke="#0E7490" stroke-width="1.6"/>'
+  },
+  robot: {
+    stroke: '#1D4ED8',
+    accent: '#38BDF8',
+    svg: '<path d="M12 3v3" stroke="#F59E0B" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="2.6" r="1.4" fill="#EF4444"/><rect x="4" y="6" width="16" height="12.5" rx="3.5" fill="#3B82F6" stroke="#1E3A8A" stroke-width="1.8"/><rect x="6.5" y="9" width="11" height="5.5" rx="2" fill="#0F172A"/><circle cx="9.5" cy="11.8" r="1.3" fill="#38BDF8"/><circle cx="14.5" cy="11.8" r="1.3" fill="#34D399"/><path d="M9 16h6" stroke="#FEF08A" stroke-width="1.8" stroke-linecap="round"/><path d="M2.5 11.5v3M21.5 11.5v3" stroke="#F59E0B" stroke-width="2.2" stroke-linecap="round"/>'
   }
 };
 

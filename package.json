@@ -1,6 +1,6 @@
 {
   "name": "diem-lop-hoc",
-  "version": "1.5.3",
+  "version": "1.6.0",
   "description": "Web quản lý điểm lớp học",
   "main": "server.js",
   "scripts": {
@@ -8,12 +8,13 @@
     "dev": "nodemon server.js"
   },
   "dependencies": {
+    "@google/genai": "^3.9.0",
+    "body-parser": "^1.20.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.3.1",
     "express": "^4.18.2",
     "express-session": "^1.17.3",
     "firebase-admin": "^12.0.0",
-    "cors": "^2.8.5",
-    "dotenv": "^16.3.1",
-    "body-parser": "^1.20.2",
     "uuid": "^9.0.0"
   },
   "devDependencies": {

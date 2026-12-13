@@ -32,7 +32,7 @@ app.use('/api', createRateLimiter({
 
 // Middleware
 app.use(cors());
-app.use(bodyParser.json({ limit: '3mb' }));
+app.use(bodyParser.json({ limit: '5mb' }));
 app.use(bodyParser.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -157,6 +157,7 @@ const forumRoutes = require('./routes/forum');
 const entertainmentRoutes = require('./routes/entertainment');
 const lectureRoutes = require('./routes/lectures');
 const appUpdateRoutes = require('./routes/appUpdate');
+const aiRoutes = require('./routes/ai');
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
@@ -171,6 +172,7 @@ app.use('/api/entertainment', entertainmentRoutes);
 app.use('/api/lectures', lectureRoutes);
 app.use('/api/ota', appUpdateRoutes);
 app.use('/ota', appUpdateRoutes);
+app.use('/api/ai', aiRoutes);
 
 // Trả về các cờ công tắc công khai (an toàn) cho UI Login/Khóa/Bảo trì
 app.get('/api/public/settings', async (req, res) => {
@@ -190,7 +192,8 @@ app.get('/api/public/settings', async (req, res) => {
         maintenanceEndAt: maint.maintenanceEndAt,
         maintenanceAutoDisable: maint.maintenanceAutoDisable,
         maintenanceMessage: maint.maintenanceMessage,
-        systemNotice: raw.systemNotice || null
+        systemNotice: raw.systemNotice || null,
+        enableAiAssistant: raw.enableAiAssistant !== false
       }
     });
   } catch (err) {
@@ -209,7 +212,7 @@ app.get('/api/health', async (req, res) => {
     status: maint.maintenanceMode ? 'maintenance' : 'ok',
     maintenanceMode: maint.maintenanceMode,
     maintenanceEndAt: maint.maintenanceEndAt,
-    version: 'V.1.5.3',
+    version: 'V.1.6.0',
     timestamp: Date.now()
   });
 });

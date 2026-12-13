@@ -2352,6 +2352,7 @@ async function renderAdminTools() {
         </div>
         <div class="admin-switch-grid">
           ${switchItem('allowStudentGradeInput', `${rmIcon('edit', 14)} Học sinh tự nhập điểm`, 'Cho phép HS nhập vào ô điểm trống', true, `${rmIcon('check', 12)} Đang MỞ`, `${rmIcon('lock', 12)} Đang KHÓA`)}
+          ${switchItem('enableAiAssistant', `${rmIcon('robot', 14)} Trợ lý AI Robert Raumania`, 'Hỗ trợ giải bài tập, check lỗi & Web', true, `${rmIcon('check', 12)} Đang BẬT`, `${rmIcon('lock', 12)} Đang TẮT`)}
           ${switchItem('lockPrivilegedRegister', `${rmIcon('key', 14)} Cổng tạo TK đặc quyền`, 'Đăng ký TK Giáo viên / Admin', false, `${rmIcon('lock', 12)} Đang KHÓA`, `${rmIcon('check', 12)} Đang MỞ`)}
           ${switchItem('requireEmailVerification', `${rmIcon('check', 14)} Bắt buộc xác minh Email`, 'Chỉ cho phép đăng nhập khi đã xác minh email', true, `${rmIcon('check', 12)} Đang BẬT`, `${rmIcon('unlock', 12)} Tự chọn`)}
           ${switchItem('lockChat', `${rmIcon('chat', 14)} Khung Chat lớp`, 'Khóa nhắn tin toàn hệ thống', false, `${rmIcon('lock', 12)} Đang KHÓA`, `${rmIcon('check', 12)} Đang MỞ`)}
