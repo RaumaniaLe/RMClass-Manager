@@ -2,6 +2,43 @@
 
 const RM_UI_PREFS_KEY = 'rm_ui_prefs_v1';
 
+const DEFAULT_CUSTOM_HOME_BLOCKS = [
+  { id: 'info', colSpan: 1, rowSpan: 1, visible: true },
+  { id: 'showcase', colSpan: 1, rowSpan: 2, visible: true },
+  { id: 'hubs', colSpan: 1, rowSpan: 1, visible: true },
+  { id: 'trio', colSpan: 1, rowSpan: 1, visible: true },
+  { id: 'classes', colSpan: 2, rowSpan: 1, visible: true }
+];
+
+const RM_HOME_BLOCKS_META = {
+  info:     { label: 'Thống kê & Lời chúc', desc: 'Câu nói hay, Thông báo phiên bản & 4 ô thống kê nhanh', icon: 'grades' },
+  showcase: { label: 'Khung Media Lớn (Bài Giảng / Nhạc)', desc: 'Phát trực tiếp Video Bài Giảng hoặc Phòng Nhạc ngay Trang chủ', icon: 'videos' },
+  hubs:     { label: '4 Mục Học Tập Chính', desc: 'Học tập, Lớp học, Cộng đồng & Giải trí', icon: 'hubStudy' },
+  trio:     { label: '3 Ô Tiện Ích + Bảng Xếp Hạng', desc: 'Minigame, Trợ lý AI Robert, Cài đặt & Vinh danh tuần', icon: 'games' },
+  classes:  { label: 'Danh Sách Lớp Học', desc: 'Thẻ truy cập nhanh các lớp đang tham gia', icon: 'school' }
+};
+
+function normalizeCustomHomeBlocks(blocksInput) {
+  const validIds = ['info', 'showcase', 'hubs', 'trio', 'classes'];
+  const list = Array.isArray(blocksInput) ? blocksInput : [];
+  const seen = new Set();
+  const clean = [];
+  list.forEach(item => {
+    if (!item || !validIds.includes(item.id) || seen.has(item.id)) return;
+    seen.add(item.id);
+    const col = [1, 2, 3].includes(Number(item.colSpan)) ? Number(item.colSpan) : 1;
+    const row = Number(item.rowSpan) === 2 ? 2 : 1;
+    clean.push({ id: item.id, colSpan: col, rowSpan: row, visible: item.visible !== false });
+  });
+  DEFAULT_CUSTOM_HOME_BLOCKS.forEach(def => {
+    if (!seen.has(def.id)) {
+      seen.add(def.id);
+      clean.push({ ...def });
+    }
+  });
+  return clean;
+}
+
 const DEFAULT_RM_UI_PREFS = {
   potatoTier: 'standard', // 'standard' | 'eco' | 'potato-ultra'
   disableAnimations: false,
@@ -13,11 +50,20 @@ const DEFAULT_RM_UI_PREFS = {
   darkMode: false,
   themeColor: 'blue',
   customColor: '#1565C0',
-  layoutDensity: 'standard', // 'comfortable' | 'standard' | 'compact'
-  layoutWidth: 'standard',   // 'standard' | 'wide' | 'full'
-  layoutRadius: 'standard',  // 'rounded' | 'standard' | 'sharp'
-  fontScale: '100',          // '92' | '100' | '108'
-  compactHero: false
+  layoutDensity: 'standard',   // 'comfortable' | 'standard' | 'compact'
+  layoutWidth: 'standard',     // 'standard' | 'wide' | 'full'
+  layoutRadius: 'standard',    // 'rounded' | 'standard' | 'sharp'
+  fontScale: '100',            // '92' | '100' | '108'
+  compactHero: false,
+  homeGridCols: 'auto',        // 'auto' | '2col' | '3col' | 'list'
+  cardStyle: 'tinted',         // 'tinted' | 'flat' | 'bordered'
+  settingsLayout: 'sidebar',   // 'sidebar' | 'top-tabs'
+  navStyle: 'standard',        // 'standard' | 'compact-nav' | 'floating-pill'
+  hideFloatingAi: false,
+  homeDashboardMode: 'classic', // 'classic' | 'bento' | 'media-split' | 'cinema' | 'focus-left' | 'three-col-board' | 'zen' | 'custom'
+  showcaseMediaType: 'auto',    // 'auto' | 'lectures' | 'music' | 'hidden'
+  customGridCols: '2-asym',     // '1' | '2-even' | '2-asym' | '3'
+  customHomeBlocks: DEFAULT_CUSTOM_HOME_BLOCKS.map(b => ({ ...b }))
 };
 
 const RM_THEME_PALETTES = {
@@ -129,12 +175,19 @@ function readUiPreferences() {
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
-          return { ...DEFAULT_RM_UI_PREFS, ...parsed };
+          return {
+            ...DEFAULT_RM_UI_PREFS,
+            ...parsed,
+            customHomeBlocks: normalizeCustomHomeBlocks(parsed.customHomeBlocks)
+          };
         }
       }
     }
   } catch {}
-  return { ...DEFAULT_RM_UI_PREFS };
+  return {
+    ...DEFAULT_RM_UI_PREFS,
+    customHomeBlocks: DEFAULT_CUSTOM_HOME_BLOCKS.map(b => ({ ...b }))
+  };
 }
 
 function saveUiPreferences(partial = {}) {
@@ -177,6 +230,39 @@ function applyUiPreferences(prefsInput = null) {
   body.classList.toggle('radius-sharp', prefs.layoutRadius === 'sharp');
   body.classList.toggle('compact-hero', Boolean(prefs.compactHero));
 
+  body.classList.toggle('home-grid-2col', prefs.homeGridCols === '2col');
+  body.classList.toggle('home-grid-3col', prefs.homeGridCols === '3col');
+  body.classList.toggle('home-grid-list', prefs.homeGridCols === 'list');
+
+  body.classList.toggle('card-style-flat', prefs.cardStyle === 'flat');
+  body.classList.toggle('card-style-bordered', prefs.cardStyle === 'bordered');
+
+  body.classList.toggle('settings-top-tabs', prefs.settingsLayout === 'top-tabs');
+  body.classList.toggle('nav-compact', prefs.navStyle === 'compact-nav');
+  body.classList.toggle('nav-floating', prefs.navStyle === 'floating-pill');
+  body.classList.toggle('hide-floating-ai', Boolean(prefs.hideFloatingAi));
+
+  const dashMode = prefs.homeDashboardMode || 'classic';
+  body.classList.toggle('home-layout-bento', dashMode === 'bento');
+  body.classList.toggle('home-layout-media-split', dashMode === 'media-split');
+  body.classList.toggle('home-layout-cinema', dashMode === 'cinema');
+  body.classList.toggle('home-layout-focus-left', dashMode === 'focus-left');
+  body.classList.toggle('home-layout-three-col', dashMode === 'three-col-board');
+  body.classList.toggle('home-layout-zen', dashMode === 'zen');
+  body.classList.toggle('home-layout-custom', dashMode === 'custom');
+
+  if (typeof applyCustomHomeWorkspaceLayout === 'function') {
+    applyCustomHomeWorkspaceLayout(prefs);
+  }
+  if (typeof renderHomeMediaShowcase === 'function' && document.getElementById('page-home')?.classList.contains('active')) {
+    renderHomeMediaShowcase();
+    if (typeof renderHomeBentoTrio === 'function') renderHomeBentoTrio();
+  }
+
+  if (root && root.classList) {
+    root.classList.toggle('dark-mode', Boolean(prefs.darkMode));
+  }
+
   const scaleMap = { '92': '0.92', '100': '1', '108': '1.08' };
   const fontScaleVal = scaleMap[String(prefs.fontScale)] || '1';
   if (root && root.style) {
@@ -190,22 +276,27 @@ function applyUiPreferences(prefsInput = null) {
       const base = /^#[0-9A-Fa-f]{6}$/.test(prefs.customColor) ? prefs.customColor : '#1565C0';
       const dark = adjustHexColor(base, -0.28);
       const light = adjustHexColor(base, 0.22);
+      const accentInk = prefs.darkMode ? adjustHexColor(base, 0.56) : dark;
       root.style.setProperty('--primary', base);
       root.style.setProperty('--primary-dark', dark);
       root.style.setProperty('--primary-light', light);
+      root.style.setProperty('--accent-text', accentInk);
       root.style.setProperty('--bg-nav', `linear-gradient(125deg, ${dark} 0%, ${base} 60%, ${light} 100%)`);
       root.style.setProperty('--hero-gradient', `linear-gradient(135deg, ${dark} 0%, ${base} 62%, ${light} 100%)`);
     } else if (prefs.themeColor && prefs.themeColor !== 'blue' && RM_THEME_PALETTES[prefs.themeColor]) {
       const p = RM_THEME_PALETTES[prefs.themeColor];
+      const accentInk = prefs.darkMode ? adjustHexColor(p.primaryLight || p.primary, 0.52) : p.primaryDark;
       root.style.setProperty('--primary', p.primary);
       root.style.setProperty('--primary-dark', p.primaryDark);
       root.style.setProperty('--primary-light', p.primaryLight);
+      root.style.setProperty('--accent-text', accentInk);
       root.style.setProperty('--bg-nav', p.navGrad);
       root.style.setProperty('--hero-gradient', p.heroGrad);
     } else {
       root.style.removeProperty('--primary');
       root.style.removeProperty('--primary-dark');
       root.style.removeProperty('--primary-light');
+      root.style.removeProperty('--accent-text');
       root.style.removeProperty('--bg-nav');
       root.style.removeProperty('--hero-gradient');
     }
@@ -395,10 +486,329 @@ function buildAppearanceTabHtml(prefs) {
   `;
 }
 
+function renderLayoutWireframeSvg(mode) {
+  const stroke = 'currentColor';
+  if (mode === 'bento') {
+    return `<svg viewBox="0 0 180 96" class="rm-wireframe-svg" aria-hidden="true">
+      <rect x="4" y="4" width="172" height="12" rx="3" fill="currentColor" opacity="0.22" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="4" y="21" width="76" height="24" rx="3" fill="currentColor" opacity="0.1" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="86" y="21" width="90" height="42" rx="4" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-width="1.6"/>
+      <polygon points="126,34 140,42 126,50" fill="var(--primary)"/>
+      <rect x="4" y="50" width="76" height="42" rx="3" fill="currentColor" opacity="0.12" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="86" y="68" width="27" height="24" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="117.5" y="68" width="27" height="24" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="149" y="68" width="27" height="24" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+    </svg>`;
+  }
+  if (mode === 'media-split') {
+    return `<svg viewBox="0 0 180 96" class="rm-wireframe-svg" aria-hidden="true">
+      <rect x="4" y="4" width="172" height="12" rx="3" fill="currentColor" opacity="0.2" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="4" y="21" width="102" height="46" rx="4" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-width="1.6"/>
+      <polygon points="50,36 64,44 50,52" fill="var(--primary)"/>
+      <rect x="112" y="21" width="64" height="21" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="112" y="46" width="64" height="21" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="4" y="72" width="54" height="20" rx="3" fill="currentColor" opacity="0.12" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="63" y="72" width="54" height="20" rx="3" fill="currentColor" opacity="0.12" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="122" y="72" width="54" height="20" rx="3" fill="currentColor" opacity="0.12" stroke="${stroke}" stroke-width="1.2"/>
+    </svg>`;
+  }
+  if (mode === 'cinema') {
+    return `<svg viewBox="0 0 180 96" class="rm-wireframe-svg" aria-hidden="true">
+      <rect x="4" y="4" width="172" height="10" rx="3" fill="currentColor" opacity="0.2" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="4" y="18" width="172" height="44" rx="4" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-width="1.6"/>
+      <polygon points="84,32 100,40 84,48" fill="var(--primary)"/>
+      <rect x="4" y="67" width="40" height="24" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="48" y="67" width="40" height="24" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="92" y="67" width="40" height="24" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="136" y="67" width="40" height="24" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+    </svg>`;
+  }
+  if (mode === 'focus-left') {
+    return `<svg viewBox="0 0 180 96" class="rm-wireframe-svg" aria-hidden="true">
+      <rect x="4" y="4" width="172" height="10" rx="3" fill="currentColor" opacity="0.2" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="4" y="18" width="48" height="48" rx="3" fill="currentColor" opacity="0.15" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="4" y="70" width="48" height="22" rx="3" fill="currentColor" opacity="0.1" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="57" y="18" width="119" height="42" rx="4" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-width="1.6"/>
+      <polygon points="110,31 124,39 110,47" fill="var(--primary)"/>
+      <rect x="57" y="65" width="57" height="27" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="119" y="65" width="57" height="27" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+    </svg>`;
+  }
+  if (mode === 'three-col-board') {
+    return `<svg viewBox="0 0 180 96" class="rm-wireframe-svg" aria-hidden="true">
+      <rect x="4" y="4" width="172" height="10" rx="3" fill="currentColor" opacity="0.2" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="4" y="18" width="52" height="74" rx="3" fill="currentColor" opacity="0.12" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="61" y="18" width="58" height="45" rx="4" fill="var(--primary)" fill-opacity="0.22" stroke="var(--primary)" stroke-width="1.6"/>
+      <polygon points="85,33 98,40 85,47" fill="var(--primary)"/>
+      <rect x="61" y="68" width="58" height="24" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="124" y="18" width="52" height="74" rx="3" fill="currentColor" opacity="0.12" stroke="${stroke}" stroke-width="1.2"/>
+    </svg>`;
+  }
+  if (mode === 'zen') {
+    return `<svg viewBox="0 0 180 96" class="rm-wireframe-svg" aria-hidden="true">
+      <rect x="30" y="6" width="120" height="12" rx="3" fill="currentColor" opacity="0.22" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="30" y="23" width="57" height="26" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="93" y="23" width="57" height="26" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+      <rect x="30" y="54" width="120" height="36" rx="4" fill="currentColor" opacity="0.09" stroke="${stroke}" stroke-width="1.2"/>
+    </svg>`;
+  }
+  if (mode === 'custom') {
+    return `<svg viewBox="0 0 180 96" class="rm-wireframe-svg" aria-hidden="true">
+      <rect x="4" y="4" width="84" height="26" rx="4" fill="var(--primary)" fill-opacity="0.16" stroke="var(--primary)" stroke-width="1.4" stroke-dasharray="4 2"/>
+      <rect x="92" y="4" width="84" height="44" rx="4" fill="var(--primary)" fill-opacity="0.25" stroke="var(--primary)" stroke-width="1.6"/>
+      <rect x="4" y="34" width="84" height="26" rx="4" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2" stroke-dasharray="4 2"/>
+      <rect x="92" y="52" width="84" height="40" rx="4" fill="currentColor" opacity="0.12" stroke="${stroke}" stroke-width="1.2" stroke-dasharray="4 2"/>
+      <rect x="4" y="64" width="84" height="28" rx="4" fill="currentColor" opacity="0.1" stroke="${stroke}" stroke-width="1.2" stroke-dasharray="4 2"/>
+      <circle cx="134" cy="26" r="6" fill="var(--primary)"/>
+    </svg>`;
+  }
+  return `<svg viewBox="0 0 180 96" class="rm-wireframe-svg" aria-hidden="true">
+    <rect x="4" y="4" width="172" height="15" rx="3" fill="currentColor" opacity="0.2" stroke="${stroke}" stroke-width="1.2"/>
+    <rect x="4" y="24" width="40" height="28" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+    <rect x="48" y="24" width="40" height="28" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+    <rect x="92" y="24" width="40" height="28" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+    <rect x="136" y="24" width="40" height="28" rx="3" fill="currentColor" opacity="0.14" stroke="${stroke}" stroke-width="1.2"/>
+    <rect x="4" y="57" width="84" height="34" rx="3" fill="currentColor" opacity="0.1" stroke="${stroke}" stroke-width="1.2"/>
+    <rect x="92" y="57" width="84" height="34" rx="3" fill="currentColor" opacity="0.1" stroke="${stroke}" stroke-width="1.2"/>
+  </svg>`;
+}
+
+function renderCustomLayoutBuilderHtml(prefs) {
+  const blocks = normalizeCustomHomeBlocks(prefs.customHomeBlocks);
+  const gridMode = prefs.customGridCols || '2-asym';
+  const maxCols = gridMode === '1' ? 1 : gridMode === '3' ? 3 : 2;
+  const isCustomActive = prefs.homeDashboardMode === 'custom';
+  const visibleBlocks = blocks.filter(b => b.visible !== false);
+
+  const previewCellsHtml = visibleBlocks.length
+    ? visibleBlocks.map((b, idx) => {
+        const meta = RM_HOME_BLOCKS_META[b.id] || { label: b.id, icon: 'layout' };
+        const spanCol = Math.max(1, Math.min(Number(b.colSpan) || 1, maxCols));
+        const spanRow = Number(b.rowSpan) === 2 ? 2 : 1;
+        const isMedia = b.id === 'showcase';
+        return `
+          <div class="rm-custom-preview-cell ${isMedia ? 'is-showcase' : ''}"
+               style="grid-column:span ${spanCol};grid-row:span ${spanRow}"
+               title="Nhấn hoặc kéo bên dưới để chỉnh khối ${safeEsc(meta.label)}">
+            <div class="rm-preview-cell-head">
+              <span class="rm-preview-idx">#${idx + 1}</span>
+              ${typeof rmIcon === 'function' ? rmIcon(meta.icon, 14) : ''}
+              <strong>${safeEsc(meta.label)}</strong>
+            </div>
+            <div class="rm-preview-cell-meta">${spanCol} cột${spanRow === 2 ? ' • Cao x2' : ''}</div>
+          </div>
+        `;
+      }).join('')
+    : '<div class="text-muted" style="grid-column:1/-1;padding:18px;text-align:center">Tất cả khối đang ẩn — hãy bật lại ít nhất 1 khối bên dưới!</div>';
+
+  const blockRowsHtml = blocks.map((b, idx) => {
+    const meta = RM_HOME_BLOCKS_META[b.id] || { label: b.id, desc: '', icon: 'layout' };
+    const colVal = Number(b.colSpan) || 1;
+    const colLabel = colVal >= 3 ? 'Rộng 3 ô' : colVal === 2 ? 'Rộng 2 ô' : '1 ô chuẩn';
+    const isTall = Number(b.rowSpan) === 2;
+    const isVis = b.visible !== false;
+    return `
+      <div class="rm-custom-block-row ${isVis ? '' : 'is-hidden-blk'}"
+           draggable="true"
+           ondragstart="onCustomBlockDragStart(event, ${idx})"
+           ondragover="onCustomBlockDragOver(event)"
+           ondragenter="this.classList.add('drag-over')"
+           ondragleave="this.classList.remove('drag-over')"
+           ondrop="onCustomBlockDrop(event, ${idx})"
+           ondragend="onCustomBlockDragEnd()">
+        <div class="rm-blk-drag-main">
+          <span class="rm-blk-handle" title="Kéo thả để đổi vị trí">⋮⋮</span>
+          <span class="rm-blk-order">${idx + 1}</span>
+          <span class="rm-blk-ico">${typeof rmIcon === 'function' ? rmIcon(meta.icon, 17) : ''}</span>
+          <div class="rm-blk-info">
+            <strong>${safeEsc(meta.label)}</strong>
+            <small>${safeEsc(meta.desc)}</small>
+          </div>
+        </div>
+        <div class="rm-blk-controls">
+          <button type="button" class="rm-blk-btn" title="Đưa lên trên" onclick="moveCustomHomeBlock(${idx}, -1)" ${idx === 0 ? 'disabled' : ''}>▲</button>
+          <button type="button" class="rm-blk-btn" title="Đưa xuống dưới" onclick="moveCustomHomeBlock(${idx}, 1)" ${idx === blocks.length - 1 ? 'disabled' : ''}>▼</button>
+          <button type="button" class="rm-blk-btn wide" title="Bấm để đổi độ rộng cột" onclick="cycleCustomBlockColSpan(${idx})">${colLabel}</button>
+          <button type="button" class="rm-blk-btn ${isTall ? 'active' : ''}" title="Phóng cao gấp đôi cho Media/Danh sách" onclick="toggleCustomBlockRowSpan(${idx})">${isTall ? 'Cao x2' : 'Cao x1'}</button>
+          <button type="button" class="rm-blk-btn ${isVis ? 'on' : 'off'}" title="Ẩn hoặc hiện khối này" onclick="toggleCustomBlockVisible(${idx})">${isVis ? 'Đang hiện' : 'Đang ẩn'}</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <div id="rm-custom-layout-builder" class="rm-custom-builder-card ${isCustomActive ? 'is-active' : ''}" style="margin-bottom:18px">
+      <div class="rm-custom-builder-head">
+        <div>
+          <div style="font-weight:800;font-size:14.5px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+            ${typeof rmIcon === 'function' ? rmIcon('sliders', 17) : ''}
+            <span>Tự Điều Chỉnh Bố Cục Trang Chủ (Kéo Thả &amp; Đổi Kích Thước)</span>
+            <span class="badge ${isCustomActive ? 'badge-success' : 'badge-primary'}">${isCustomActive ? 'Đang áp dụng' : 'Tùy biến tự do'}</span>
+          </div>
+          <p class="text-muted" style="font-size:12px;margin:4px 0 0">
+            Kéo thả trực tiếp hoặc dùng nút <strong>▲ / ▼</strong> để sắp thứ tự, đổi số cột, phóng cao x2 cho Khung Video/Nhạc hoặc ẩn bớt khối ít dùng.
+          </p>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn-secondary btn-sm" onclick="activateCustomHomeLayout()">
+            ${typeof rmIcon === 'function' ? rmIcon('sparkles', 14) : ''} Áp dụng Tùy Chỉnh
+          </button>
+          ${typeof currentUser !== 'undefined' && currentUser ? `
+            <button type="button" class="btn-primary btn-sm" onclick="applyCustomAndGoHome()">
+              ${typeof rmIcon === 'function' ? rmIcon('home', 14) : ''} Xem Trang Chủ
+            </button>
+          ` : ''}
+        </div>
+      </div>
+
+      <div style="margin:12px 0 6px;font-weight:700;font-size:12.5px">1. Chia số cột cho Lưới Trang Chủ Tự Thiết Kế:</div>
+      <div class="rm-seg-row" style="grid-template-columns:repeat(4,1fr);margin-bottom:12px">
+        <button type="button" class="rm-seg-btn ${gridMode === '1' ? 'active' : ''}" onclick="setCustomGridCols('1')">1 Cột Dọc</button>
+        <button type="button" class="rm-seg-btn ${gridMode === '2-even' ? 'active' : ''}" onclick="setCustomGridCols('2-even')">2 Cột Đều (50/50)</button>
+        <button type="button" class="rm-seg-btn ${gridMode === '2-asym' ? 'active' : ''}" onclick="setCustomGridCols('2-asym')">2 Cột Lệch (45/55)</button>
+        <button type="button" class="rm-seg-btn ${gridMode === '3' ? 'active' : ''}" onclick="setCustomGridCols('3')">3 Cột Đa Năng</button>
+      </div>
+
+      <div style="margin:8px 0 6px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+        <span style="font-weight:700;font-size:12.5px">2. Xem trước Bố Cục Trực Tiếp:</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+          <span class="text-muted" style="font-size:11.5px">Nạp mẫu khởi đầu:</span>
+          <button type="button" class="rm-blk-btn" onclick="loadCustomBlocksFromPreset('bento')">Bento</button>
+          <button type="button" class="rm-blk-btn" onclick="loadCustomBlocksFromPreset('media-split')">Media Trái</button>
+          <button type="button" class="rm-blk-btn" onclick="loadCustomBlocksFromPreset('cinema')">Rạp Chiếu</button>
+          <button type="button" class="rm-blk-btn" onclick="loadCustomBlocksFromPreset('three-col-board')">3 Cột</button>
+        </div>
+      </div>
+
+      <div class="rm-custom-preview-grid cols-${gridMode}" style="margin-bottom:12px">
+        ${previewCellsHtml}
+      </div>
+
+      <div style="font-weight:700;font-size:12.5px;margin-bottom:6px">3. Kéo thả &amp; Tùy chỉnh từng Khối Trang Chủ:</div>
+      <div class="rm-custom-block-list">
+        ${blockRowsHtml}
+      </div>
+    </div>
+  `;
+}
+
 function buildLayoutTabHtml(prefs) {
+  const dashMode = prefs.homeDashboardMode || 'classic';
+  const mediaType = prefs.showcaseMediaType || 'auto';
   return `
     <div class="rm-settings-body-section">
-      <div style="font-weight:700;font-size:13.5px;margin-bottom:8px">Mật độ khoảng cách (Layout Density):</div>
+      <div style="font-weight:800;font-size:14px;margin-bottom:4px">✨ Gợi Ý Bố Cục Trang Chủ &amp; Khung Media Lớn (Nhấn chọn theo hình)</div>
+      <p class="text-muted" style="font-size:12px;margin-bottom:10px">
+        8 kiểu bố cục trực quan từ tối giản đến đa nhiệm — các khung màu xanh hỗ trợ phát trực tiếp <strong>Video Bài Giảng</strong> hoặc <strong>Phòng Nhạc Học Đường</strong> ngay tại Trang chủ!
+      </p>
+
+      <div class="rm-wireframe-grid" style="margin-bottom:16px">
+        <button type="button" class="rm-wireframe-card ${dashMode === 'bento' ? 'active' : ''}" onclick="applyLayoutPreset('bento')">
+          ${renderLayoutWireframeSvg('bento')}
+          <div class="rm-tier-title">${typeof rmIcon === 'function' ? rmIcon('sparkles', 15) : ''} Bento Học Đường</div>
+          <div class="rm-tier-desc">Thanh trên ngang + Ô lớn Phải-Trên (Bài giảng/Nhạc) + Ô lớn Trái-Dưới + 3 ô vuông Phải-Dưới.</div>
+        </button>
+
+        <button type="button" class="rm-wireframe-card ${dashMode === 'media-split' ? 'active' : ''}" onclick="applyLayoutPreset('media-split')">
+          ${renderLayoutWireframeSvg('media-split')}
+          <div class="rm-tier-title">${typeof rmIcon === 'function' ? rmIcon('videos', 15) : ''} Sân Khấu Đôi (Media Trái)</div>
+          <div class="rm-tier-desc">Khung Bài giảng/Nhạc cỡ lớn bên trái, các mục lớp học bên phải &amp; dãy 3 ô nhanh dưới.</div>
+        </button>
+
+        <button type="button" class="rm-wireframe-card ${dashMode === 'cinema' ? 'active' : ''}" onclick="applyLayoutPreset('cinema')">
+          ${renderLayoutWireframeSvg('cinema')}
+          <div class="rm-tier-title">${typeof rmIcon === 'function' ? rmIcon('music', 15) : ''} Rạp Chiếu / Phòng Nhạc</div>
+          <div class="rm-tier-desc">Khung Media TO trải ngang toàn chiều rộng trên đầu trang, 4 mục học tập xếp đều bên dưới.</div>
+        </button>
+
+        <button type="button" class="rm-wireframe-card ${dashMode === 'focus-left' ? 'active' : ''}" onclick="applyLayoutPreset('focus-left')">
+          ${renderLayoutWireframeSvg('focus-left')}
+          <div class="rm-tier-title">${typeof rmIcon === 'function' ? rmIcon('layout', 15) : ''} Cột Trái Tập Trung</div>
+          <div class="rm-tier-desc">Cột menu &amp; lớp học gọn bên trái như thanh điều hướng, Sân khấu Media + Tiện ích mở rộng bên phải.</div>
+        </button>
+
+        <button type="button" class="rm-wireframe-card ${dashMode === 'three-col-board' ? 'active' : ''}" onclick="applyLayoutPreset('three-col-board')">
+          ${renderLayoutWireframeSvg('three-col-board')}
+          <div class="rm-tier-title">${typeof rmIcon === 'function' ? rmIcon('grades', 15) : ''} Bảng Điều Khiển 3 Cột</div>
+          <div class="rm-tier-desc">Chia 3 cột cân đối trên màn hình lớn: Học tập (Trái) — Video/Nhạc &amp; Tiện ích (Giữa) — Lớp học (Phải).</div>
+        </button>
+
+        <button type="button" class="rm-wireframe-card ${dashMode === 'zen' ? 'active' : ''}" onclick="applyLayoutPreset('zen')">
+          ${renderLayoutWireframeSvg('zen')}
+          <div class="rm-tier-title">${typeof rmIcon === 'function' ? rmIcon('book', 15) : ''} Tối Giản Học Bài (Zen)</div>
+          <div class="rm-tier-desc">Loại bỏ thanh trang trí rườm rà, tập trung thẳng vào Bảng điểm, Lớp học &amp; chữ to rõ nét.</div>
+        </button>
+
+        <button type="button" class="rm-wireframe-card ${dashMode === 'classic' ? 'active' : ''}" onclick="applyLayoutPreset('default')">
+          ${renderLayoutWireframeSvg('classic')}
+          <div class="rm-tier-title">${typeof rmIcon === 'function' ? rmIcon('home', 15) : ''} Cổ Điển Truyền Thống</div>
+          <div class="rm-tier-desc">4 thẻ Mục chính hàng ngang truyền thống, thống kê và danh sách lớp rõ ràng.</div>
+        </button>
+
+        <button type="button" class="rm-wireframe-card ${dashMode === 'custom' ? 'active' : ''}" onclick="applyLayoutPreset('custom')">
+          ${renderLayoutWireframeSvg('custom')}
+          <div class="rm-tier-title">${typeof rmIcon === 'function' ? rmIcon('sliders', 15) : ''} Tự Thiết Kế Của Bạn</div>
+          <div class="rm-tier-desc">Tự kéo thả thứ tự từng khối, chỉnh kích thước cột/hàng và ẩn hiện theo ý muốn ở khung dưới!</div>
+        </button>
+      </div>
+
+      ${renderCustomLayoutBuilderHtml(prefs)}
+
+      <div class="rm-media-slot-box" style="margin-bottom:16px">
+        <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">${typeof rmIcon === 'function' ? rmIcon('videos', 16) : ''} Nội dung hiển thị trong Khung TO (Bố cục Media Lớn):</div>
+        <div class="rm-seg-row" style="grid-template-columns:repeat(4,1fr)">
+          <button type="button" class="rm-seg-btn ${mediaType === 'auto' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'auto')">Tự động (Nhạc ↔ Bài giảng)</button>
+          <button type="button" class="rm-seg-btn ${mediaType === 'lectures' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'lectures')">📺 Video Bài Giảng</button>
+          <button type="button" class="rm-seg-btn ${mediaType === 'music' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'music')">🎵 Nhạc Học Đường</button>
+          <button type="button" class="rm-seg-btn ${mediaType === 'hidden' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'hidden')">Ẩn (Tiết kiệm RAM)</button>
+        </div>
+      </div>
+
+      <div style="font-weight:700;font-size:13.5px;margin-bottom:8px">Gợi Ý Kết Hợp Nhanh Khác (Style &amp; Tỉ lệ):</div>
+      <div class="rm-tier-grid" style="margin-bottom:16px">
+        <button type="button" class="rm-tier-card ${prefs.cardStyle === 'flat' && prefs.layoutWidth === 'wide' ? 'active' : ''}" onclick="applyLayoutPreset('reading')">
+          <div class="rm-tier-title">${typeof rmIcon === 'function' ? rmIcon('book', 16) : ''} Tập Trung Đọc Sạch</div>
+          <div class="rm-tier-desc">Khung rộng 1440px, thẻ phẳng, 2 cột lớn, chữ 108%.</div>
+        </button>
+        <button type="button" class="rm-tier-card ${prefs.layoutDensity === 'compact' && prefs.settingsLayout === 'top-tabs' ? 'active' : ''}" onclick="applyLayoutPreset('compact-laptop')">
+          <div class="rm-tier-title">${typeof rmIcon === 'function' ? rmIcon('laptop', 16) : ''} Gọn Màn Hình Nhỏ</div>
+          <div class="rm-tier-desc">Mật độ thu gọn, tab ngang, ẩn nút nổi AI dưới góc.</div>
+        </button>
+        <button type="button" class="rm-tier-card ${prefs.navStyle === 'floating-pill' && prefs.cardStyle === 'bordered' ? 'active' : ''}" onclick="applyLayoutPreset('modern-float')">
+          <div class="rm-tier-title">${typeof rmIcon === 'function' ? rmIcon('sparkles', 16) : ''} Hiện Đại Nổi Khối</div>
+          <div class="rm-tier-desc">Navbar nổi bo tròn, viền thẻ sắc nét, lưới 3 cột.</div>
+        </button>
+      </div>
+
+      <div style="font-weight:700;font-size:13.5px;margin-bottom:8px">Bố cục Thanh Điều Hướng (Navbar):</div>
+      <div class="rm-seg-row">
+        <button type="button" class="rm-seg-btn ${prefs.navStyle === 'standard' ? 'active' : ''}" onclick="setLayoutPref('navStyle', 'standard')">Chuẩn đầy đủ</button>
+        <button type="button" class="rm-seg-btn ${prefs.navStyle === 'compact-nav' ? 'active' : ''}" onclick="setLayoutPref('navStyle', 'compact-nav')">Thu gọn nút phải</button>
+        <button type="button" class="rm-seg-btn ${prefs.navStyle === 'floating-pill' ? 'active' : ''}" onclick="setLayoutPref('navStyle', 'floating-pill')">Thanh nổi bo tròn</button>
+      </div>
+
+      <div style="font-weight:700;font-size:13.5px;margin:14px 0 8px">Bố cục Mục Cài Đặt:</div>
+      <div class="rm-seg-row" style="grid-template-columns:repeat(2,1fr)">
+        <button type="button" class="rm-seg-btn ${prefs.settingsLayout === 'sidebar' ? 'active' : ''}" onclick="setLayoutPref('settingsLayout', 'sidebar')">Thanh bên trái (Sidebar)</button>
+        <button type="button" class="rm-seg-btn ${prefs.settingsLayout === 'top-tabs' ? 'active' : ''}" onclick="setLayoutPref('settingsLayout', 'top-tabs')">Tab ngang phía trên</button>
+      </div>
+
+      <div style="font-weight:700;font-size:13.5px;margin:14px 0 8px">Chia cột Lưới Trang chủ (4 Mục Chính):</div>
+      <div class="rm-seg-row" style="grid-template-columns:repeat(4,1fr)">
+        <button type="button" class="rm-seg-btn ${prefs.homeGridCols === 'auto' ? 'active' : ''}" onclick="setLayoutPref('homeGridCols', 'auto')">Tự động</button>
+        <button type="button" class="rm-seg-btn ${prefs.homeGridCols === '2col' ? 'active' : ''}" onclick="setLayoutPref('homeGridCols', '2col')">2 Cột</button>
+        <button type="button" class="rm-seg-btn ${prefs.homeGridCols === '3col' ? 'active' : ''}" onclick="setLayoutPref('homeGridCols', '3col')">3 Cột</button>
+        <button type="button" class="rm-seg-btn ${prefs.homeGridCols === 'list' ? 'active' : ''}" onclick="setLayoutPref('homeGridCols', 'list')">Danh sách</button>
+      </div>
+
+      <div style="font-weight:700;font-size:13.5px;margin:14px 0 8px">Phong cách Thẻ Card:</div>
+      <div class="rm-seg-row">
+        <button type="button" class="rm-seg-btn ${prefs.cardStyle === 'tinted' ? 'active' : ''}" onclick="setLayoutPref('cardStyle', 'tinted')">Pha sắc dịu mắt</button>
+        <button type="button" class="rm-seg-btn ${prefs.cardStyle === 'flat' ? 'active' : ''}" onclick="setLayoutPref('cardStyle', 'flat')">Phẳng tối giản</button>
+        <button type="button" class="rm-seg-btn ${prefs.cardStyle === 'bordered' ? 'active' : ''}" onclick="setLayoutPref('cardStyle', 'bordered')">Viền sắc nét</button>
+      </div>
+
+      <div style="font-weight:700;font-size:13.5px;margin:14px 0 8px">Mật độ khoảng cách (Layout Density):</div>
       <div class="rm-seg-row">
         <button type="button" class="rm-seg-btn ${prefs.layoutDensity === 'comfortable' ? 'active' : ''}" onclick="setLayoutPref('layoutDensity', 'comfortable')">Thoáng rộng</button>
         <button type="button" class="rm-seg-btn ${prefs.layoutDensity === 'standard' ? 'active' : ''}" onclick="setLayoutPref('layoutDensity', 'standard')">Tiêu chuẩn</button>
@@ -426,10 +836,16 @@ function buildLayoutTabHtml(prefs) {
         <button type="button" class="rm-seg-btn ${prefs.fontScale === '108' ? 'active' : ''}" onclick="setLayoutPref('fontScale', '108')">Chữ lớn (108%)</button>
       </div>
 
-      <label class="rm-opt-row" style="margin-top:14px;border-radius:12px">
-        <span><strong>Thu gọn Banner chào mừng Trang chủ</strong><small>Tiết kiệm diện tích cuộn trang cho màn hình nhỏ</small></span>
-        <input type="checkbox" ${prefs.compactHero ? 'checked' : ''} onchange="setLayoutPref('compactHero', this.checked)"/>
-      </label>
+      <div class="rm-opt-list" style="margin-top:14px">
+        <label class="rm-opt-row">
+          <span><strong>Thu gọn Banner chào mừng Trang chủ</strong><small>Tiết kiệm diện tích cuộn trang cho màn hình nhỏ</small></span>
+          <input type="checkbox" ${prefs.compactHero ? 'checked' : ''} onchange="setLayoutPref('compactHero', this.checked)"/>
+        </label>
+        <label class="rm-opt-row">
+          <span><strong>Ẩn nút nổi Robert AI ở góc dưới trái</strong><small>Giữ chân trang thoáng sạch (vẫn mở được Robert AI trên thanh điều hướng)</small></span>
+          <input type="checkbox" ${prefs.hideFloatingAi ? 'checked' : ''} onchange="setLayoutPref('hideFloatingAi', this.checked)"/>
+        </label>
+      </div>
     </div>
   `;
 }
@@ -690,14 +1106,253 @@ function setThemeCustomColor(hex) {
 }
 
 function setLayoutPref(key, value) {
-  const allowed = ['layoutDensity', 'layoutWidth', 'layoutRadius', 'fontScale', 'compactHero'];
+  const allowed = [
+    'layoutDensity', 'layoutWidth', 'layoutRadius', 'fontScale',
+    'compactHero', 'homeGridCols', 'cardStyle', 'settingsLayout', 'navStyle', 'hideFloatingAi',
+    'homeDashboardMode', 'showcaseMediaType', 'customGridCols'
+  ];
   if (!allowed.includes(key)) return;
-  saveUiPreferences({ [key]: key === 'compactHero' ? Boolean(value) : value });
+  const boolKeys = new Set(['compactHero', 'hideFloatingAi']);
+  saveUiPreferences({ [key]: boolKeys.has(key) ? Boolean(value) : value });
   refreshSettingsViews();
 }
 
+let rmCustomDragSourceIdx = -1;
+
+function onCustomBlockDragStart(e, idx) {
+  rmCustomDragSourceIdx = idx;
+  try {
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', String(idx));
+  } catch {}
+  e.currentTarget?.classList?.add('dragging');
+}
+
+function onCustomBlockDragOver(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  if (e && e.dataTransfer) {
+    try { e.dataTransfer.dropEffect = 'move'; } catch {}
+  }
+}
+
+function onCustomBlockDrop(e, targetIdx) {
+  if (e && e.preventDefault) e.preventDefault();
+  e.currentTarget?.classList?.remove('drag-over');
+  let fromIdx = rmCustomDragSourceIdx;
+  if (fromIdx < 0 && e?.dataTransfer) {
+    const parsed = parseInt(e.dataTransfer.getData('text/plain'), 10);
+    if (!Number.isNaN(parsed)) fromIdx = parsed;
+  }
+  rmCustomDragSourceIdx = -1;
+  if (fromIdx >= 0 && fromIdx !== targetIdx) {
+    reorderCustomHomeBlocks(fromIdx, targetIdx);
+  }
+}
+
+function onCustomBlockDragEnd() {
+  rmCustomDragSourceIdx = -1;
+  document.querySelectorAll('.rm-custom-block-row.dragging, .rm-custom-block-row.drag-over').forEach(el => {
+    el.classList.remove('dragging', 'drag-over');
+  });
+}
+
+function reorderCustomHomeBlocks(fromIdx, toIdx) {
+  const prefs = readUiPreferences();
+  const blocks = normalizeCustomHomeBlocks(prefs.customHomeBlocks);
+  if (fromIdx < 0 || fromIdx >= blocks.length || toIdx < 0 || toIdx >= blocks.length || fromIdx === toIdx) return;
+  const [moved] = blocks.splice(fromIdx, 1);
+  blocks.splice(toIdx, 0, moved);
+  saveUiPreferences({ homeDashboardMode: 'custom', customHomeBlocks: blocks });
+  refreshSettingsViews();
+}
+
+function moveCustomHomeBlock(index, delta) {
+  reorderCustomHomeBlocks(index, index + delta);
+}
+
+function cycleCustomBlockColSpan(index) {
+  const prefs = readUiPreferences();
+  const blocks = normalizeCustomHomeBlocks(prefs.customHomeBlocks);
+  if (!blocks[index]) return;
+  const maxSpan = prefs.customGridCols === '3' ? 3 : prefs.customGridCols === '1' ? 1 : 2;
+  const cur = Number(blocks[index].colSpan) || 1;
+  blocks[index].colSpan = cur >= maxSpan ? 1 : cur + 1;
+  saveUiPreferences({ homeDashboardMode: 'custom', customHomeBlocks: blocks });
+  refreshSettingsViews();
+}
+
+function toggleCustomBlockRowSpan(index) {
+  const prefs = readUiPreferences();
+  const blocks = normalizeCustomHomeBlocks(prefs.customHomeBlocks);
+  if (!blocks[index]) return;
+  blocks[index].rowSpan = Number(blocks[index].rowSpan) === 2 ? 1 : 2;
+  saveUiPreferences({ homeDashboardMode: 'custom', customHomeBlocks: blocks });
+  refreshSettingsViews();
+}
+
+function toggleCustomBlockVisible(index) {
+  const prefs = readUiPreferences();
+  const blocks = normalizeCustomHomeBlocks(prefs.customHomeBlocks);
+  if (!blocks[index]) return;
+  blocks[index].visible = blocks[index].visible === false;
+  saveUiPreferences({ homeDashboardMode: 'custom', customHomeBlocks: blocks });
+  refreshSettingsViews();
+}
+
+function setCustomGridCols(cols) {
+  if (!['1', '2-even', '2-asym', '3'].includes(cols)) return;
+  saveUiPreferences({ homeDashboardMode: 'custom', customGridCols: cols });
+  refreshSettingsViews();
+}
+
+function loadCustomBlocksFromPreset(presetKey) {
+  const templates = {
+    bento: {
+      customGridCols: '2-asym',
+      blocks: [
+        { id: 'info', colSpan: 1, rowSpan: 1, visible: true },
+        { id: 'showcase', colSpan: 1, rowSpan: 2, visible: true },
+        { id: 'hubs', colSpan: 1, rowSpan: 1, visible: true },
+        { id: 'trio', colSpan: 1, rowSpan: 1, visible: true },
+        { id: 'classes', colSpan: 2, rowSpan: 1, visible: true }
+      ]
+    },
+    'media-split': {
+      customGridCols: '2-asym',
+      blocks: [
+        { id: 'info', colSpan: 2, rowSpan: 1, visible: true },
+        { id: 'showcase', colSpan: 1, rowSpan: 2, visible: true },
+        { id: 'hubs', colSpan: 1, rowSpan: 1, visible: true },
+        { id: 'classes', colSpan: 1, rowSpan: 1, visible: true },
+        { id: 'trio', colSpan: 2, rowSpan: 1, visible: true }
+      ]
+    },
+    cinema: {
+      customGridCols: '2-even',
+      blocks: [
+        { id: 'showcase', colSpan: 2, rowSpan: 1, visible: true },
+        { id: 'info', colSpan: 2, rowSpan: 1, visible: true },
+        { id: 'hubs', colSpan: 1, rowSpan: 1, visible: true },
+        { id: 'classes', colSpan: 1, rowSpan: 1, visible: true },
+        { id: 'trio', colSpan: 2, rowSpan: 1, visible: true }
+      ]
+    },
+    'three-col-board': {
+      customGridCols: '3',
+      blocks: [
+        { id: 'info', colSpan: 3, rowSpan: 1, visible: true },
+        { id: 'hubs', colSpan: 1, rowSpan: 1, visible: true },
+        { id: 'showcase', colSpan: 1, rowSpan: 2, visible: true },
+        { id: 'classes', colSpan: 1, rowSpan: 1, visible: true },
+        { id: 'trio', colSpan: 2, rowSpan: 1, visible: true }
+      ]
+    }
+  };
+  const chosen = templates[presetKey] || templates.bento;
+  saveUiPreferences({
+    homeDashboardMode: 'custom',
+    customGridCols: chosen.customGridCols,
+    customHomeBlocks: chosen.blocks.map(b => ({ ...b }))
+  });
+  if (typeof showToast === 'function') showToast('Đã nạp mẫu vào trình Tự Thiết Kế — hãy kéo thả chỉnh thêm nếu muốn!', 'success');
+  refreshSettingsViews();
+}
+
+function activateCustomHomeLayout() {
+  saveUiPreferences({ homeDashboardMode: 'custom' });
+  if (typeof showToast === 'function') showToast('Đã kích hoạt Bố cục Tự Thiết Kế của riêng bạn!', 'success');
+  refreshSettingsViews();
+}
+
+function applyCustomAndGoHome() {
+  saveUiPreferences({ homeDashboardMode: 'custom' });
+  if (typeof closeModal === 'function') closeModal();
+  if (typeof navigateTo === 'function') navigateTo('home');
+}
+
+function applyLayoutPreset(preset) {
+  const map = {
+    default: {
+      layoutDensity: 'standard', layoutWidth: 'standard', layoutRadius: 'standard',
+      fontScale: '100', compactHero: false, homeGridCols: 'auto',
+      cardStyle: 'tinted', settingsLayout: 'sidebar', navStyle: 'standard', hideFloatingAi: false,
+      homeDashboardMode: 'classic', showcaseMediaType: 'auto'
+    },
+    bento: {
+      layoutDensity: 'standard', layoutWidth: 'wide', layoutRadius: 'rounded',
+      fontScale: '100', compactHero: false, homeGridCols: '2col',
+      cardStyle: 'tinted', settingsLayout: 'sidebar', navStyle: 'standard', hideFloatingAi: false,
+      homeDashboardMode: 'bento', showcaseMediaType: 'auto'
+    },
+    'media-split': {
+      layoutDensity: 'standard', layoutWidth: 'wide', layoutRadius: 'rounded',
+      fontScale: '100', compactHero: true, homeGridCols: '2col',
+      cardStyle: 'tinted', settingsLayout: 'sidebar', navStyle: 'standard', hideFloatingAi: false,
+      homeDashboardMode: 'media-split', showcaseMediaType: 'lectures'
+    },
+    cinema: {
+      layoutDensity: 'comfortable', layoutWidth: 'wide', layoutRadius: 'rounded',
+      fontScale: '100', compactHero: true, homeGridCols: 'auto',
+      cardStyle: 'flat', settingsLayout: 'top-tabs', navStyle: 'floating-pill', hideFloatingAi: false,
+      homeDashboardMode: 'cinema', showcaseMediaType: 'auto'
+    },
+    'focus-left': {
+      layoutDensity: 'standard', layoutWidth: 'wide', layoutRadius: 'rounded',
+      fontScale: '100', compactHero: true, homeGridCols: 'list',
+      cardStyle: 'tinted', settingsLayout: 'sidebar', navStyle: 'standard', hideFloatingAi: false,
+      homeDashboardMode: 'focus-left', showcaseMediaType: 'auto'
+    },
+    'three-col-board': {
+      layoutDensity: 'compact', layoutWidth: 'full', layoutRadius: 'standard',
+      fontScale: '100', compactHero: true, homeGridCols: '2col',
+      cardStyle: 'bordered', settingsLayout: 'sidebar', navStyle: 'standard', hideFloatingAi: false,
+      homeDashboardMode: 'three-col-board', showcaseMediaType: 'auto'
+    },
+    zen: {
+      layoutDensity: 'comfortable', layoutWidth: 'standard', layoutRadius: 'standard',
+      fontScale: '108', compactHero: true, homeGridCols: '2col',
+      cardStyle: 'flat', settingsLayout: 'top-tabs', navStyle: 'compact-nav', hideFloatingAi: true,
+      homeDashboardMode: 'zen', showcaseMediaType: 'hidden'
+    },
+    custom: {
+      layoutWidth: 'wide',
+      homeDashboardMode: 'custom'
+    },
+    reading: {
+      layoutDensity: 'comfortable', layoutWidth: 'wide', layoutRadius: 'rounded',
+      fontScale: '108', compactHero: true, homeGridCols: '2col',
+      cardStyle: 'flat', settingsLayout: 'sidebar', navStyle: 'standard', hideFloatingAi: false,
+      homeDashboardMode: 'classic'
+    },
+    'compact-laptop': {
+      layoutDensity: 'compact', layoutWidth: 'full', layoutRadius: 'sharp',
+      fontScale: '92', compactHero: true, homeGridCols: '2col',
+      cardStyle: 'bordered', settingsLayout: 'top-tabs', navStyle: 'compact-nav', hideFloatingAi: true,
+      homeDashboardMode: 'classic'
+    },
+    'modern-float': {
+      layoutDensity: 'standard', layoutWidth: 'wide', layoutRadius: 'rounded',
+      fontScale: '100', compactHero: false, homeGridCols: '3col',
+      cardStyle: 'bordered', settingsLayout: 'sidebar', navStyle: 'floating-pill', hideFloatingAi: false
+    }
+  };
+  const cfg = map[preset];
+  if (!cfg) return;
+  saveUiPreferences(cfg);
+  if (typeof showToast === 'function') {
+    showToast(preset === 'custom' ? 'Đã bật Chế độ Tự Thiết Kế — kéo thả sắp xếp các khối bên dưới!' : 'Đã áp dụng mẫu bố cục mới!', 'success');
+  }
+  refreshSettingsViews();
+  if (preset === 'custom' && typeof setTimeout === 'function' && typeof document !== 'undefined') {
+    setTimeout(() => document.getElementById('rm-custom-layout-builder')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+  }
+}
+
 function resetAllUiPrefs() {
-  saveUiPreferences({ ...DEFAULT_RM_UI_PREFS });
+  saveUiPreferences({
+    ...DEFAULT_RM_UI_PREFS,
+    customHomeBlocks: DEFAULT_CUSTOM_HOME_BLOCKS.map(b => ({ ...b }))
+  });
   if (typeof showToast === 'function') {
     showToast('Đã khôi phục toàn bộ Cài đặt & Giao diện mặc định!', 'info');
   }

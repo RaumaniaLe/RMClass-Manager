@@ -569,14 +569,14 @@ async function openOfflineConfigModal() {
       : 'Bản đóng gói sẵn trong App';
 
   openModal(`
-    <div class="modal-title">${rmIcon('offline', 20)} Cấu Hình Chạy Offline &amp; Lưu Tạm (V.1.5.1)</div>
+    <div class="modal-title">${rmIcon('offline', 20)} Cấu Hình Chạy Offline &amp; Lưu Tạm (V.1.6.1)</div>
     <p class="text-muted" style="margin-bottom:12px">
       Bật tính năng này để vẫn mở xem lại Bảng điểm, Sơ đồ lớp, Điểm trật tự và nghe nhạc ngay cả khi mất mạng Wi-Fi / 4G.
     </p>
 
     <div id="offline-stats-summary" style="margin-bottom:14px"></div>
 
-    <div style="background:var(--card-surface);border:1.5px solid #C8DDF4;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;margin-bottom:14px">
+    <div class="offline-settings-card" style="margin-bottom:14px">
       <label class="confirm-check-row" style="margin:0">
         <input type="checkbox" id="off-cfg-enabled" ${cfg.enabled ? 'checked' : ''} onchange="onToggleOfflineSettingInput()"/>
         <span><strong>Bật Chế độ Chạy Offline</strong><br/><small class="text-muted">Cho phép mở app, xem lại Bảng điểm, Sơ đồ lớp, Trật tự, Long MX và Nghe nhạc nội bộ ngay cả khi mất Internet.</small></span>
@@ -599,12 +599,12 @@ async function openOfflineConfigModal() {
     </div>
 
     ${isDesktop ? `
-      <div style="background:linear-gradient(155deg,#EEF2FF,#E0E7FF);border:1.5px solid #A5B4FC;border-radius:12px;padding:12px 14px;margin-bottom:14px">
-        <div style="font-weight:800;color:#3730A3;font-size:13.5px;margin-bottom:4px">
+      <div class="install-ota-card" style="margin-bottom:14px">
+        <div class="install-ota-title" style="font-weight:800;font-size:13.5px;margin-bottom:4px">
           ${rmIcon('laptop', 15)} Kiểm Tra Bản Mới &amp; Bảo Vệ Dữ Liệu (Desktop App)
         </div>
-        <div style="font-size:12.5px;color:#312E81;line-height:1.55">
-          • Phiên bản ứng dụng: <strong>v${escapeHtml(otaInfo?.activeVersion || '1.5.1')}</strong> (${escapeHtml(sourceLabel)})<br/>
+        <div style="font-size:12.5px;line-height:1.55">
+          • Phiên bản ứng dụng: <strong>v${escapeHtml(otaInfo?.activeVersion || '1.6.1')}</strong> (${escapeHtml(sourceLabel)})<br/>
           • Bộ nhớ Offline an toàn đã tách riêng khỏi trình duyệt nhúng.
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">

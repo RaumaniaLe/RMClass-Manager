@@ -456,8 +456,8 @@ function trimRobertAiMemory(clearAllImages = false) {
 
 function openRobertAiGuideModal() {
   const adminTipHtml = isAdmin() ? `
-    <div style="background:linear-gradient(155deg,#FFF8E1,#FFFBEB);border:1.5px solid #FDE68A;border-radius:12px;padding:12px 14px;margin-bottom:12px">
-      <div style="font-weight:800;color:#92400E;margin-bottom:6px"><i class="fas fa-key"></i> Dành riêng cho Quản trị viên (Cài API Key &amp; Deploy)</div>
+    <div class="legal-doc-box robert-guide-box-amber" style="margin-bottom:12px">
+      <div style="font-weight:800;margin-bottom:6px"><i class="fas fa-key"></i> Dành riêng cho Quản trị viên (Cài API Key &amp; Deploy)</div>
       <ol style="padding-left:18px;font-size:12.5px;line-height:1.6;margin:0">
         <li>Lấy khóa API tại <strong>Google AI Studio</strong> (<code>https://aistudio.google.com/apikey</code>).</li>
         <li>Trên máy local: mở file <code>.env</code> và thêm <code>GEMINI_API_KEY=khóa_của_bạn</code> (tùy chọn <code>GEMINI_MODEL=gemini-4-hydrogen</code> hoặc <code>gemini-3.5-flash-lite</code>).</li>
@@ -470,8 +470,8 @@ function openRobertAiGuideModal() {
   openModal(`
     <div class="modal-title">${rmIcon('robot', 20)} Hướng Dẫn Sử Dụng AI Robert Raumania (V.1.6.1)</div>
     <div style="max-height:66vh;overflow-y:auto;padding-right:4px">
-      <div style="background:linear-gradient(135deg,#EFF6FF,#EEF2FF);border:1.5px solid #BFDBFE;border-radius:12px;padding:12px 14px;margin-bottom:12px">
-        <div style="font-weight:800;color:#1E3A8A;margin-bottom:6px">1. Ba chế độ hỗ trợ chính</div>
+      <div class="legal-doc-box legal-doc-terms" style="margin-bottom:12px">
+        <div style="font-weight:800;margin-bottom:6px">1. Ba chế độ hỗ trợ chính</div>
         <ul style="padding-left:18px;font-size:12.5px;line-height:1.6;margin:0">
           <li><strong>📐 Giải bài tập:</strong> Chọn môn học (Toán, Lý, Hóa, Sinh, Văn, Anh...) và gửi đề bài bằng chữ hoặc chụp/dán ảnh (<code>Ctrl+V</code>) để nhận lời giải từng bước.</li>
           <li><strong>🔍 Check lỗi sai:</strong> Gửi cả <em>Đề bài + Bài làm của bạn</em> (hoặc ảnh vở ghi). Robert sẽ chỉ rõ bạn sai ở bước nào, giải thích nguyên nhân và viết lại cách làm đúng.</li>
@@ -479,8 +479,8 @@ function openRobertAiGuideModal() {
         </ul>
       </div>
 
-      <div style="background:linear-gradient(135deg,#FFF1F2,#FFF5F5);border:1.5px solid #FECDD3;border-radius:12px;padding:12px 14px;margin-bottom:12px">
-        <div style="font-weight:800;color:#9F1239;margin-bottom:6px">🔒 2. Nguyên tắc bảo mật riêng tư tuyệt đối</div>
+      <div class="legal-doc-box robert-guide-box-rose" style="margin-bottom:12px">
+        <div style="font-weight:800;margin-bottom:6px">🔒 2. Nguyên tắc bảo mật riêng tư tuyệt đối</div>
         <p style="font-size:12.5px;line-height:1.55;margin:0">
           Robert Raumania <strong>không kết nối vào dữ liệu tài khoản</strong> và <strong>từ chối trả lời mọi thông tin cá nhân trên Web</strong> (tên thật/biệt danh thành viên, email, mật khẩu, mã HS, mã lớp, bảng điểm hay thông tin riêng tư của bất kỳ ai). Để xem điểm của chính bạn, hãy vào mục <strong>Bảng điểm</strong>.
         </p>
@@ -488,8 +488,8 @@ function openRobertAiGuideModal() {
 
       ${adminTipHtml}
 
-      <div style="background:#F8FAFC;border:1px solid #CBD5E1;border-radius:12px;padding:12px 14px">
-        <div style="font-weight:700;color:var(--primary-dark);margin-bottom:4px">📘 Tài liệu hướng dẫn chi tiết</div>
+      <div class="legal-doc-box about-preview-devbox">
+        <div style="font-weight:700;color:var(--accent-text, var(--primary-dark));margin-bottom:4px">📘 Tài liệu hướng dẫn chi tiết</div>
         <p class="text-muted" style="font-size:12px;margin:0">
           Mã nguồn đã kèm sẵn tệp hướng dẫn đầy đủ tại thư mục gốc dự án: <code>HUONG-DAN-AI-ROBERT-RAUMANIA.md</code> (bao gồm ví dụ đặt câu hỏi chuẩn, cấu hình biến môi trường Railway và lưu ý tự push lên GitHub).
         </p>

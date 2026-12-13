@@ -448,6 +448,9 @@ function syncMusicUI() {
   }
   refreshMusicPaneView();
   syncProfileThemeButtonsUI();
+  if (typeof renderHomeMediaShowcase === 'function' && document.getElementById('page-home')?.classList.contains('active')) {
+    renderHomeMediaShowcase(false);
+  }
 }
 
 function syncProfileThemeButtonsUI() {

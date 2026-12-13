@@ -174,19 +174,13 @@ function updateEntertainmentHero() {
         <p style="font-size:13.5px;opacity:0.93">Truyện cười Long MX tự động hàng tuần (xóa sau 30 ngày) • Nghe nhạc không reset khi đổi trang • 13 Minigame mở cả tuần (Random ${openCount} môn mỗi ngày)!</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        <button type="button" class="btn-sm"
-          style="background:${activeEntertainmentTab === 'jokes' ? '#FFF8E1' : 'rgba(255,255,255,0.18)'};color:${activeEntertainmentTab === 'jokes' ? '#BF360C' : 'white'};font-weight:800;border:1px solid rgba(255,255,255,0.45);padding:9px 14px;border-radius:10px;cursor:pointer"
-          onclick="switchEntertainmentTab('jokes')">
+        <button type="button" class="btn-sm ent-hero-tab ${activeEntertainmentTab === 'jokes' ? 'active' : ''}" onclick="switchEntertainmentTab('jokes')">
           ${rmIcon('jokes', 14)} Long MX (${cachedLongMxJokes.length})
         </button>
-        <button type="button" class="btn-sm"
-          style="background:${activeEntertainmentTab === 'music' ? '#FFF8E1' : 'rgba(255,255,255,0.18)'};color:${activeEntertainmentTab === 'music' ? '#00695C' : 'white'};font-weight:800;border:1px solid rgba(255,255,255,0.45);padding:9px 14px;border-radius:10px;cursor:pointer"
-          onclick="switchEntertainmentTab('music')">
+        <button type="button" class="btn-sm ent-hero-tab ${activeEntertainmentTab === 'music' ? 'active' : ''}" onclick="switchEntertainmentTab('music')">
           ${rmIcon('music', 14)} Nghe nhạc (${musicCount})
         </button>
-        <button type="button" class="btn-sm"
-          style="background:${activeEntertainmentTab === 'games' ? '#FFF8E1' : 'rgba(255,255,255,0.18)'};color:${activeEntertainmentTab === 'games' ? '#0D47A1' : 'white'};font-weight:800;border:1px solid rgba(255,255,255,0.45);padding:9px 14px;border-radius:10px;cursor:pointer"
-          onclick="switchEntertainmentTab('games')">
+        <button type="button" class="btn-sm ent-hero-tab ${activeEntertainmentTab === 'games' ? 'active' : ''}" onclick="switchEntertainmentTab('games')">
           ${rmIcon('games', 14)} Minigame (${openCount}/13)
         </button>
       </div>
@@ -468,7 +462,7 @@ function renderWeekendMinigamesSection() {
               <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:8px">
                 ${rmIconBadge(theme.icon, theme.tone, 24)}
                 <div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">
-                  <span class="badge" style="background:white;color:${theme.color};border:1px solid ${theme.border}">${escapeHtml(g.subject || theme.badge)}</span>
+                  <span class="badge minigame-theme-chip" style="--mg-color:${theme.color};--mg-border:${theme.border}">${escapeHtml(g.subject || theme.badge)}</span>
                   <span class="badge ${isOpenToday ? 'badge-success' : 'badge-warning'}">${isOpenToday ? `${rmIcon('check', 11)} Mở hôm nay` : `${rmIcon('clock', 11)} Nghỉ hôm nay`}</span>
                 </div>
               </div>

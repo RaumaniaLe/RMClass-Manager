@@ -89,7 +89,7 @@
         <button class="btn-logout" id="btn-robert-ai" onclick="openRobertAiDrawer()" style="display:flex;align-items:center;gap:5px;background:rgba(56,189,248,0.22);border-color:rgba(147,197,253,0.75);color:#EFF6FF;font-weight:700" title="Trợ lý AI Robert Raumania — Giải bài tập, Check lỗi &amp; Hỗ trợ Web"><span data-rm-icon="robot:16"></span><span class="install-btn-label" style="font-size:12px">Robert AI</span></button>
         <button class="btn-logout desktop-utility-btn" id="btn-music-player" onclick="openEntertainmentMusicTab()" style="background:rgba(128,203,196,0.22);border-color:rgba(128,203,196,0.6);color:#E0F2F1" title="Nghe nhạc học đường"><i class="fas fa-music"></i></button>
         <button class="btn-logout" id="btn-download-app" onclick="openInstallGuideModal()" style="display:flex;align-items:center;gap:5px;background:rgba(255,213,79,0.24);border-color:rgba(255,213,79,0.75);color:#FFF8E1;font-weight:700" title="Tải Ứng Dụng RMClass &amp; Hướng dẫn cài đặt đơn giản"><i class="fas fa-download"></i><span class="install-btn-label" style="font-size:12px">Tải App</span></button>
-        <button type="button" class="btn-logout" id="btn-app-settings" onclick="navigateTo('settings')" style="display:flex;align-items:center;gap:5px" title="Mở Mục Cài đặt Người dùng (Tài khoản, Potato Machine, Giao diện &amp; Bố cục)"><span data-rm-icon="sliders:15"></span><span class="install-btn-label" style="font-size:12px">Cài đặt</span></button>
+        <button type="button" class="btn-logout desktop-utility-btn" id="btn-app-settings" onclick="navigateTo('settings')" title="Mở Mục Cài đặt Người dùng (Tài khoản, Potato Machine, Giao diện &amp; Bố cục)"><span data-rm-icon="sliders:15"></span><span class="install-btn-label" style="font-size:12px">Cài đặt</span></button>
         <button class="btn-logout desktop-utility-btn" id="btn-offline-config" onclick="openOfflineConfigModal()" title="Cấu hình chạy Offline &amp; Đồng bộ"><span data-rm-icon="offline:15"></span></button>
         <button class="btn-logout desktop-utility-btn" id="btn-quick-fix" onclick="openQuickFixModal()" title="Sửa lỗi nhanh nếu bị lỗi vặt"><i class="fas fa-wrench"></i></button>
         <div class="user-avatar" id="user-avatar" onclick="openUserProfileModal(currentUser?.uid)" style="display:none" title="Xem hồ sơ cá nhân &amp; Nhạc chủ đề"><span data-rm-icon="user:18"></span></div>
@@ -148,7 +148,7 @@
                   <input type="checkbox" id="login-remember" checked style="width:16px;height:16px;cursor:pointer"/>
                   <label for="login-remember" style="margin:0;cursor:pointer;font-weight:500">Ghi nhớ đăng nhập</label>
                 </div>
-                <a href="#" onclick="handleForgotPassword(); return false;" style="font-size:12.5px;font-weight:600;color:var(--primary);text-decoration:none">Quên mật khẩu?</a>
+                <a href="#" onclick="handleForgotPassword(); return false;" style="font-size:12.5px;font-weight:600;color:var(--accent-text, var(--primary));text-decoration:none">Quên mật khẩu?</a>
               </div>
               <button class="btn-primary btn-full" onclick="handleLogin()">
                 <i class="fas fa-sign-in-alt"></i> Đăng nhập
@@ -311,94 +311,108 @@
             </div>
           </div>
 
-          <div id="desktop-quote-strip" class="desktop-quote-strip desktop-deco-only"></div>
-
           <div id="email-verify-banner"></div>
 
-          <div id="release-announcement-banner"></div>
-
-          <!-- 4 Mục Chính (Thay thế 9 nút rải rác, gọn gàng trên cả PC & Mobile) -->
-          <div class="main-hubs-grid" id="home-main-hubs">
-            <div class="main-hub-card hub-study">
-              <div class="main-hub-head" onclick="navigateTo('grades')">
-                <span data-rm-badge="hubStudy:blue:24"></span>
-                <div>
-                  <div class="main-hub-title">1. Học tập</div>
-                  <div class="main-hub-desc">Bảng điểm 2 HK &amp; Video bài giảng</div>
-                </div>
-              </div>
-              <div class="main-hub-pills">
-                <button type="button" class="main-hub-pill" onclick="navigateTo('grades')"><span data-rm-icon="grades:13"></span> Bảng điểm</button>
-                <button type="button" class="main-hub-pill" onclick="navigateTo('videos')"><span data-rm-icon="videos:13"></span> Video bài giảng</button>
+          <div id="home-workspace-grid" class="home-workspace-grid">
+            <div class="home-area-top-left" id="home-info-slot" data-home-block="info">
+              <div id="desktop-quote-strip" class="desktop-quote-strip desktop-deco-only"></div>
+              <div id="release-announcement-banner"></div>
+              <div class="stats-grid" id="stats-grid">
+                <!-- filled by JS -->
               </div>
             </div>
 
-            <div class="main-hub-card hub-class">
-              <div class="main-hub-head" onclick="navigateTo('seating')">
-                <span data-rm-badge="hubClass:green:24"></span>
-                <div>
-                  <div class="main-hub-title">2. Lớp học</div>
-                  <div class="main-hub-desc">Sơ đồ chỗ ngồi &amp; Điểm Trật tự</div>
+            <!-- Khung Media Lớn (Hiện Video Bài Giảng hoặc Nhạc Học Đường ở Trang Chủ) -->
+            <div id="home-media-showcase" class="home-area-showcase hidden" data-home-block="showcase"></div>
+
+            <div class="home-area-main-left" id="home-hubs-slot" data-home-block="hubs">
+              <!-- 4 Mục Chính (Thay thế 9 nút rải rác, gọn gàng trên cả PC & Mobile) -->
+              <div class="main-hubs-grid" id="home-main-hubs">
+                <div class="main-hub-card hub-study">
+                  <div class="main-hub-head" onclick="navigateTo('grades')">
+                    <span data-rm-badge="hubStudy:blue:24"></span>
+                    <div>
+                      <div class="main-hub-title">1. Học tập</div>
+                      <div class="main-hub-desc">Bảng điểm 2 HK &amp; Video bài giảng</div>
+                    </div>
+                  </div>
+                  <div class="main-hub-pills">
+                    <button type="button" class="main-hub-pill" onclick="navigateTo('grades')"><span data-rm-icon="grades:13"></span> Bảng điểm</button>
+                    <button type="button" class="main-hub-pill" onclick="navigateTo('videos')"><span data-rm-icon="videos:13"></span> Video bài giảng</button>
+                  </div>
                 </div>
-              </div>
-              <div class="main-hub-pills">
-                <button type="button" class="main-hub-pill" onclick="navigateTo('seating')"><span data-rm-icon="seating:13"></span> Sơ đồ lớp</button>
-                <button type="button" class="main-hub-pill" onclick="navigateTo('conduct')"><span data-rm-icon="conduct:13"></span> Trật tự</button>
+
+                <div class="main-hub-card hub-class">
+                  <div class="main-hub-head" onclick="navigateTo('seating')">
+                    <span data-rm-badge="hubClass:green:24"></span>
+                    <div>
+                      <div class="main-hub-title">2. Lớp học</div>
+                      <div class="main-hub-desc">Sơ đồ chỗ ngồi &amp; Điểm Trật tự</div>
+                    </div>
+                  </div>
+                  <div class="main-hub-pills">
+                    <button type="button" class="main-hub-pill" onclick="navigateTo('seating')"><span data-rm-icon="seating:13"></span> Sơ đồ lớp</button>
+                    <button type="button" class="main-hub-pill" onclick="navigateTo('conduct')"><span data-rm-icon="conduct:13"></span> Trật tự</button>
+                  </div>
+                </div>
+
+                <div class="main-hub-card hub-community">
+                  <div class="main-hub-head" onclick="navigateTo('chat')">
+                    <span data-rm-badge="hubCommunity:indigo:24"></span>
+                    <div>
+                      <div class="main-hub-title">3. Cộng đồng</div>
+                      <div class="main-hub-desc">Chat theo lớp &amp; Diễn đàn Forum</div>
+                    </div>
+                  </div>
+                  <div class="main-hub-pills">
+                    <button type="button" class="main-hub-pill" onclick="navigateTo('chat')"><span data-rm-icon="chat:13"></span> Chat lớp</button>
+                    <button type="button" class="main-hub-pill" onclick="navigateTo('forum')"><span data-rm-icon="forum:13"></span> Forum</button>
+                  </div>
+                </div>
+
+                <div class="main-hub-card hub-relax">
+                  <div class="main-hub-head" onclick="navigateTo('entertainment')">
+                    <span data-rm-badge="hubRelax:coral:24"></span>
+                    <div>
+                      <div class="main-hub-title">4. Giải trí</div>
+                      <div class="main-hub-desc">Long MX, Nghe nhạc &amp; 13 Minigame</div>
+                    </div>
+                  </div>
+                  <div class="main-hub-pills">
+                    <button type="button" class="main-hub-pill" onclick="activeEntertainmentTab='jokes'; navigateTo('entertainment')"><span data-rm-icon="jokes:13"></span> Long MX</button>
+                    <button type="button" class="main-hub-pill" onclick="openEntertainmentMusicTab()"><span data-rm-icon="music:13"></span> Nhạc</button>
+                    <button type="button" class="main-hub-pill" onclick="openEntertainmentGamesTab()"><span data-rm-icon="games:13"></span> Game</button>
+                  </div>
+                </div>
               </div>
             </div>
 
-            <div class="main-hub-card hub-community">
-              <div class="main-hub-head" onclick="navigateTo('chat')">
-                <span data-rm-badge="hubCommunity:indigo:24"></span>
-                <div>
-                  <div class="main-hub-title">3. Cộng đồng</div>
-                  <div class="main-hub-desc">Chat theo lớp &amp; Diễn đàn Forum</div>
-                </div>
-              </div>
-              <div class="main-hub-pills">
-                <button type="button" class="main-hub-pill" onclick="navigateTo('chat')"><span data-rm-icon="chat:13"></span> Chat lớp</button>
-                <button type="button" class="main-hub-pill" onclick="navigateTo('forum')"><span data-rm-icon="forum:13"></span> Forum</button>
+            <div class="home-area-classes" id="home-classes-slot" data-home-block="classes">
+              <div class="class-list" id="class-list-home">
+                <h3><i class="fas fa-chalkboard"></i> Danh sách lớp học</h3>
+                <div class="class-cards" id="class-cards"></div>
               </div>
             </div>
 
-            <div class="main-hub-card hub-relax">
-              <div class="main-hub-head" onclick="navigateTo('entertainment')">
-                <span data-rm-badge="hubRelax:coral:24"></span>
-                <div>
-                  <div class="main-hub-title">4. Giải trí</div>
-                  <div class="main-hub-desc">Long MX, Nghe nhạc &amp; 13 Minigame</div>
-                </div>
+            <div class="home-area-trio-right" id="home-trio-slot" data-home-block="trio">
+              <!-- 3 ô vuông tiện ích nhanh khi dùng bố cục Bento -->
+              <div id="home-bento-trio" class="home-bento-trio"></div>
+
+              <!-- Khung nhỏ Giải trí ở Trang chủ (Long MX) -->
+              <div id="entertainment-mini-widget"></div>
+
+              <div class="announcement-section" id="grade-reports-board" style="display:none">
+                <!-- Báo cáo sai điểm từ Tổ trưởng gửi lên Lớp trưởng trở lên -->
               </div>
-              <div class="main-hub-pills">
-                <button type="button" class="main-hub-pill" onclick="activeEntertainmentTab='jokes'; navigateTo('entertainment')"><span data-rm-icon="jokes:13"></span> Long MX</button>
-                <button type="button" class="main-hub-pill" onclick="openEntertainmentMusicTab()"><span data-rm-icon="music:13"></span> Nhạc</button>
-                <button type="button" class="main-hub-pill" onclick="openEntertainmentGamesTab()"><span data-rm-icon="games:13"></span> Game</button>
+
+              <div class="announcement-section" id="announcement-board">
+                <!-- Bảng thông báo cho Giáo viên & Admin -->
+              </div>
+
+              <div class="honor-section" id="weekly-honor-board">
+                <!-- Ghim vinh danh & Xếp hạng tuần -->
               </div>
             </div>
-          </div>
-
-          <div class="stats-grid" id="stats-grid">
-            <!-- filled by JS -->
-          </div>
-
-          <!-- Khung nhỏ Giải trí ở Trang chủ (Long MX) -->
-          <div id="entertainment-mini-widget"></div>
-
-          <div class="announcement-section" id="grade-reports-board" style="display:none">
-            <!-- Báo cáo sai điểm từ Tổ trưởng gửi lên Lớp trưởng trở lên -->
-          </div>
-
-          <div class="announcement-section" id="announcement-board">
-            <!-- Bảng thông báo cho Giáo viên & Admin -->
-          </div>
-
-          <div class="honor-section" id="weekly-honor-board">
-            <!-- Ghim vinh danh & Xếp hạng tuần -->
-          </div>
-
-          <div class="class-list" id="class-list-home">
-            <h3><i class="fas fa-chalkboard"></i> Danh sách lớp học</h3>
-            <div class="class-cards" id="class-cards"></div>
           </div>
         </div>
       </div>

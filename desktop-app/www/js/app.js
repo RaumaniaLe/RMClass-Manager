@@ -258,8 +258,8 @@ async function openInstallGuideModal() {
         <div>${rmIcon('check', 16)} Bạn đang sử dụng <strong>Ứng dụng RMClass Manager (V.${escapeHtml(otaStatus?.activeVersion || '1.6.1')})</strong>.</div>
         <small>Mỗi lần mở ứng dụng khi có mạng, bạn sẽ tự động nhận được bản mới nhất từ máy chủ mà không cần cài đặt lại.</small>
       </div>
-      <div style="background:linear-gradient(155deg,#EEF2FF,#E0E7FF);border:1.5px solid #A5B4FC;border-radius:12px;padding:12px 14px;margin-bottom:12px">
-        <strong style="color:#3730A3;font-size:13.5px">${rmIcon('sync', 14)} Kiểm Tra Phiên Bản Mới</strong>
+      <div class="install-ota-card">
+        <strong class="install-ota-title" style="font-size:13.5px">${rmIcon('sync', 14)} Kiểm Tra Phiên Bản Mới</strong>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
           <button type="button" class="btn-primary btn-sm" onclick="checkManualAppUpdate(false, document.getElementById('install-modal-ota-msg'))">${rmIcon('sync', 13)} Kiểm tra bản mới</button>
           <button type="button" class="btn-success btn-sm" onclick="checkManualAppUpdate(true, document.getElementById('install-modal-ota-msg'))">${rmIcon('refresh', 13)} Làm mới ứng dụng</button>
@@ -278,25 +278,25 @@ async function openInstallGuideModal() {
 
     <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.6">
       <!-- ANDROID APK -->
-      <div style="order:${orderAndroid};background:linear-gradient(155deg,#ECFDF5,#D1FAE5);border:1.5px solid #6EE7B7;border-radius:12px;padding:14px">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800;color:#065F46;font-size:14.5px;margin-bottom:6px">
+      <div class="install-platform-card install-box-android" style="order:${orderAndroid}">
+        <div class="install-platform-head" style="color:var(--tone-green-title, #065F46)">
           <span>${rmIcon('mobile', 16)} Điện Thoại Android: Tải File Cài Đặt <code>.apk</code> 1 Chạm</span>
           ${isAndroidDevice ? deviceBadge : ''}
         </div>
-        <p style="margin:0 0 10px;color:#047857">
+        <p style="margin:0 0 10px" class="install-platform-desc">
           Cài như ứng dụng Android thông thường, giữ icon ngoài màn hình chính, hỗ trợ tải bài/xuất Excel-Word và <strong>tự động cập nhật</strong> mỗi khi Web nâng cấp!
         </p>
         <div id="install-android-download-box">
           <span class="badge badge-warning">${rmIcon('refresh', 13)} Đang kiểm tra tệp APK...</span>
         </div>
-        <div style="margin-top:10px;padding-top:8px;border-top:1px dashed #6EE7B7;font-size:12px;color:#064E3B">
+        <div class="install-platform-hint">
           <strong>Hướng dẫn nhanh khi mở file <code>.apk</code>:</strong> Tải xong → bấm mở tệp → nếu Android hỏi quyền, chọn <strong>Cài đặt → Cho phép từ nguồn này</strong> (1 lần duy nhất) → bấm <strong>Cài đặt</strong> là xong!
         </div>
       </div>
 
       <!-- IPHONE / IPAD STANDALONE (NO SW.JS) -->
-      <div style="order:${orderIos};background:linear-gradient(155deg,#FFF7ED,#FFEDD5);border:1.5px solid #FDBA74;border-radius:12px;padding:14px;color:#7C2D12">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800;color:#9A3412;font-size:14.5px;margin-bottom:6px">
+      <div class="install-platform-card install-box-ios" style="order:${orderIos}">
+        <div class="install-platform-head" style="color:var(--tone-amber-title, #9A3412)">
           <span>${rmIcon('sparkles', 16)} iPhone / iPad (iOS): Mở Toàn Màn Hình Chuẩn App</span>
           ${isIosDevice ? deviceBadge : ''}
         </div>
@@ -311,8 +311,8 @@ async function openInstallGuideModal() {
       </div>
 
       <!-- PC WINDOWS / MACOS (PAKE) -->
-      <div style="order:${orderPc};background:linear-gradient(155deg,#EFF6FF,#E0F2FE);border:1.5px solid #93C5FD;border-radius:12px;padding:14px">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:800;color:#1E3A8A;font-size:14.5px;margin-bottom:6px">
+      <div class="install-platform-card install-box-pc" style="order:${orderPc}">
+        <div class="install-platform-head" style="color:var(--tone-blue-title, #1E3A8A)">
           <span>${rmIcon('laptop', 16)} Máy Tính Windows / macOS: Tải App 1 Chạm (Pake)</span>
           ${(!isAndroidDevice && !isIosDevice) ? deviceBadge : ''}
         </div>
@@ -322,8 +322,8 @@ async function openInstallGuideModal() {
         <div id="install-ota-download-box">
           <span class="badge badge-warning">${rmIcon('refresh', 13)} Đang kiểm tra liên kết tải về...</span>
         </div>
-        <div style="background:rgba(255,251,235,0.92);border:1px solid #FCD34D;border-radius:10px;padding:10px 12px;color:#78350F;margin-top:10px;font-size:12.5px">
-          <strong style="color:#92400E">${rmIcon('check', 13)} Lưu ý mở file lần đầu trên Windows (SmartScreen):</strong>
+        <div class="install-box-smartscreen" style="margin-top:10px;font-size:12.5px">
+          <strong>${rmIcon('check', 13)} Lưu ý mở file lần đầu trên Windows (SmartScreen):</strong>
           <ol style="padding-left:18px;margin:4px 0 0;line-height:1.6">
             <li>Tải tệp cài đặt (<code>.exe</code> / <code>.msi</code>) về máy tính và nhấn đúp để mở.</li>
             <li>Nếu Windows hiện bảng xanh <em>"Windows protected your PC"</em>, bấm chữ <strong>More info</strong> → chọn <strong>Run anyway</strong>.</li>
@@ -332,8 +332,8 @@ async function openInstallGuideModal() {
         </div>
       </div>
 
-      <details style="order:4;background:#F8FAFC;border:1px solid #CBD5E1;border-radius:10px;padding:10px 12px;font-size:12px;color:#475569">
-        <summary style="cursor:pointer;font-weight:700;color:#1E293B">${rmIcon('code', 13)} Dành cho Quản trị viên (Đóng gói App Máy Tính Pake &amp; Android APK miễn phí)</summary>
+      <details class="install-box-admin" style="order:4">
+        <summary style="cursor:pointer;font-weight:700">${rmIcon('code', 13)} Dành cho Quản trị viên (Đóng gói App Máy Tính Pake &amp; Android APK miễn phí)</summary>
         <div style="margin-top:8px;line-height:1.6">
           <div><strong>• Máy tính (Pake CLI — <code>pake-app/</code>):</strong> Cài <code>npm install -g pake-cli</code>, kiểm tra <code>pake --version</code>, chạy <code>pake ${escapeHtml(window.location.origin)} --name RMClassManager --icon ./icon.ico --width 1280 --height 820 --inject ./pake-inject.js</code> → up file lên GitHub Releases/Drive → gán <code>DESKTOP_DOWNLOAD_URL</code>.</div>
           <div style="margin-top:4px"><strong>• Điện thoại Android (GitHub Actions — không cần Android Studio):</strong> Trên repo GitHub vào tab <strong>Actions → Build RMClass Android APK → Run workflow</strong>, nhập link Railway <code>${escapeHtml(window.location.origin)}</code> → tải file <code>RMClassManager-v1.5.1.apk</code> hoặc lấy link Release dán vào biến môi trường <code>ANDROID_DOWNLOAD_URL</code>.</div>
@@ -367,13 +367,13 @@ async function openInstallGuideModal() {
               <i class="fab fa-android"></i> Tải App Android (${escapeHtml(info.androidName || 'RMClassManager.apk')}${aSize})
             </a>
           </div>
-          <div style="font-size:12px;color:#065F46;margin-top:6px">
-            • Phiên bản <strong>V.${escapeHtml(info.version || '1.5.1')}</strong> — Cài đặt 1 chạm, không cần Chrome hay tài khoản lập trình viên.
+          <div class="install-sub-caption tone-green" style="font-size:12px;margin-top:6px">
+            • Phiên bản <strong>V.${escapeHtml(info.version || '1.6.1')}</strong> — Cài đặt 1 chạm, không cần Chrome hay tài khoản lập trình viên.
           </div>
         `;
       } else {
         androidBox.innerHTML = `
-          <div style="background:white;border:1px dashed #6EE7B7;border-radius:10px;padding:10px 12px;color:#065F46;font-size:12.5px">
+          <div class="install-placeholder-box install-placeholder-green">
             <strong>${rmIcon('about', 14)} File <code>.apk</code> Android đang chờ Quản trị viên đính kèm!</strong><br/>
             Hiện tại bạn có thể dùng ngay <strong>Chrome</strong> trên Android → bấm nút <strong>⋮</strong> góc trên phải → <strong>Thêm vào màn hình chính</strong>: biểu tượng <strong>RMClass</strong> sẽ mở toàn màn hình hệt như App thật!
           </div>
@@ -390,13 +390,13 @@ async function openInstallGuideModal() {
               <i class="fas fa-download"></i> Tải App Máy Tính (${escapeHtml(info.installerName || 'Setup.exe')}${sizeStr})
             </a>
           </div>
-          <div style="font-size:12px;color:#1E3A8A;margin-top:6px">
-            • Phiên bản <strong>V.${escapeHtml(info.version || '1.5.1')}</strong> — Mở tệp lên là dùng ngay, tự cập nhật khi có mạng.
+          <div class="install-sub-caption" style="font-size:12px;margin-top:6px">
+            • Phiên bản <strong>V.${escapeHtml(info.version || '1.6.1')}</strong> — Mở tệp lên là dùng ngay, tự cập nhật khi có mạng.
           </div>
         `;
       } else {
         pcBox.innerHTML = `
-          <div style="background:white;border:1px dashed #93C5FD;border-radius:10px;padding:10px 12px;color:#1E3A8A;font-size:12.5px">
+          <div class="install-placeholder-box install-placeholder-blue">
             <strong>${rmIcon('about', 14)} Link tải máy tính (<code>DESKTOP_DOWNLOAD_URL</code>) đang được Admin cập nhật!</strong><br/>
             Trong lúc chờ file <code>.exe</code>/<code>.msi</code>, bạn có thể bấm nút <strong>⋮</strong> trên Chrome/Edge → <strong>Lưu và chia sẻ → Tạo lối tắt</strong> để dùng ngay thành cửa sổ riêng.
           </div>
@@ -407,10 +407,10 @@ async function openInstallGuideModal() {
     const pcBox = document.getElementById('install-ota-download-box');
     const androidBox = document.getElementById('install-android-download-box');
     if (androidBox) {
-      androidBox.innerHTML = `<div style="font-size:12.5px;color:#065F46">Chưa tải được liên kết APK từ máy chủ. Bạn có thể bấm <strong>⋮ → Thêm vào màn hình chính</strong> trên Chrome để mở toàn màn hình ngay.</div>`;
+      androidBox.innerHTML = `<div class="install-sub-caption tone-green" style="font-size:12.5px">Chưa tải được liên kết APK từ máy chủ. Bạn có thể bấm <strong>⋮ → Thêm vào màn hình chính</strong> trên Chrome để mở toàn màn hình ngay.</div>`;
     }
     if (pcBox) {
-      pcBox.innerHTML = `<div style="font-size:12.5px;color:#1E3A8A">Không tải được thông tin máy chủ. Bạn vẫn có thể ghim trực tiếp trang web ra Màn hình chính theo hướng dẫn bên trên.</div>`;
+      pcBox.innerHTML = `<div class="install-sub-caption" style="font-size:12.5px">Không tải được thông tin máy chủ. Bạn vẫn có thể ghim trực tiếp trang web ra Màn hình chính theo hướng dẫn bên trên.</div>`;
     }
   }
 }
@@ -1154,13 +1154,13 @@ function openMobileMoreSheet() {
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickAuthTab('login')"><span class="tile-emoji">${rmIconBadge('user', 'blue', 20)}</span><span>Đăng nhập</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickAuthTab('register')"><span class="tile-emoji">${rmIconBadge('edit', 'green', 20)}</span><span>Đăng ký TK</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openEntertainmentMusicTab()"><span class="tile-emoji">${rmIconBadge('music', 'teal', 20)}</span><span>Nghe nhạc</span></button>
-        <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#93C5FD;color:#1D4ED8" onclick="closeMobileMoreSheet(); openRobertAiDrawer()"><span class="tile-emoji">${rmIconBadge('robot', 'blue', 20)}</span><span>AI Robert</span></button>
+        <button type="button" class="mobile-sheet-tile mobile-tile-accent-blue" onclick="closeMobileMoreSheet(); openRobertAiDrawer()"><span class="tile-emoji">${rmIconBadge('robot', 'blue', 20)}</span><span>AI Robert</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('settings')"><span class="tile-emoji">${rmIconBadge('sliders', 'indigo', 20)}</span><span>Mục Cài đặt</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">${rmIconBadge('about', 'cyan', 20)}</span><span>Giới thiệu</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openOfflineConfigModal()"><span class="tile-emoji">${rmIconBadge('offline', 'indigo', 20)}</span><span>Chạy Offline</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">${rmIconBadge('wrench', 'blue', 20)}</span><span>Sửa lỗi nhanh</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal('all')"><span class="tile-emoji">${rmIconBadge('file', 'green', 20)}</span><span>Điều khoản</span></button>
-        ${isRunningAsApp() ? '' : `<button type="button" class="mobile-sheet-tile hide-when-installed-app" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); openInstallGuideModal()"><span class="tile-emoji">${rmIconBadge('laptop', 'amber', 20)}</span><span>Tải App</span></button>`}
+        ${isRunningAsApp() ? '' : `<button type="button" class="mobile-sheet-tile mobile-tile-accent-blue hide-when-installed-app" onclick="closeMobileMoreSheet(); openInstallGuideModal()"><span class="tile-emoji">${rmIconBadge('laptop', 'amber', 20)}</span><span>Tải App</span></button>`}
       </div>
     `;
     overlay.classList.remove('hidden');
@@ -1177,17 +1177,17 @@ function openMobileMoreSheet() {
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('videos')"><span class="tile-emoji">${rmIconBadge('videos', 'coral', 20)}</span><span>Video bài giảng</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('conduct')"><span class="tile-emoji">${rmIconBadge('conduct', 'amber', 20)}</span><span>Điểm Trật tự</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('forum')"><span class="tile-emoji">${rmIconBadge('forum', 'cyan', 20)}</span><span>Forum</span></button>
-      <button type="button" class="mobile-sheet-tile" style="background:#E0F2F1;border-color:#80CBC4;color:#004D40" onclick="closeMobileMoreSheet(); openEntertainmentMusicTab()"><span class="tile-emoji">${rmIconBadge('music', 'teal', 20)}</span><span>Nghe nhạc</span></button>
-      <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#93C5FD;color:#1D4ED8" onclick="closeMobileMoreSheet(); openRobertAiDrawer()"><span class="tile-emoji">${rmIconBadge('robot', 'blue', 20)}</span><span>AI Robert</span></button>
+      <button type="button" class="mobile-sheet-tile mobile-tile-accent-teal" onclick="closeMobileMoreSheet(); openEntertainmentMusicTab()"><span class="tile-emoji">${rmIconBadge('music', 'teal', 20)}</span><span>Nghe nhạc</span></button>
+      <button type="button" class="mobile-sheet-tile mobile-tile-accent-blue" onclick="closeMobileMoreSheet(); openRobertAiDrawer()"><span class="tile-emoji">${rmIconBadge('robot', 'blue', 20)}</span><span>AI Robert</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('settings')"><span class="tile-emoji">${rmIconBadge('sliders', 'indigo', 20)}</span><span>Mục Cài đặt</span></button>
-      ${staff ? `<button type="button" class="mobile-sheet-tile" style="background:#FFF8E1;border-color:#FFE082;color:#E65100" onclick="closeMobileMoreSheet(); navigateTo('admin')"><span class="tile-emoji">${rmIconBadge('admin', 'amber', 20)}</span><span>Quản lý</span></button>` : ''}
+      ${staff ? `<button type="button" class="mobile-sheet-tile mobile-tile-accent-amber" onclick="closeMobileMoreSheet(); navigateTo('admin')"><span class="tile-emoji">${rmIconBadge('admin', 'amber', 20)}</span><span>Quản lý</span></button>` : ''}
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openAccountSettings()"><span class="tile-emoji">${rmIconBadge('lock', 'indigo', 20)}</span><span>TK &amp; Bảo mật</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">${rmIconBadge('about', 'cyan', 20)}</span><span>Giới thiệu</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">${rmIconBadge('wrench', 'blue', 20)}</span><span>Sửa lỗi nhanh</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openOfflineConfigModal()"><span class="tile-emoji">${rmIconBadge('offline', 'indigo', 20)}</span><span>Chạy Offline</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openTermsModal('all')"><span class="tile-emoji">${rmIconBadge('file', 'green', 20)}</span><span>Chính sách &amp; ĐK</span></button>
-      ${isRunningAsApp() ? '' : `<button type="button" class="mobile-sheet-tile hide-when-installed-app" style="background:#EFF6FF;border-color:#90CAF9;color:#0D47A1" onclick="closeMobileMoreSheet(); openInstallGuideModal()"><span class="tile-emoji">${rmIconBadge('laptop', 'amber', 20)}</span><span>Tải App</span></button>`}
-      <button type="button" class="mobile-sheet-tile" style="background:#FFF1F2;border-color:#FFCDD2;color:#C62828" onclick="closeMobileMoreSheet(); handleLogout()"><span class="tile-emoji"><span class="rm-ico-badge tone-coral"><i class="fas fa-sign-out-alt"></i></span></span><span>Đăng xuất</span></button>
+      ${isRunningAsApp() ? '' : `<button type="button" class="mobile-sheet-tile mobile-tile-accent-blue hide-when-installed-app" onclick="closeMobileMoreSheet(); openInstallGuideModal()"><span class="tile-emoji">${rmIconBadge('laptop', 'amber', 20)}</span><span>Tải App</span></button>`}
+      <button type="button" class="mobile-sheet-tile mobile-tile-accent-danger" onclick="closeMobileMoreSheet(); handleLogout()"><span class="tile-emoji"><span class="rm-ico-badge tone-coral"><i class="fas fa-sign-out-alt"></i></span></span><span>Đăng xuất</span></button>
     </div>
   `;
   overlay.classList.remove('hidden');
@@ -1318,6 +1318,7 @@ function cleanupInactivePageResources(activePage) {
   if (activePage !== 'entertainment' && typeof cleanupEntertainmentModule === 'function') cleanupEntertainmentModule(clearDom);
   if (activePage !== 'admin' && typeof cleanupAdminModule === 'function') cleanupAdminModule(clearDom);
   if (activePage !== 'settings' && typeof cleanupSettingsModule === 'function') cleanupSettingsModule(clearDom);
+  if (activePage !== 'home' && typeof cleanupHomeShowcaseModule === 'function') cleanupHomeShowcaseModule();
   if (typeof trimRobertAiMemory === 'function') trimRobertAiMemory(false);
 }
 
@@ -1594,10 +1595,295 @@ function renderHome() {
     }).join('');
   }
 
-  // Render banner phát hành chính thức, khung giải trí mini, bảng thông báo & bảng xếp hạng
+  // Render banner phát hành chính thức, bố cục tùy chỉnh, khung media lớn, khung giải trí mini, bảng thông báo & bảng xếp hạng
+  if (typeof applyCustomHomeWorkspaceLayout === 'function') applyCustomHomeWorkspaceLayout();
   renderReleaseBanner();
+  renderHomeMediaShowcase(true);
+  renderHomeBentoTrio();
   if (typeof renderEntertainmentMiniWidget === 'function') renderEntertainmentMiniWidget();
   renderAnnouncementAndHonorBoards();
+}
+
+function applyCustomHomeWorkspaceLayout(prefsInput = null) {
+  const grid = document.getElementById('home-workspace-grid');
+  if (!grid) return;
+  const prefs = prefsInput || (typeof readUiPreferences === 'function' ? readUiPreferences() : {});
+  const isCustom = (prefs.homeDashboardMode || 'classic') === 'custom';
+  const blocksEls = grid.querySelectorAll('[data-home-block]');
+
+  if (!isCustom) {
+    grid.removeAttribute('data-custom-cols');
+    blocksEls.forEach(el => {
+      el.classList.remove('rm-custom-hidden-block');
+      el.style.removeProperty('order');
+      el.style.removeProperty('grid-column');
+      el.style.removeProperty('grid-row');
+    });
+    return;
+  }
+
+  const colsMode = ['1', '2-even', '2-asym', '3'].includes(prefs.customGridCols) ? prefs.customGridCols : '2-asym';
+  grid.setAttribute('data-custom-cols', colsMode);
+  const maxCols = colsMode === '1' ? 1 : colsMode === '3' ? 3 : 2;
+  const blocks = typeof normalizeCustomHomeBlocks === 'function'
+    ? normalizeCustomHomeBlocks(prefs.customHomeBlocks)
+    : (Array.isArray(prefs.customHomeBlocks) ? prefs.customHomeBlocks : []);
+  const byId = new Map(blocks.map((b, idx) => [b.id, { ...b, order: idx + 1 }]));
+
+  blocksEls.forEach((el, fallbackIdx) => {
+    const id = el.getAttribute('data-home-block');
+    const cfg = byId.get(id);
+    if (!cfg) {
+      el.classList.remove('rm-custom-hidden-block');
+      el.style.order = String(10 + fallbackIdx);
+      el.style.gridColumn = 'span 1';
+      el.style.gridRow = 'span 1';
+      return;
+    }
+    const spanCol = Math.max(1, Math.min(Number(cfg.colSpan) || 1, maxCols));
+    const spanRow = Number(cfg.rowSpan) === 2 ? 2 : 1;
+    el.style.order = String(cfg.order);
+    el.style.gridColumn = `span ${spanCol}`;
+    el.style.gridRow = `span ${spanRow}`;
+    el.classList.toggle('rm-custom-hidden-block', cfg.visible === false);
+  });
+}
+
+let homeShowcaseActiveTab = ''; // '' | 'lectures' | 'music'
+let homeShowcaseSelectedVidId = '';
+let homeShowcasePlayingVidId = '';
+let homeShowcaseLoadedOnce = false;
+
+function cleanupHomeShowcaseModule() {
+  homeShowcasePlayingVidId = '';
+  const el = document.getElementById('home-media-showcase');
+  if (el) el.innerHTML = '';
+}
+
+function setHomeShowcaseQuickMode(mode) {
+  homeShowcaseActiveTab = mode === 'music' ? 'music' : 'lectures';
+  homeShowcasePlayingVidId = '';
+  renderHomeMediaShowcase(false);
+}
+
+function selectHomeShowcaseLecture(vidId, autoPlay = false) {
+  homeShowcaseSelectedVidId = vidId || '';
+  homeShowcasePlayingVidId = autoPlay ? (vidId || '') : '';
+  homeShowcaseActiveTab = 'lectures';
+  renderHomeMediaShowcase(false);
+}
+
+function renderHomeBentoTrio() {
+  const trioEl = document.getElementById('home-bento-trio');
+  if (!trioEl) return;
+  const prefs = typeof readUiPreferences === 'function' ? readUiPreferences() : {};
+  const mode = prefs.homeDashboardMode || 'classic';
+  const showTrio = ['bento', 'media-split', 'focus-left', 'three-col-board', 'custom'].includes(mode);
+  if (!showTrio) {
+    trioEl.innerHTML = '';
+    trioEl.classList.add('hidden');
+    return;
+  }
+  trioEl.classList.remove('hidden');
+  trioEl.innerHTML = `
+    <button type="button" class="home-trio-tile" onclick="openEntertainmentGamesTab()">
+      <span class="home-trio-ico">${rmIconBadge('games', 'amber', 22)}</span>
+      <strong>13 Minigame &amp; Long MX</strong>
+      <span>Chơi đố vui nhận điểm tuần</span>
+    </button>
+    <button type="button" class="home-trio-tile" onclick="openRobertAiDrawer()">
+      <span class="home-trio-ico">${rmIconBadge('robot', 'blue', 22)}</span>
+      <strong>AI Robert Raumania</strong>
+      <span>Giải bài &amp; Soi lỗi tức thì</span>
+    </button>
+    <button type="button" class="home-trio-tile" onclick="if(typeof initSettingsPage==='function') initSettingsPage('layout'); navigateTo('settings')">
+      <span class="home-trio-ico">${rmIconBadge('layout', 'indigo', 22)}</span>
+      <strong>Đổi Bố Cục &amp; Màu</strong>
+      <span>Dark Mode • Potato RAM</span>
+    </button>
+  `;
+}
+
+function renderHomeMediaShowcase(triggerFetch = false) {
+  const wrap = document.getElementById('home-media-showcase');
+  if (!wrap) return;
+  const prefs = typeof readUiPreferences === 'function' ? readUiPreferences() : {};
+  const dashMode = prefs.homeDashboardMode || 'classic';
+  const mediaPref = prefs.showcaseMediaType || 'auto';
+
+  const customShowcaseEntry = dashMode === 'custom' && Array.isArray(prefs.customHomeBlocks)
+    ? prefs.customHomeBlocks.find(b => b.id === 'showcase')
+    : null;
+  const shouldShow =
+    mediaPref !== 'hidden' &&
+    (!customShowcaseEntry || customShowcaseEntry.visible !== false) &&
+    (['bento', 'media-split', 'cinema', 'focus-left', 'three-col-board', 'custom'].includes(dashMode) || mediaPref === 'lectures' || mediaPref === 'music');
+
+  if (!shouldShow) {
+    wrap.classList.add('hidden');
+    wrap.innerHTML = '';
+    return;
+  }
+  wrap.classList.remove('hidden');
+
+  if (triggerFetch && !homeShowcaseLoadedOnce) {
+    homeShowcaseLoadedOnce = true;
+    const jobs = [];
+    if (typeof fetchLectureVideos === 'function') jobs.push(fetchLectureVideos(false).catch(() => {}));
+    if (typeof fetchMusicTracks === 'function') jobs.push(fetchMusicTracks(false).catch(() => {}));
+    if (jobs.length) {
+      Promise.all(jobs).then(() => {
+        if (document.getElementById('page-home')?.classList.contains('active')) {
+          renderHomeMediaShowcase(false);
+        }
+      });
+    }
+  }
+
+  let activeTab = homeShowcaseActiveTab;
+  if (!activeTab) {
+    if (mediaPref === 'music') activeTab = 'music';
+    else if (mediaPref === 'lectures') activeTab = 'lectures';
+    else {
+      const musicActive = typeof activeTrackId !== 'undefined' && Boolean(activeTrackId);
+      activeTab = musicActive ? 'music' : 'lectures';
+    }
+  }
+
+  const headerHtml = `
+    <div class="home-showcase-head">
+      <div class="home-showcase-tabs">
+        <button type="button" class="home-sc-tab ${activeTab === 'lectures' ? 'active' : ''}" onclick="setHomeShowcaseQuickMode('lectures')">
+          ${rmIcon('videos', 14)} <span>Bài Giảng Hay</span>
+        </button>
+        <button type="button" class="home-sc-tab ${activeTab === 'music' ? 'active' : ''}" onclick="setHomeShowcaseQuickMode('music')">
+          ${rmIcon('music', 14)} <span>Nhạc Học Đường</span>
+        </button>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center">
+        <button type="button" class="btn-secondary btn-sm" onclick="if(typeof initSettingsPage==='function') initSettingsPage('layout'); navigateTo('settings')" title="Đổi bố cục trang chủ">
+          ${rmIcon('layout', 13)} Bố cục
+        </button>
+      </div>
+    </div>
+  `;
+
+  if (activeTab === 'music') {
+    const tracks = typeof getAllMusicTracks === 'function' ? getAllMusicTracks() : [];
+    const curTrack = typeof getActiveMusicTrack === 'function' ? getActiveMusicTrack() : null;
+    const playingNow = typeof isMusicPlaying !== 'undefined' && isMusicPlaying;
+
+    const stageBody = curTrack ? `
+      <div class="home-music-showcase-player">
+        <div class="home-music-cover">${rmIconBadge('headphones', 'indigo', 28)}</div>
+        <div style="flex:1;min-width:170px">
+          <div style="font-size:11px;font-weight:700;color:var(--accent-text, var(--primary-dark));text-transform:uppercase;letter-spacing:0.5px">
+            ${playingNow ? '🎵 Đang phát nhạc học đường' : '🎵 Sẵn sàng phát'}
+          </div>
+          <div style="font-size:16px;font-weight:800;margin:2px 0">${escapeHtml(curTrack.title)}</div>
+          <div class="text-muted" style="font-size:12.5px">${escapeHtml(curTrack.artist || 'RMClass Playlist')}</div>
+        </div>
+        <div class="home-music-ctrls">
+          <button type="button" class="btn-secondary btn-sm" onclick="if(typeof prevMusicTrack==='function') prevMusicTrack()" title="Bài trước"><i class="fas fa-step-backward"></i></button>
+          <button type="button" class="btn-primary btn-sm" onclick="if(typeof togglePlayPauseMusic==='function') togglePlayPauseMusic()">
+            <i class="fas ${playingNow ? 'fa-pause' : 'fa-play'}"></i> ${playingNow ? 'Tạm dừng' : 'Phát nhạc'}
+          </button>
+          <button type="button" class="btn-secondary btn-sm" onclick="if(typeof nextMusicTrack==='function') nextMusicTrack()" title="Bài tiếp"><i class="fas fa-step-forward"></i></button>
+        </div>
+      </div>
+      <div class="home-showcase-list">
+        ${tracks.slice(0, 5).map(t => `
+          <button type="button" class="home-showcase-list-item ${curTrack?.id === t.id ? 'active' : ''}" onclick="if(typeof playMusicTrack==='function') playMusicTrack('${escapeHtml(t.id)}')">
+            <span>${rmIcon(curTrack?.id === t.id && playingNow ? 'pause' : 'play', 12)} ${escapeHtml(t.title)}</span>
+            <small class="text-muted">${escapeHtml(t.artist || '')}</small>
+          </button>
+        `).join('')}
+      </div>
+    ` : `
+      <div class="empty-state" style="padding:26px 12px">
+        ${rmIconBadge('music', 'teal', 26)}
+        <p style="margin-bottom:10px">Chưa có bài nhạc trong danh sách phát hiện tại. Hãy mở Phòng Nhạc để chọn bài hát hoặc thêm link YouTube/MP3!</p>
+        <button type="button" class="btn-primary btn-sm" onclick="openEntertainmentMusicTab()">${rmIcon('music', 13)} Mở Phòng Nhạc Học Đường</button>
+      </div>
+    `;
+
+    wrap.innerHTML = `
+      <div class="home-showcase-card">
+        ${headerHtml}
+        ${stageBody}
+        <div class="home-showcase-foot">
+          <span class="text-muted" style="font-size:12px">Nhạc giữ nguyên đoạn khi chuyển trang</span>
+          <button type="button" class="btn-secondary btn-sm" onclick="openEntertainmentMusicTab()">Mở Phòng Nhạc Đầy Đủ →</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // Tab Bài Giảng Hay
+  const videos = typeof cachedLectureVideos !== 'undefined' && Array.isArray(cachedLectureVideos) ? cachedLectureVideos : [];
+  const activeVid = videos.find(v => v.id === homeShowcaseSelectedVidId) || videos[0] || null;
+  const isPlayingVid = Boolean(activeVid && homeShowcasePlayingVidId === activeVid.id);
+
+  let videoStageHtml = '';
+  if (activeVid) {
+    const thumbUrl = `https://i.ytimg.com/vi/${escapeHtml(activeVid.youtubeId)}/hqdefault.jpg`;
+    videoStageHtml = `
+      <div class="home-showcase-video-split">
+        <div class="home-showcase-stage">
+          ${isPlayingVid ? `
+            <div class="home-showcase-iframe-wrap">
+              <iframe src="https://www.youtube.com/embed/${escapeHtml(activeVid.youtubeId)}?autoplay=1&rel=0"
+                title="${escapeHtml(activeVid.title)}"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowfullscreen></iframe>
+            </div>
+          ` : `
+            <div class="home-showcase-thumb-wrap" onclick="selectHomeShowcaseLecture('${escapeHtml(activeVid.id)}', true)">
+              <img src="${thumbUrl}" alt="${escapeHtml(activeVid.title)}" loading="lazy" decoding="async"/>
+              <div class="home-showcase-thumb-overlay">
+                <span class="home-showcase-play-btn"><i class="fas fa-play"></i></span>
+                <div class="home-showcase-thumb-title">${escapeHtml(activeVid.title)}</div>
+                <div class="home-showcase-thumb-sub">${escapeHtml(activeVid.subject || 'Bài giảng')} • Bấm để phát ngay</div>
+              </div>
+            </div>
+          `}
+        </div>
+        <div class="home-showcase-list">
+          ${videos.slice(0, 5).map(v => `
+            <button type="button" class="home-showcase-list-item ${activeVid.id === v.id ? 'active' : ''}" onclick="selectHomeShowcaseLecture('${escapeHtml(v.id)}', false)">
+              <span>${rmIcon('videos', 12)} ${escapeHtml(v.title)}</span>
+              <small class="text-muted">${escapeHtml(v.subject || '')}</small>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    `;
+  } else {
+    videoStageHtml = `
+      <div class="empty-state" style="padding:26px 12px">
+        ${rmIconBadge('videos', 'coral', 26)}
+        <p style="margin-bottom:10px">Khung Trình Chiếu Bài Giảng Lớn — chia sẻ video YouTube ôn tập hoặc mở kho bài giảng lớp học ngay tại đây!</p>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+          <button type="button" class="btn-primary btn-sm" onclick="navigateTo('videos')">${rmIcon('videos', 13)} Mở Kho Bài Giảng</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="if(typeof openAddLectureVideoModal==='function') openAddLectureVideoModal()">+ Thêm Video YouTube</button>
+        </div>
+      </div>
+    `;
+  }
+
+  wrap.innerHTML = `
+    <div class="home-showcase-card">
+      ${headerHtml}
+      ${videoStageHtml}
+      <div class="home-showcase-foot">
+        <span class="text-muted" style="font-size:12px">Hỗ trợ tiết kiệm RAM: Chỉ nạp trình phát khi bấm Xem</span>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="btn-secondary btn-sm" onclick="navigateTo('videos')">Kho Bài Giảng Đầy Đủ →</button>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 function renderReleaseBanner() {
@@ -3320,9 +3606,9 @@ function openTermsModal(section = 'all') {
   activeLegalTab = ['all', 'privacy', 'terms'].includes(section) ? section : 'all';
 
   const privacySectionHtml = `
-    <div style="background:linear-gradient(155deg,#F2FBF3,#E8F5E9);border:1.5px solid #A5D6A7;border-radius:10px;padding:12px 14px;margin-bottom:14px">
-      <h4 style="color:#1B5E20;margin:0 0 8px;font-size:14.5px"><i class="fas fa-user-shield"></i> PHẦN I — CHÍNH SÁCH RIÊNG TƯ (PRIVACY POLICY)</h4>
-      <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Chính sách cập nhật theo bản <strong>V.1.5.1</strong> nhằm giải thích rõ cách <strong>RMClass Manager</strong> thu thập, lưu trữ Offline (tách biệt vào AppData trên Desktop App), cập nhật OTA và bảo vệ dữ liệu cá nhân trong phạm vi lớp học.</p>
+    <div class="legal-doc-box legal-doc-privacy">
+      <h4><i class="fas fa-user-shield"></i> PHẦN I — CHÍNH SÁCH RIÊNG TƯ (PRIVACY POLICY)</h4>
+      <p class="legal-doc-lead">Chính sách cập nhật theo bản <strong>V.1.6.1</strong> nhằm giải thích rõ cách <strong>RMClass Manager</strong> thu thập, lưu trữ Offline (tách biệt vào AppData trên Desktop App), cập nhật OTA và bảo vệ dữ liệu cá nhân trong phạm vi lớp học.</p>
       <ol style="padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.6">
         <li><strong>Phạm vi thu thập thông tin:</strong> Hệ thống chỉ lưu trữ các thông tin phục vụ quản lý lớp học nội bộ, bao gồm: họ tên, email, mã học sinh, biệt danh, ảnh đại diện/khẩu hiệu, lớp học, tổ nhóm, chức vụ ban cán sự, điểm học tập, điểm trật tự, sơ đồ lớp, tin nhắn chat theo lớp, bài viết diễn đàn, video bài giảng YouTube/nhạc cộng đồng chia sẻ và lịch sử 13 minigame học đường.</li>
         <li><strong>Dữ liệu kỹ thuật &amp; Nhật ký bảo mật:</strong> Để bảo vệ tài khoản và chống truy cập trái phép, máy chủ ghi nhận tối đa 15 lần đăng nhập/thu hồi phiên gần nhất (<code>securityHistory</code>), địa chỉ IP kiểm tra bảo mật 3 lớp (<code>securityLogs</code>) và nhật ký quản trị (<code>adminAuditLogs</code>). Hệ thống không thu thập vị trí GPS, danh bạ hay micro/camera.</li>
@@ -3337,9 +3623,9 @@ function openTermsModal(section = 'all') {
   `;
 
   const termsSectionHtml = `
-    <div style="background:linear-gradient(155deg,#F0F7FF,#E6F0FD);border:1.5px solid #90CAF9;border-radius:10px;padding:12px 14px">
-      <h4 style="color:#0D47A1;margin:0 0 8px;font-size:14.5px"><i class="fas fa-file-contract"></i> PHẦN II — ĐIỀU KHOẢN DỊCH VỤ (TERMS OF SERVICE)</h4>
-      <p style="font-size:12.5px;color:#1E293B;margin-bottom:8px">Bằng việc tạo tài khoản, đăng nhập hoặc sử dụng Web hay Desktop App <strong>RMClass Manager</strong>, bạn đồng ý tuân thủ 10 điều khoản dịch vụ sau:</p>
+    <div class="legal-doc-box legal-doc-terms">
+      <h4><i class="fas fa-file-contract"></i> PHẦN II — ĐIỀU KHOẢN DỊCH VỤ (TERMS OF SERVICE)</h4>
+      <p class="legal-doc-lead">Bằng việc tạo tài khoản, đăng nhập hoặc sử dụng Web hay Desktop App <strong>RMClass Manager</strong>, bạn đồng ý tuân thủ 10 điều khoản dịch vụ sau:</p>
       <ol style="padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.6">
         <li><strong>Chấp thuận điều khoản (Hiệu lực V.1.5.1):</strong> Khi đăng ký hoặc tiếp tục sử dụng từ phiên bản <strong>V.1.5.1</strong> (06/12/2026), bạn xác nhận đã đọc kỹ và chấp thuận toàn bộ Chính sách Riêng tư và Điều khoản Dịch vụ cập nhật này.</li>
         <li><strong>Tuyên bố miễn trừ về SMAS &amp; Phúc khảo (Bắt buộc):</strong> Toàn bộ bảng điểm, điểm trung bình, xếp loại hiển thị trên trang web cũng như trong tệp Excel (<code>.xlsx</code>), Word (<code>.doc</code>) và bản in đều tuân theo quy định: <em>"Điểm số hiện thị ở đây ko liên quan đến SMAS, vui lòng không sử dụng để phúc khảo trong bất kì trường hợp nào!"</em>. Hệ thống chỉ là sổ tay ghi chú học tập tham khảo cá nhân, không phải sổ điểm chính thức của nhà trường hay hệ thống SMAS.</li>
@@ -3403,11 +3689,11 @@ function openAboutPreviewModal() {
   openModal(`
     <div class="modal-title"><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm"/> Giới thiệu RMClass Manager</div>
     <div style="font-size:13.5px;line-height:1.6;color:var(--text)">
-      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">V.1.6.0</span> là hệ thống quản lý lớp học trên Web, App Máy tính 1 chạm (<code>pake-app/</code> .exe/.msi), App Android (<code>android-app/</code> .apk) và mở toàn màn hình iOS/Android dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
+      <p style="margin-bottom:10px"><strong>RMClass Manager</strong> (<em>Raumania Class Manager</em>) — <span class="version-pill-dark">V.1.6.1</span> là hệ thống quản lý lớp học trên Web, App Máy tính 1 chạm (<code>pake-app/</code> .exe/.msi), App Android (<code>android-app/</code> .apk) và mở toàn màn hình iOS/Android dành cho học sinh, ban cán sự, giáo viên và quản trị viên.</p>
       <div class="about-qr-mini-card">
         <img src="/icons/qr-about.png" alt="Mã QR RMClass" class="about-qr-mini-img" onclick="openAboutQrZoomModal()"/>
         <div style="flex:1;min-width:170px">
-          <strong style="color:var(--primary-dark);display:block;margin-bottom:3px">${rmIcon('mobile', 14)} Mã QR Giới Thiệu Nhanh</strong>
+          <strong style="color:var(--accent-text, var(--primary-dark));display:block;margin-bottom:3px">${rmIcon('mobile', 14)} Mã QR Giới Thiệu Nhanh</strong>
           <small class="text-muted" style="display:block;margin-bottom:8px">Quét trực tiếp hoặc bấm để phóng to / tải mã QR.</small>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
             <button type="button" class="btn-primary btn-sm" onclick="openAboutQrZoomModal()">Phóng to QR</button>
@@ -3415,20 +3701,20 @@ function openAboutPreviewModal() {
           </div>
         </div>
       </div>
-      <div style="background:var(--card-surface);border:1.5px solid #C8DDF4;padding:10px 12px;border-radius:8px;margin-bottom:10px">
-        <div style="font-weight:700;color:var(--primary-dark);margin-bottom:6px">${rmIcon('code', 14)} Dev Team:</div>
+      <div class="about-preview-devbox">
+        <div style="font-weight:700;color:var(--accent-text, var(--primary-dark));margin-bottom:6px">${rmIcon('code', 14)} Dev Team:</div>
         <div>• Leader Dev: <strong>Raumania Le^</strong></div>
         <div>• Thanks to (Testers): <strong>Nguyễn Kim Đức Huy (Leader tester)</strong>, Lê Tiến Trọng, Diệp Bảo Long, Nguyễn Trần Bảo Nguyên, Nguyễn Thị Bảo Hân, Phan Bá Cường, Đỗ Tiến Đạt</div>
         <div>• Script and Fix Bug: <strong>Antigravity models</strong></div>
       </div>
-      <div style="background:#E8F5E9;border:1px solid #C8E6C9;padding:10px 12px;border-radius:8px;color:#1B5E20;font-size:12.5px;margin-bottom:10px">
+      <div class="legal-doc-box legal-doc-privacy" style="margin-bottom:10px;font-size:12.5px">
         <strong>${rmIcon('lock', 13)} Chính sách Riêng tư &amp; Điều khoản Dịch vụ:</strong> Dữ liệu bảo mật 3 lớp, phục vụ học tập nội bộ; điểm số không liên quan đến SMAS và không sử dụng để phúc khảo.
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
           <button type="button" class="btn-success btn-sm" onclick="openTermsModal('privacy')">Chính sách Riêng tư</button>
           <button type="button" class="btn-primary btn-sm" onclick="openTermsModal('terms')">Điều khoản Dịch vụ</button>
         </div>
       </div>
-      <button type="button" class="btn-secondary btn-sm w-full" style="justify-content:center;border-color:#E53935;color:#C62828;background:#FFF5F5" onclick="openSpecialThanksModal()">
+      <button type="button" class="btn-secondary btn-sm w-full special-thanks-cta-btn" style="justify-content:center" onclick="openSpecialThanksModal()">
         <i class="fas fa-heart"></i> Xem Lời Tri Ân (Special Thanks To)
       </button>
     </div>
