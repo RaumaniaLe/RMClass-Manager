@@ -73,6 +73,7 @@
         <a href="#" class="nav-link auth-required-nav" data-page="chat" data-hub="community"><span data-rm-icon="hubCommunity:16"></span> <span>Cộng đồng</span></a>
         <a href="#" class="nav-link" data-page="entertainment" data-hub="entertainment"><span data-rm-icon="hubRelax:16"></span> <span>Giải trí</span></a>
         <a href="#" class="nav-link staff-only" data-page="admin" data-hub="admin" style="display:none"><span data-rm-icon="admin:16"></span> <span>Quản lý</span></a>
+        <a href="#" class="nav-link" data-page="settings" data-hub="settings"><span data-rm-icon="sliders:16"></span> <span>Cài đặt</span></a>
         <a href="#" class="nav-link" data-page="about" data-hub="about"><span data-rm-icon="about:16"></span> <span>Giới thiệu</span></a>
       </div>
       <div class="navbar-user" id="navbar-user">
@@ -88,7 +89,7 @@
         <button class="btn-logout" id="btn-robert-ai" onclick="openRobertAiDrawer()" style="display:flex;align-items:center;gap:5px;background:rgba(56,189,248,0.22);border-color:rgba(147,197,253,0.75);color:#EFF6FF;font-weight:700" title="Trợ lý AI Robert Raumania — Giải bài tập, Check lỗi &amp; Hỗ trợ Web"><span data-rm-icon="robot:16"></span><span class="install-btn-label" style="font-size:12px">Robert AI</span></button>
         <button class="btn-logout desktop-utility-btn" id="btn-music-player" onclick="openEntertainmentMusicTab()" style="background:rgba(128,203,196,0.22);border-color:rgba(128,203,196,0.6);color:#E0F2F1" title="Nghe nhạc học đường"><i class="fas fa-music"></i></button>
         <button class="btn-logout" id="btn-download-app" onclick="openInstallGuideModal()" style="display:flex;align-items:center;gap:5px;background:rgba(255,213,79,0.24);border-color:rgba(255,213,79,0.75);color:#FFF8E1;font-weight:700" title="Tải Ứng Dụng RMClass &amp; Hướng dẫn cài đặt đơn giản"><i class="fas fa-download"></i><span class="install-btn-label" style="font-size:12px">Tải App</span></button>
-        <button type="button" class="btn-logout" id="btn-app-settings" onclick="openAppSettingsModal()" style="display:flex;align-items:center;gap:5px" title="Cài đặt Giao diện, Màu sắc, Bố cục &amp; Chế độ Potato tiết kiệm RAM"><span data-rm-icon="sliders:15"></span><span class="install-btn-label" style="font-size:12px">Cài đặt</span></button>
+        <button type="button" class="btn-logout" id="btn-app-settings" onclick="navigateTo('settings')" style="display:flex;align-items:center;gap:5px" title="Mở Mục Cài đặt Người dùng (Tài khoản, Potato Machine, Giao diện &amp; Bố cục)"><span data-rm-icon="sliders:15"></span><span class="install-btn-label" style="font-size:12px">Cài đặt</span></button>
         <button class="btn-logout desktop-utility-btn" id="btn-offline-config" onclick="openOfflineConfigModal()" title="Cấu hình chạy Offline &amp; Đồng bộ"><span data-rm-icon="offline:15"></span></button>
         <button class="btn-logout desktop-utility-btn" id="btn-quick-fix" onclick="openQuickFixModal()" title="Sửa lỗi nhanh nếu bị lỗi vặt"><i class="fas fa-wrench"></i></button>
         <div class="user-avatar" id="user-avatar" onclick="openUserProfileModal(currentUser?.uid)" style="display:none" title="Xem hồ sơ cá nhân &amp; Nhạc chủ đề"><span data-rm-icon="user:18"></span></div>
@@ -267,7 +268,7 @@
             </div>
 
             <div class="auth-card-footer">
-              <a href="#" onclick="openAppSettingsModal(); return false;"><i class="fas fa-sliders-h"></i> Cài đặt &amp; Potato Mode</a>
+              <a href="#" onclick="navigateTo('settings'); return false;"><i class="fas fa-sliders-h"></i> Cài đặt &amp; Potato Mode</a>
               <span>•</span>
               <a href="#" onclick="openTermsModal('all'); return false;"><i class="fas fa-shield-alt"></i> Chính sách &amp; Điều khoản</a>
               <span>•</span>
@@ -724,6 +725,20 @@
         </div>
       </div>
 
+      <!-- Settings Page (Mục Cài Đặt Người Dùng) -->
+      <div id="page-settings" class="page hidden">
+        <div class="page-container">
+          <div class="page-header">
+            <h2><span data-rm-icon="sliders:22"></span> Cài Đặt Người Dùng &amp; Tối Ưu Thiết Bị</h2>
+            <div class="page-controls">
+              <button type="button" class="btn-primary btn-sm" onclick="runManualRamCleanup(false)"><i class="fas fa-broom"></i> Dọn RAM ngay</button>
+              <button type="button" class="btn-secondary btn-sm" onclick="resetAllUiPrefs()"><i class="fas fa-undo"></i> Khôi phục mặc định</button>
+            </div>
+          </div>
+          <div id="settings-page-content"></div>
+        </div>
+      </div>
+
       <!-- 404 Page (SPA Fallback) -->
       <div id="page-404" class="page hidden">
         <div class="page-container">
@@ -746,7 +761,7 @@
       <div class="footer-inner">
         <span class="footer-brand-wrap"><img src="/icons/icon-192.png" alt="RMClass Logo" class="rm-logo-img rm-logo-sm"/> <strong>RMClass Manager</strong> (Raumania Class Manager) &nbsp;<span class="version-pill-dark">V.1.6.1</span> &nbsp;|&nbsp; Tác giả: <strong>Raumania Le^</strong></span>
         <div class="footer-links">
-          <a href="#" onclick="openAppSettingsModal(); return false;"><i class="fas fa-sliders-h"></i> Cài đặt &amp; Potato Mode</a>
+          <a href="#" onclick="navigateTo('settings'); return false;"><i class="fas fa-sliders-h"></i> Cài đặt Người dùng</a>
           <span>•</span>
           <a href="#" class="hide-when-installed-app" onclick="openInstallGuideModal(); return false;"><i class="fas fa-download"></i> Tải App &amp; Hướng dẫn cài</a>
           <span class="hide-when-installed-app">•</span>

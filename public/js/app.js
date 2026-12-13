@@ -1105,6 +1105,9 @@ function renderMobileBottomNav() {
       <button type="button" class="mobile-nav-item ${currentPageName === 'entertainment' ? 'active' : ''}" onclick="navigateTo('entertainment')">
         <i class="fas fa-laugh-squint"></i><span>Long MX</span>
       </button>
+      <button type="button" class="mobile-nav-item ${currentPageName === 'settings' ? 'active' : ''}" onclick="navigateTo('settings')">
+        <i class="fas fa-sliders-h"></i><span>Cài đặt</span>
+      </button>
       <button type="button" class="mobile-nav-item ${currentPageName === 'about' ? 'active' : ''}" onclick="navigateTo('about')">
         <i class="fas fa-info-circle"></i><span>Giới thiệu</span>
       </button>
@@ -1152,7 +1155,7 @@ function openMobileMoreSheet() {
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickAuthTab('register')"><span class="tile-emoji">${rmIconBadge('edit', 'green', 20)}</span><span>Đăng ký TK</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openEntertainmentMusicTab()"><span class="tile-emoji">${rmIconBadge('music', 'teal', 20)}</span><span>Nghe nhạc</span></button>
         <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#93C5FD;color:#1D4ED8" onclick="closeMobileMoreSheet(); openRobertAiDrawer()"><span class="tile-emoji">${rmIconBadge('robot', 'blue', 20)}</span><span>AI Robert</span></button>
-        <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openAppSettingsModal()"><span class="tile-emoji">${rmIconBadge('sliders', 'indigo', 20)}</span><span>Cài đặt &amp; RAM</span></button>
+        <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('settings')"><span class="tile-emoji">${rmIconBadge('sliders', 'indigo', 20)}</span><span>Mục Cài đặt</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">${rmIconBadge('about', 'cyan', 20)}</span><span>Giới thiệu</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openOfflineConfigModal()"><span class="tile-emoji">${rmIconBadge('offline', 'indigo', 20)}</span><span>Chạy Offline</span></button>
         <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openQuickFixModal()"><span class="tile-emoji">${rmIconBadge('wrench', 'blue', 20)}</span><span>Sửa lỗi nhanh</span></button>
@@ -1176,7 +1179,7 @@ function openMobileMoreSheet() {
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('forum')"><span class="tile-emoji">${rmIconBadge('forum', 'cyan', 20)}</span><span>Forum</span></button>
       <button type="button" class="mobile-sheet-tile" style="background:#E0F2F1;border-color:#80CBC4;color:#004D40" onclick="closeMobileMoreSheet(); openEntertainmentMusicTab()"><span class="tile-emoji">${rmIconBadge('music', 'teal', 20)}</span><span>Nghe nhạc</span></button>
       <button type="button" class="mobile-sheet-tile" style="background:#EFF6FF;border-color:#93C5FD;color:#1D4ED8" onclick="closeMobileMoreSheet(); openRobertAiDrawer()"><span class="tile-emoji">${rmIconBadge('robot', 'blue', 20)}</span><span>AI Robert</span></button>
-      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openAppSettingsModal()"><span class="tile-emoji">${rmIconBadge('sliders', 'indigo', 20)}</span><span>Cài đặt &amp; RAM</span></button>
+      <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('settings')"><span class="tile-emoji">${rmIconBadge('sliders', 'indigo', 20)}</span><span>Mục Cài đặt</span></button>
       ${staff ? `<button type="button" class="mobile-sheet-tile" style="background:#FFF8E1;border-color:#FFE082;color:#E65100" onclick="closeMobileMoreSheet(); navigateTo('admin')"><span class="tile-emoji">${rmIconBadge('admin', 'amber', 20)}</span><span>Quản lý</span></button>` : ''}
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); openAccountSettings()"><span class="tile-emoji">${rmIconBadge('lock', 'indigo', 20)}</span><span>TK &amp; Bảo mật</span></button>
       <button type="button" class="mobile-sheet-tile" onclick="closeMobileMoreSheet(); navigateTo('about')"><span class="tile-emoji">${rmIconBadge('about', 'cyan', 20)}</span><span>Giới thiệu</span></button>
@@ -1199,8 +1202,8 @@ function closeMobileMoreSheet(e) {
 }
 
 // ===== ĐIỀU HƯỚNG (4 MỤC CHÍNH + SUB-PAGES + NÚT QUAY LẠI TOÀN TRANG) =====
-const VALID_PAGES = new Set(['auth', 'home', 'grades', 'videos', 'conduct', 'seating', 'chat', 'forum', 'entertainment', 'admin', 'about', '404']);
-const PUBLIC_PAGES = new Set(['auth', 'entertainment', 'about', '404']);
+const VALID_PAGES = new Set(['auth', 'home', 'grades', 'videos', 'conduct', 'seating', 'chat', 'forum', 'entertainment', 'admin', 'settings', 'about', '404']);
+const PUBLIC_PAGES = new Set(['auth', 'entertainment', 'settings', 'about', '404']);
 const PAGE_LABELS = {
   auth: 'Đăng nhập',
   home: 'Trang chủ',
@@ -1212,6 +1215,7 @@ const PAGE_LABELS = {
   forum: 'Diễn đàn',
   entertainment: 'Giải trí',
   admin: 'Quản lý',
+  settings: 'Cài đặt',
   about: 'Giới thiệu',
   '404': 'Không tìm thấy'
 };
@@ -1229,6 +1233,7 @@ const PAGE_TO_HUB = {
   forum: 'community',
   entertainment: 'entertainment',
   admin: 'admin',
+  settings: 'settings',
   about: 'about'
 };
 
@@ -1312,6 +1317,7 @@ function cleanupInactivePageResources(activePage) {
   if (activePage !== 'forum' && typeof cleanupForumModule === 'function') cleanupForumModule(clearDom);
   if (activePage !== 'entertainment' && typeof cleanupEntertainmentModule === 'function') cleanupEntertainmentModule(clearDom);
   if (activePage !== 'admin' && typeof cleanupAdminModule === 'function') cleanupAdminModule(clearDom);
+  if (activePage !== 'settings' && typeof cleanupSettingsModule === 'function') cleanupSettingsModule(clearDom);
   if (typeof trimRobertAiMemory === 'function') trimRobertAiMemory(false);
 }
 
@@ -1388,6 +1394,7 @@ function navigateTo(pageName, opts = {}) {
     if (targetPage === 'forum') initForumPage();
     if (targetPage === 'entertainment' && typeof initEntertainmentPage === 'function') initEntertainmentPage();
     if (targetPage === 'admin') initAdminPage();
+    if (targetPage === 'settings' && typeof initSettingsPage === 'function') initSettingsPage();
     if (targetPage === 'about') renderUpdateLogs();
     window.scrollTo({ top: 0, behavior: 'auto' });
   } catch (err) {
@@ -1520,6 +1527,9 @@ function renderHome() {
       <button type="button" class="welcome-pill-btn" onclick="openRobertAiDrawer()">
         ${rmIcon('robot', 13)} Hỏi AI Robert
       </button>
+      <button type="button" class="welcome-pill-btn" onclick="navigateTo('settings')">
+        ${rmIcon('sliders', 13)} Mục Cài Đặt
+      </button>
       <button type="button" class="welcome-pill-btn" onclick="openUserProfileModal('${escapeHtml(me.uid)}')">
         ${rmIcon('user', 13)} Hồ sơ cá nhân
       </button>
@@ -1612,10 +1622,10 @@ function renderReleaseBanner() {
         Tăng tốc và giảm tiêu hao RAM đáng kể nhờ tự động dọn trang ẩn &amp; ngắt listener nền, thêm mục <strong>Cài đặt (Potato Machine + Đổi Màu + Dark Mode + Bố cục)</strong>, bổ sung hàng loạt câu hỏi mới cho cả 13 Minigame và giữ nguyên <strong>Robert Raumania AI</strong>!
       </p>
       <div class="release-banner-actions">
-        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openAppSettingsModal('potato')">
-          ${rmIcon('sliders', 14)} Cài đặt &amp; Potato Mode
+        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="navigateTo('settings')">
+          ${rmIcon('sliders', 14)} Mở Mục Cài Đặt
         </button>
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openAppSettingsModal('appearance')">
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="if (typeof initSettingsPage==='function'){ currentAppSettingsTab='appearance'; } navigateTo('settings')">
           ${rmIcon('palette', 14)} Đổi màu &amp; Dark Mode
         </button>
         <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openEntertainmentGamesTab()">
