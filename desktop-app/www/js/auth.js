@@ -166,6 +166,85 @@ async function handleForgotPassword() {
   }
 }
 
+async function completeFirebaseLoginWithCreds(email, password, rememberMe, errEl, opts = {}) {
+  const { sucEl = null, forceRefreshToken = false, isAfterRegister = false } = opts || {};
+  if (window.firebaseReadyPromise) {
+    await window.firebaseReadyPromise;
+  }
+  if (!firebaseAuth && typeof initFirebaseClient === 'function') {
+    await initFirebaseClient();
+  }
+  if (!firebaseAuth) {
+    const msg = (typeof firebaseInitError !== 'undefined' && firebaseInitError)
+      ? firebaseInitError
+      : 'Hệ thống đang kết nối Firebase, vui lòng thử lại sau vài giây!';
+    if (errEl) { errEl.textContent = msg; errEl.style.display = 'flex'; }
+    return false;
+  }
+
+  const persistence = rememberMe
+    ? firebase.auth.Auth.Persistence.LOCAL
+    : firebase.auth.Auth.Persistence.SESSION;
+  await firebaseAuth.setPersistence(persistence);
+
+  const cred = await firebaseAuth.signInWithEmailAndPassword(email, password);
+  const idToken = await cred.user.getIdToken(Boolean(forceRefreshToken));
+
+  const res = await fetch('/api/auth/verify-token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ idToken, rememberMe })
+  });
+
+  const rawText = await res.text();
+  let data = {};
+  try { data = JSON.parse(rawText); } catch {}
+  if (!res.ok && !data.message) {
+    if (errEl) {
+      errEl.textContent = `Lỗi máy chủ xác thực (HTTP ${res.status}). Kiểm tra cấu hình Firebase Admin trong .env!`;
+      errEl.style.display = 'flex';
+    }
+    return false;
+  }
+
+  if (data.success) {
+    windowPendingVerifyUser = null;
+    localStorage.setItem('rememberLogin', rememberMe ? '1' : '0');
+    currentUser = data.user;
+    if (isAfterRegister && typeof showToast === 'function') {
+      showToast('Đăng ký tài khoản và đăng nhập thành công!', 'success');
+    }
+    await onUserLoggedIn(data.user);
+    return true;
+  } else if (data.code === 'EMAIL_NOT_VERIFIED') {
+    windowPendingVerifyUser = cred.user;
+    if (sucEl) sucEl.style.display = 'none';
+    if (errEl) {
+      errEl.innerHTML = `
+        <div style="display:flex;flex-direction:column;gap:8px;width:100%">
+          <span>${isAfterRegister ? 'Tạo tài khoản thành công! ' : ''}${data.message}</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn-primary btn-sm" onclick="handlePendingVerificationSend()"><i class="fas fa-envelope"></i> Gửi email xác minh</button>
+            <button type="button" class="btn-success btn-sm" onclick="syncMyEmailVerificationStatus().then(ok => { if(ok) location.reload(); })"><i class="fas fa-sync"></i> Đã xác minh — Đăng nhập</button>
+          </div>
+        </div>
+      `;
+      errEl.style.display = 'flex';
+    }
+    return false;
+  } else {
+    if (sucEl && isAfterRegister) {
+      sucEl.textContent = 'Đăng ký thành công! Bạn có thể đăng nhập lại sau.';
+      sucEl.style.display = 'flex';
+    }
+    if (errEl) {
+      errEl.textContent = data.message || 'Đăng nhập thất bại!';
+      errEl.style.display = 'flex';
+    }
+    return false;
+  }
+}
+
 // Đăng nhập (có lưu đăng nhập)
 async function handleLogin() {
   const email = document.getElementById('login-email').value.trim();
@@ -181,70 +260,14 @@ async function handleLogin() {
   }
 
   try {
-    if (window.firebaseReadyPromise) {
-      await window.firebaseReadyPromise;
-    }
-    if (!firebaseAuth && typeof initFirebaseClient === 'function') {
-      await initFirebaseClient();
-    }
-    if (!firebaseAuth) {
-      errEl.textContent = (typeof firebaseInitError !== 'undefined' && firebaseInitError)
-        ? firebaseInitError
-        : 'Hệ thống đang kết nối Firebase, vui lòng thử lại sau vài giây!';
-      errEl.style.display = 'flex'; return;
-    }
-
-    const persistence = rememberMe
-      ? firebase.auth.Auth.Persistence.LOCAL
-      : firebase.auth.Auth.Persistence.SESSION;
-    await firebaseAuth.setPersistence(persistence);
-
-    const cred = await firebaseAuth.signInWithEmailAndPassword(email, password);
-    const idToken = await cred.user.getIdToken();
-
-    const res = await fetch('/api/auth/verify-token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ idToken, rememberMe })
-    });
-
-    const rawText = await res.text();
-    let data = {};
-    try { data = JSON.parse(rawText); } catch {}
-    if (!res.ok && !data.message) {
-      errEl.textContent = `Lỗi máy chủ xác thực (HTTP ${res.status}). Kiểm tra cấu hình Firebase Admin trong .env!`;
-      errEl.style.display = 'flex';
-      return;
-    }
-
-    if (data.success) {
-      windowPendingVerifyUser = null;
-      localStorage.setItem('rememberLogin', rememberMe ? '1' : '0');
-      currentUser = data.user;
-      await onUserLoggedIn(data.user);
-    } else if (data.code === 'EMAIL_NOT_VERIFIED') {
-      windowPendingVerifyUser = cred.user;
-      errEl.innerHTML = `
-        <div style="display:flex;flex-direction:column;gap:8px;width:100%">
-          <span>${data.message}</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <button type="button" class="btn-primary btn-sm" onclick="handlePendingVerificationSend()"><i class="fas fa-envelope"></i> Gửi email xác minh</button>
-            <button type="button" class="btn-success btn-sm" onclick="syncMyEmailVerificationStatus().then(ok => { if(ok) handleLogin(); })"><i class="fas fa-sync"></i> Đã xác minh — Đăng nhập</button>
-          </div>
-        </div>
-      `;
-      errEl.style.display = 'flex';
-    } else {
-      errEl.textContent = data.message || 'Đăng nhập thất bại!';
-      errEl.style.display = 'flex';
-    }
+    await completeFirebaseLoginWithCreds(email, password, rememberMe, errEl);
   } catch (err) {
     errEl.textContent = formatFirebaseAuthError(err);
     errEl.style.display = 'flex';
   }
 }
 
-// Đăng ký học sinh
+// Đăng ký học sinh (tạo xong tự động đăng nhập luôn)
 async function handleRegister() {
   const fullName = document.getElementById('reg-name').value.trim();
   const studentCode = document.getElementById('reg-code').value.trim();
@@ -276,12 +299,23 @@ async function handleRegister() {
     });
     const data = await res.json();
     if (data.success) {
-      sucEl.textContent = 'Đăng ký thành công! Bạn có thể đăng nhập ngay.';
+      sucEl.textContent = 'Đăng ký thành công! Đang tự động đăng nhập...';
       sucEl.style.display = 'flex';
       document.getElementById('reg-name').value = '';
       document.getElementById('reg-code').value = '';
       document.getElementById('reg-email').value = '';
       document.getElementById('reg-password').value = '';
+      try {
+        await completeFirebaseLoginWithCreds(email, password, true, errEl, {
+          sucEl,
+          forceRefreshToken: true,
+          isAfterRegister: true
+        });
+      } catch (loginErr) {
+        sucEl.textContent = 'Đăng ký thành công! Hãy chuyển sang tab Đăng nhập để vào lớp.';
+        errEl.textContent = formatFirebaseAuthError(loginErr);
+        errEl.style.display = 'flex';
+      }
     } else {
       errEl.textContent = data.message;
       errEl.style.display = 'flex';
@@ -292,7 +326,7 @@ async function handleRegister() {
   }
 }
 
-// Đăng ký Giáo viên
+// Đăng ký Giáo viên (tạo xong tự động đăng nhập luôn)
 async function handleTeacherRegister() {
   const fullName = document.getElementById('teacher-name').value.trim();
   const email = document.getElementById('teacher-email').value.trim();
@@ -319,12 +353,23 @@ async function handleTeacherRegister() {
     });
     const data = await res.json();
     if (data.success) {
-      sucEl.textContent = 'Tạo tài khoản Giáo viên thành công! Bạn có thể đăng nhập ngay.';
+      sucEl.textContent = 'Tạo tài khoản Giáo viên thành công! Đang tự động đăng nhập...';
       sucEl.style.display = 'flex';
       document.getElementById('teacher-name').value = '';
       document.getElementById('teacher-email').value = '';
       document.getElementById('teacher-password').value = '';
       document.getElementById('teacher-secret').value = '';
+      try {
+        await completeFirebaseLoginWithCreds(email, password, true, errEl, {
+          sucEl,
+          forceRefreshToken: true,
+          isAfterRegister: true
+        });
+      } catch (loginErr) {
+        sucEl.textContent = 'Tạo tài khoản Giáo viên thành công! Vui lòng đăng nhập.';
+        errEl.textContent = formatFirebaseAuthError(loginErr);
+        errEl.style.display = 'flex';
+      }
     } else {
       errEl.textContent = data.message;
       errEl.style.display = 'flex';
@@ -335,7 +380,7 @@ async function handleTeacherRegister() {
   }
 }
 
-// Đăng ký Admin
+// Đăng ký Admin (tạo xong tự động đăng nhập luôn)
 async function handleAdminRegister() {
   const fullName = document.getElementById('admin-name').value.trim();
   const email = document.getElementById('admin-email').value.trim();
@@ -358,12 +403,23 @@ async function handleAdminRegister() {
     });
     const data = await res.json();
     if (data.success) {
-      sucEl.textContent = 'Tạo tài khoản Admin thành công!';
+      sucEl.textContent = 'Tạo tài khoản Admin thành công! Đang tự động đăng nhập...';
       sucEl.style.display = 'flex';
       document.getElementById('admin-name').value = '';
       document.getElementById('admin-email').value = '';
       document.getElementById('admin-password').value = '';
       document.getElementById('admin-secret').value = '';
+      try {
+        await completeFirebaseLoginWithCreds(email, password, true, errEl, {
+          sucEl,
+          forceRefreshToken: true,
+          isAfterRegister: true
+        });
+      } catch (loginErr) {
+        sucEl.textContent = 'Tạo tài khoản Admin thành công! Vui lòng đăng nhập.';
+        errEl.textContent = formatFirebaseAuthError(loginErr);
+        errEl.style.display = 'flex';
+      }
     } else {
       errEl.textContent = data.message;
       errEl.style.display = 'flex';

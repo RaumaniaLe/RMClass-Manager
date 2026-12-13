@@ -188,10 +188,10 @@ async function checkManualAppUpdate(forceReload = false, targetBox = null) {
     try {
       const res = await window.rmclassDesktop.checkOtaUpdate(true, Boolean(forceReload));
       if (res?.updated === true) {
-        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã cập nhật lên bản mới <strong>v${escapeHtml(res.version || '1.6.1')}</strong>!</div>`);
-        showToast(`Đã cập nhật bản mới v${res.version || '1.6.1'}!`, 'success');
+        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Đã cập nhật lên bản mới <strong>v${escapeHtml(res.version || '1.6.2')}</strong>!</div>`);
+        showToast(`Đã cập nhật bản mới v${res.version || '1.6.2'}!`, 'success');
       } else if (res?.ok && res?.updated === false) {
-        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Bạn đang dùng phiên bản mới nhất (<strong>v${escapeHtml(res.version || '1.6.1')}</strong>).</div>`);
+        setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Bạn đang dùng phiên bản mới nhất (<strong>v${escapeHtml(res.version || '1.6.2')}</strong>).</div>`);
         showToast('Bạn đang dùng bản mới nhất!', 'info');
       } else if (res?.noUrl) {
         setMsg(`<div class="error-msg" style="margin:0">${rmIcon('warning', 15)} Ứng dụng đang chạy bản nội bộ (chưa gắn địa chỉ máy chủ).</div>`);
@@ -211,7 +211,7 @@ async function checkManualAppUpdate(forceReload = false, targetBox = null) {
     const r = await fetch(`/ota/version.json?t=${Date.now()}`, { cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     const data = await r.json();
-    const v = escapeHtml(data.version || '1.6.1');
+    const v = escapeHtml(data.version || '1.6.2');
     setMsg(`<div class="success-msg" style="margin:0">${rmIcon('check', 15)} Máy chủ đang chạy phiên bản mới nhất <strong>V.${v}</strong>. ${forceReload ? 'Đang làm mới giao diện...' : 'Ứng dụng tự động cập nhật trực tiếp từ máy chủ!'}</div>`);
     if (forceReload) {
       if (window.rmclassPake?.forceRefreshFromServer) {
@@ -255,7 +255,7 @@ async function openInstallGuideModal() {
 
     ${isApp ? `
       <div class="success-msg" style="flex-direction:column;align-items:flex-start;gap:4px">
-        <div>${rmIcon('check', 16)} Bạn đang sử dụng <strong>Ứng dụng RMClass Manager (V.${escapeHtml(otaStatus?.activeVersion || '1.6.1')})</strong>.</div>
+        <div>${rmIcon('check', 16)} Bạn đang sử dụng <strong>Ứng dụng RMClass Manager (V.${escapeHtml(otaStatus?.activeVersion || '1.6.2')})</strong>.</div>
         <small>Mỗi lần mở ứng dụng khi có mạng, bạn sẽ tự động nhận được bản mới nhất từ máy chủ mà không cần cài đặt lại.</small>
       </div>
       <div class="install-ota-card">
@@ -368,7 +368,7 @@ async function openInstallGuideModal() {
             </a>
           </div>
           <div class="install-sub-caption tone-green" style="font-size:12px;margin-top:6px">
-            • Phiên bản <strong>V.${escapeHtml(info.version || '1.6.1')}</strong> — Cài đặt 1 chạm, không cần Chrome hay tài khoản lập trình viên.
+            • Phiên bản <strong>V.${escapeHtml(info.version || '1.6.2')}</strong> — Cài đặt 1 chạm, không cần Chrome hay tài khoản lập trình viên.
           </div>
         `;
       } else {
@@ -391,7 +391,7 @@ async function openInstallGuideModal() {
             </a>
           </div>
           <div class="install-sub-caption" style="font-size:12px;margin-top:6px">
-            • Phiên bản <strong>V.${escapeHtml(info.version || '1.6.1')}</strong> — Mở tệp lên là dùng ngay, tự cập nhật khi có mạng.
+            • Phiên bản <strong>V.${escapeHtml(info.version || '1.6.2')}</strong> — Mở tệp lên là dùng ngay, tự cập nhật khi có mạng.
           </div>
         `;
       } else {
@@ -1407,7 +1407,7 @@ function navigateTo(pageName, opts = {}) {
 const DESKTOP_STUDY_QUOTES = [
   { text: 'Học tập không phải là đổ đầy một chiếc bình, mà là thắp sáng một ngọn lửa.', author: 'Góc Học Đường RMClass' },
   { text: 'Mỗi con điểm tích lũy đều là kết quả của sự chăm chỉ đều đặn từng ngày.', author: 'Raumania Class Manager' },
-  { text: 'Cùng bạn bè giữ nề nếp, sẻ chia bài giảng hay và học cùng Trợ lý AI Robert Raumania mỗi ngày!', author: 'V.1.6.1 Tối ưu & AI Web' },
+  { text: 'Cùng bạn bè giữ nề nếp, sẻ chia bài giảng hay và học cùng Trợ lý AI Robert Raumania mỗi ngày!', author: 'V.1.6.2 YouTube & Tối ưu Web' },
   { text: 'Một tập thể lớp vững mạnh bắt đầu từ sự trung thực, tôn trọng và cùng nhau tiến bộ.', author: 'Nội quy lớp học' }
 ];
 
@@ -1838,9 +1838,35 @@ function renderHomeMediaShowcase(triggerFetch = false) {
   }
 
   if (activeTab === 'youtube') {
-    const ytList = typeof cachedEntYoutubeVideos !== 'undefined' && Array.isArray(cachedEntYoutubeVideos) ? cachedEntYoutubeVideos : [];
-    const curYt = ytList.find(v => v.id === homeShowcaseSelectedEntYtId) || ytList[0] || null;
-    const playingNow = Boolean(curYt && homeShowcasePlayingEntYtId === curYt.id);
+    const savedYt = typeof cachedEntYoutubeVideos !== 'undefined' && Array.isArray(cachedEntYoutubeVideos) ? cachedEntYoutubeVideos : [];
+    const searchYt = typeof cachedEntYtSearchResults !== 'undefined' && Array.isArray(cachedEntYtSearchResults) ? cachedEntYtSearchResults : [];
+    const ytPoolMap = new Map();
+    [...searchYt, ...savedYt].forEach(v => {
+      if (v && v.youtubeId && !ytPoolMap.has(v.youtubeId)) ytPoolMap.set(v.youtubeId, v);
+    });
+    const ytList = Array.from(ytPoolMap.values());
+
+    if (!ytList.length && typeof ensureEntYtDefaultFeed === 'function' && typeof entYtSearchInitialized !== 'undefined' && !entYtSearchInitialized) {
+      ensureEntYtDefaultFeed().then(() => {
+        if (document.getElementById('page-home')?.classList.contains('active')) renderHomeMediaShowcase(false);
+      });
+    }
+
+    const curYt = ytList.find(v => v.id === homeShowcaseSelectedEntYtId || v.youtubeId === homeShowcaseSelectedEntYtId) || ytList[0] || null;
+    const playingNow = Boolean(curYt && (homeShowcasePlayingEntYtId === curYt.id || homeShowcasePlayingEntYtId === curYt.youtubeId));
+    const hsQuery = typeof entYtSearchQuery !== 'undefined' ? entYtSearchQuery : '';
+
+    const searchStripHtml = `
+      <div class="home-showcase-yt-bar">
+        <input type="text" id="home-showcase-yt-query" class="form-input" style="flex:1;min-width:160px;padding:6px 10px;font-size:12.5px"
+          placeholder="Tìm kiếm YouTube ngay tại đây hoặc dán link..." value="${escapeHtml(hsQuery)}"
+          onkeydown="if(event.key==='Enter') runHomeShowcaseYtSearch()"/>
+        <button type="button" class="btn-primary btn-sm" style="background:#EF4444;border:none;padding:6px 11px" onclick="runHomeShowcaseYtSearch()">
+          <i class="fas fa-search"></i> Tìm / Phát
+        </button>
+      </div>
+    `;
+
     const ytBodyHtml = curYt ? `
       <div class="home-showcase-video-split">
         <div class="home-showcase-stage">
@@ -1852,29 +1878,29 @@ function renderHomeMediaShowcase(triggerFetch = false) {
                 allowfullscreen></iframe>
             </div>
           ` : `
-            <div class="home-showcase-thumb-wrap" onclick="selectHomeShowcaseEntYt('${escapeHtml(curYt.id)}', true)">
+            <div class="home-showcase-thumb-wrap" onclick="selectHomeShowcaseEntYt('${escapeHtml(curYt.youtubeId)}', true)">
               <img src="https://i.ytimg.com/vi/${escapeHtml(curYt.youtubeId)}/hqdefault.jpg" alt="${escapeHtml(curYt.title)}" loading="lazy" decoding="async"/>
               <div class="home-showcase-thumb-overlay">
                 <span class="home-showcase-play-btn" style="background:#EF4444"><i class="fab fa-youtube"></i></span>
                 <div class="home-showcase-thumb-title">${escapeHtml(curYt.title)}</div>
-                <div class="home-showcase-thumb-sub">${escapeHtml(curYt.category || 'YouTube Giải Trí')} • Bấm để phát ngay</div>
+                <div class="home-showcase-thumb-sub">${escapeHtml(curYt.channelOrAuthor || curYt.category || 'YouTube')} • Bấm để phát ngay</div>
               </div>
             </div>
           `}
         </div>
         <div class="home-showcase-list">
-          ${ytList.slice(0, 5).map(v => `
-            <button type="button" class="home-showcase-list-item ${curYt.id === v.id ? 'active' : ''}" onclick="selectHomeShowcaseEntYt('${escapeHtml(v.id)}', false)">
+          ${ytList.slice(0, 6).map(v => `
+            <button type="button" class="home-showcase-list-item ${curYt.youtubeId === v.youtubeId ? 'active' : ''}" onclick="selectHomeShowcaseEntYt('${escapeHtml(v.youtubeId)}', true)">
               <span><i class="fab fa-youtube" style="color:#EF4444"></i> ${escapeHtml(v.title)}</span>
-              <small class="text-muted">${escapeHtml(v.category || '')}</small>
+              <small class="text-muted">${escapeHtml(v.durationText || v.channelOrAuthor || v.category || '')}</small>
             </button>
           `).join('')}
         </div>
       </div>
     ` : `
-      <div class="empty-state" style="padding:26px 12px">
+      <div class="empty-state" style="padding:22px 12px">
         ${rmIconBadge('videos', 'coral', 26)}
-        <p style="margin-bottom:10px">Xem <strong>YouTube Giải Trí</strong> trực tiếp hoặc chia sẻ link YouTube yêu thích cùng cả lớp!</p>
+        <p style="margin-bottom:10px">${typeof entYtSearchLoading !== 'undefined' && entYtSearchLoading ? 'Đang tìm video YouTube...' : 'Nhập từ khóa vào ô tìm kiếm phía trên hoặc mở Góc YouTube Giải Trí đầy đủ!'}</p>
         <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
           <button type="button" class="btn-primary btn-sm" style="background:#EF4444;border:none" onclick="openEntertainmentYoutubeTab()"><i class="fab fa-youtube"></i> Mở YouTube Giải Trí</button>
           <button type="button" class="btn-secondary btn-sm" onclick="if(typeof openAddEntYoutubeModal==='function') openAddEntYoutubeModal()">+ Chia sẻ Video YouTube</button>
@@ -1884,9 +1910,10 @@ function renderHomeMediaShowcase(triggerFetch = false) {
     wrap.innerHTML = `
       <div class="home-showcase-card">
         ${headerHtml}
+        ${searchStripHtml}
         ${ytBodyHtml}
         <div class="home-showcase-foot">
-          <span class="text-muted" style="font-size:12px">Dán mọi link YouTube &amp; xem không rời trang</span>
+          <span class="text-muted" style="font-size:12px">Tìm kiếm &amp; xem YouTube trực tiếp ngay Trang chủ</span>
           <button type="button" class="btn-secondary btn-sm" onclick="openEntertainmentYoutubeTab()">Mở Góc YouTube Đầy Đủ →</button>
         </div>
       </div>
@@ -1960,39 +1987,77 @@ function renderHomeMediaShowcase(triggerFetch = false) {
   `;
 }
 
+async function runHomeShowcaseYtSearch() {
+  const q = document.getElementById('home-showcase-yt-query')?.value.trim() || '';
+  if (!q) {
+    if (typeof searchEntYoutubeInApp === 'function') {
+      await searchEntYoutubeInApp('thịnh hành youtube việt nam', { silent: true });
+      homeShowcaseSelectedEntYtId = '';
+      renderHomeMediaShowcase(false);
+    }
+    return;
+  }
+  const parsed = typeof parseClientYouTubeSource === 'function' ? parseClientYouTubeSource(q) : null;
+  if (parsed && parsed.kind === 'video') {
+    if (typeof pauseMusicBeforeYoutubePlay === 'function') pauseMusicBeforeYoutubePlay();
+    if (typeof cachedEntYtSearchResults !== 'undefined') {
+      cachedEntYtSearchResults = [
+        {
+          id: `ytsearch_${parsed.youtubeId}`,
+          youtubeId: parsed.youtubeId,
+          title: 'Video YouTube theo link nhanh',
+          channelOrAuthor: 'YouTube',
+          youtubeUrl: `https://www.youtube.com/watch?v=${parsed.youtubeId}`
+        },
+        ...cachedEntYtSearchResults.filter(x => x.youtubeId !== parsed.youtubeId)
+      ];
+    }
+    homeShowcaseSelectedEntYtId = parsed.youtubeId;
+    homeShowcasePlayingEntYtId = parsed.youtubeId;
+    renderHomeMediaShowcase(false);
+    return;
+  }
+  if (typeof searchEntYoutubeInApp === 'function') {
+    await searchEntYoutubeInApp(q, { silent: true });
+    homeShowcaseSelectedEntYtId = '';
+    homeShowcasePlayingEntYtId = '';
+    renderHomeMediaShowcase(false);
+  }
+}
+
 function renderReleaseBanner() {
   const el = document.getElementById('release-announcement-banner');
   if (!el || !currentUser) return;
-  if (localStorage.getItem('release_1_6_1_banner_hidden') === '1') {
+  if (localStorage.getItem('release_1_6_2_banner_hidden') === '1') {
     el.innerHTML = '';
     return;
   }
   const appBadge = isRunningAsApp()
-    ? `${rmIcon('laptop', 13)} RMClass App V.1.6.1 (Bundled + OTA)`
-    : `${rmIcon('potato', 13)} OPTIMIZATION PATCH • V.1.6.1`;
+    ? `${rmIcon('laptop', 13)} RMClass App V.1.6.2 (Bundled + OTA)`
+    : `${rmIcon('videos', 13)} YOUTUBE & DARK MODE • V.1.6.2`;
 
   el.innerHTML = `
     <div class="release-banner-card">
       <div class="release-banner-top">
         <span class="release-banner-badge">${appBadge}</span>
-        <button type="button" class="release-banner-dismiss" onclick="dismissReleaseBanner()"><i class="fas fa-times"></i> Ẩn thông báo</button>
+        <button type="button" class="release-banner-dismiss" onclick="localStorage.setItem('release_1_6_2_banner_hidden','1'); renderReleaseBanner();"><i class="fas fa-times"></i> Ẩn thông báo</button>
       </div>
-      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Release 1.6.1 — Tối Ưu RAM Toàn Diện, Chế Độ Potato Machine, Tùy Chỉnh Giao Diện &amp; Nâng Cấp 13 Minigame!</h3>
+      <h3><img src="/icons/icon-192.png" alt="RMClass" class="rm-logo-img rm-logo-sm" style="margin-right:6px"/> Release 1.6.2 — Khu Xem &amp; Tìm Kiếm YouTube Trực Tiếp, Studio Tự Kéo Thả Bố Cục &amp; Dark Mode Chuẩn!</h3>
       <p>
-        Tăng tốc và giảm tiêu hao RAM đáng kể nhờ tự động dọn trang ẩn &amp; ngắt listener nền, thêm mục <strong>Cài đặt (Potato Machine + Đổi Màu + Dark Mode + Bố cục)</strong>, bổ sung hàng loạt câu hỏi mới cho cả 13 Minigame và giữ nguyên <strong>Robert Raumania AI</strong>!
+        Nâng cấp toàn diện mục <strong>Giải trí → YouTube</strong> cho phép tìm kiếm &amp; phát video/playlist YouTube ngay trong web, bổ sung <strong>8 bố cục + Studio tự thiết kế khối Trang chủ</strong>, tự đăng nhập ngay sau khi đăng ký, giữ nguyên hình nền khi đổi giao diện và sửa triệt để <strong>Dark Mode</strong>!
       </p>
       <div class="release-banner-actions">
-        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="navigateTo('settings')">
-          ${rmIcon('sliders', 14)} Mở Mục Cài Đặt
+        <button type="button" class="btn-sm" style="background:#FFF8E1;color:#1A233A;font-weight:800;border:none;padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openEntertainmentYoutubeTab()">
+          <i class="fab fa-youtube" style="color:#EF4444"></i> Thử YouTube Ngay
         </button>
-        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="if (typeof initSettingsPage==='function'){ currentAppSettingsTab='appearance'; } navigateTo('settings')">
-          ${rmIcon('palette', 14)} Đổi màu &amp; Dark Mode
+        <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="if (typeof initSettingsPage==='function'){ initSettingsPage('layout'); } navigateTo('settings')">
+          ${rmIcon('layout', 14)} Tự Thiết Kế Bố Cục
         </button>
         <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openEntertainmentGamesTab()">
-          ${rmIcon('games', 14)} Thử Minigame Mới
+          ${rmIcon('games', 14)} Chơi Minigame
         </button>
         <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.22);color:white;font-weight:700;border:1px solid rgba(255,255,255,0.4);padding:8px 14px;border-radius:8px;cursor:pointer" onclick="openTermsModal('all')">
-          ${rmIcon('file', 14)} Điều khoản 1.6.1
+          ${rmIcon('file', 14)} Điều khoản 1.6.2
         </button>
       </div>
     </div>
@@ -2861,21 +2926,29 @@ function getWallpaperBackgroundCss(wpVal) {
   return '';
 }
 
-function applyPersonalWallpaper(userObj = currentUser) {
+function applyPersonalWallpaper(userOrUrl = currentUser, optDim = null) {
   const layer = document.getElementById('app-personal-wallpaper');
   if (!layer || !document.body) return;
   const prefs = typeof readUiPreferences === 'function' ? readUiPreferences() : null;
   const wpBlocked = Boolean(prefs && (prefs.disableWallpapers || prefs.potatoTier === 'potato-ultra'));
-  const wpVal = String(userObj?.wallpaper || '').trim();
+
+  const isStringArg = typeof userOrUrl === 'string';
+  const userObj = isStringArg ? (typeof currentUser !== 'undefined' ? currentUser : null) : userOrUrl;
+  const fallbackWp = (!isStringArg && userObj?.uid && typeof allUsers !== 'undefined')
+    ? allUsers[userObj.uid]?.wallpaper
+    : '';
+  const wpVal = String(isStringArg ? userOrUrl : (userObj?.wallpaper || fallbackWp || '')).trim();
   const cssBg = wpBlocked ? '' : getWallpaperBackgroundCss(wpVal);
-  if (!userObj || !cssBg) {
+  if ((!isStringArg && !userObj) || !cssBg) {
     layer.classList.add('hidden');
     layer.style.backgroundImage = '';
     layer.style.removeProperty('--wp-dim');
     document.body.classList.remove('has-personal-wallpaper');
     return;
   }
-  const rawDim = typeof userObj.wallpaperDim === 'number' ? userObj.wallpaperDim : 28;
+  const rawDim = typeof optDim === 'number'
+    ? optDim
+    : (typeof userObj?.wallpaperDim === 'number' ? userObj.wallpaperDim : 28);
   const clamped = Math.max(0, Math.min(75, Number(rawDim)));
   layer.style.backgroundImage = cssBg;
   layer.style.setProperty('--wp-dim', String((clamped / 100).toFixed(2)));
@@ -3220,7 +3293,7 @@ async function openAccountSettings(initialTab = 'avatar') {
     <div class="acct-sec-card acct-sec-ota" style="margin-bottom:0">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
         <div class="acct-sec-title indigo" style="margin-bottom:0">${rmIcon('sync', 15)} Cập Nhật Ứng Dụng &amp; Chế Độ Offline</div>
-        <span class="version-pill-dark">V.1.6.1</span>
+        <span class="version-pill-dark">V.1.6.2</span>
       </div>
       <p class="text-muted" style="margin:0 0 10px;font-size:12px">
         Kiểm tra phiên bản mới nhất từ máy chủ hoặc bật lưu tạm dữ liệu để vẫn xem được bảng điểm khi mất mạng.
@@ -3682,7 +3755,7 @@ function openTermsModal(section = 'all') {
   const privacySectionHtml = `
     <div class="legal-doc-box legal-doc-privacy">
       <h4><i class="fas fa-user-shield"></i> PHẦN I — CHÍNH SÁCH RIÊNG TƯ (PRIVACY POLICY)</h4>
-      <p class="legal-doc-lead">Chính sách cập nhật theo bản <strong>V.1.6.1</strong> nhằm giải thích rõ cách <strong>RMClass Manager</strong> thu thập, lưu trữ Offline (tách biệt vào AppData trên Desktop App), cập nhật OTA và bảo vệ dữ liệu cá nhân trong phạm vi lớp học.</p>
+      <p class="legal-doc-lead">Chính sách cập nhật theo bản <strong>V.1.6.2</strong> nhằm giải thích rõ cách <strong>RMClass Manager</strong> thu thập, lưu trữ Offline (tách biệt vào AppData trên Desktop App), cập nhật OTA và bảo vệ dữ liệu cá nhân trong phạm vi lớp học.</p>
       <ol style="padding-left:18px;display:flex;flex-direction:column;gap:7px;font-size:12.5px;line-height:1.6">
         <li><strong>Phạm vi thu thập thông tin:</strong> Hệ thống chỉ lưu trữ các thông tin phục vụ quản lý lớp học nội bộ, bao gồm: họ tên, email, mã học sinh, biệt danh, ảnh đại diện/khẩu hiệu, lớp học, tổ nhóm, chức vụ ban cán sự, điểm học tập, điểm trật tự, sơ đồ lớp, tin nhắn chat theo lớp, bài viết diễn đàn, video bài giảng YouTube/nhạc cộng đồng chia sẻ và lịch sử 13 minigame học đường.</li>
         <li><strong>Dữ liệu kỹ thuật &amp; Nhật ký bảo mật:</strong> Để bảo vệ tài khoản và chống truy cập trái phép, máy chủ ghi nhận tối đa 15 lần đăng nhập/thu hồi phiên gần nhất (<code>securityHistory</code>), địa chỉ IP kiểm tra bảo mật 3 lớp (<code>securityLogs</code>) và nhật ký quản trị (<code>adminAuditLogs</code>). Hệ thống không thu thập vị trí GPS, danh bạ hay micro/camera.</li>
@@ -3730,7 +3803,7 @@ function openTermsModal(section = 'all') {
         <button type="button" class="subject-pill ${activeLegalTab === 'privacy' ? 'active' : ''}" onclick="setTermsModalTab('privacy')">${rmIcon('lock', 13)} Chính sách Riêng tư (8 điều)</button>
         <button type="button" class="subject-pill ${activeLegalTab === 'terms' ? 'active' : ''}" onclick="setTermsModalTab('terms')">${rmIcon('file', 13)} Điều khoản Dịch vụ (10 điều)</button>
       </div>
-      <span class="version-pill-dark">V.1.6.1</span>
+      <span class="version-pill-dark">V.1.6.2</span>
     </div>
     <div style="max-height:60vh;overflow-y:auto;padding-right:6px">
       ${shownHtml}
@@ -3958,6 +4031,12 @@ function quickFixHardReset() {
 
 // ===== UPDATE LOG KÈM CHỦ ĐỀ (ĐẦY ĐỦ TỪ LÚC BẮT ĐẦU DỰ ÁN) =====
 const DEFAULT_UPDATE_LOGS = [
+  {
+    version: 'Release 1.6.2 (YouTube Theater, Custom Layout Studio & Dark Mode Complete)',
+    topic: 'Tìm kiếm & xem YouTube trực tiếp trong Giải trí, 8 bố cục + Studio tự thiết kế, Dark Mode hoàn chỉnh & Tự đăng nhập sau đăng ký',
+    date: '13/12/2026',
+    changes: '• Bổ sung khu vực YouTube Giải Trí đầy đủ (/api/entertainment/youtube/search): tìm kiếm video YouTube trực tiếp không cần rời web, gợi ý 6 chủ đề khám phá nhanh, hỗ trợ Video/Shorts/Playlist, trình phát 2 cột kèm Danh sách tiếp theo, chế độ Rạp phim (Theater Wide), lưu video về kho lớp và tích hợp tìm nhanh ngay trên Khung Media Trang chủ.\n• Mở rộng Cài đặt Bố cục lên 8 mẫu gợi ý SVG kèm Studio Tự Thiết Kế Trang Chủ (kéo-thả đổi vị trí, đổi số cột/chiều cao x2 và ẩn/hiện 5 khối độc lập).\n• Khắc phục toàn diện Dark Mode cho Hộp thoại Tài khoản, Chat lớp, Sơ đồ chỗ ngồi, Bảng Admin, Bảng điểm, Bảng thông báo, Ô Long MX và các thanh tab chuyển mục.\n• Sửa triệt để lỗi mất Wallpaper cá nhân khi đổi giao diện/Dark Mode và bổ sung tự động đăng nhập ngay sau khi đăng ký tài khoản mới.'
+  },
   {
     version: 'Release 1.6.1 (Optimization, Potato Mode & Custom UI Patch)',
     topic: 'Tối ưu Web giảm ăn RAM, thêm Cài đặt & Potato Machine cho máy yếu, Tùy chỉnh Màu/Bố cục & Mở rộng Minigame',
@@ -4213,7 +4292,7 @@ function openAddUpdateLogModal() {
     <div class="form-row">
       <div class="form-group">
         <label>Phiên bản *</label>
-        <input type="text" id="ul-version" class="form-input" value="V.1.6.1" placeholder="VD: V.1.6.1"/>
+        <input type="text" id="ul-version" class="form-input" value="V.1.6.2" placeholder="VD: V.1.6.2"/>
       </div>
       <div class="form-group">
         <label>Chủ đề cập nhật *</label>

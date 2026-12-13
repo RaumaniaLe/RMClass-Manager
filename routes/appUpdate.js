@@ -42,7 +42,7 @@ function collectDirEntries(dir, relPrefix = '', skipNames = new Set()) {
 }
 
 function buildOtaPackage() {
-  let pkg = { version: '1.6.1' };
+  let pkg = { version: '1.6.2' };
   try {
     pkg = JSON.parse(fs.readFileSync(PKG_PATH, 'utf8'));
   } catch {}
@@ -54,7 +54,7 @@ function buildOtaPackage() {
   }
 
   const hash = crypto.createHash('sha256');
-  hash.update(String(pkg.version || '1.6.1') + '\n');
+  hash.update(String(pkg.version || '1.6.2') + '\n');
   for (const f of files) {
     hash.update(`${f.path}:${f.encoding}:${f.size}\n`);
     hash.update(f.content);
@@ -63,15 +63,15 @@ function buildOtaPackage() {
   const bundleSha256 = hash.digest('hex');
 
   const manifest = {
-    version: pkg.version || '1.6.1',
-    releaseName: `RMClass Manager V.${pkg.version || '1.6.1'}`,
+    version: pkg.version || '1.6.2',
+    releaseName: `RMClass Manager V.${pkg.version || '1.6.2'}`,
     releaseDate: '2026-12-13',
     minDesktopVersion: '1.5.0',
     mode: 'pake-android-and-desktop-no-sw',
     fileCount: files.length,
     bundleSha256,
     bundleUrl: '/ota/web-bundle.json',
-    notes: '1.6.1 Optimization Patch: Tối ưu RAM toàn diện (tự dọn listener & DOM trang ẩn, bỏ blur GPU nặng), thêm mục Cài đặt với Potato Machine cho máy yếu, tùy chỉnh Màu sắc/Dark Mode/Bố cục và mở rộng câu hỏi cho cả 13 Minigame.'
+    notes: '1.6.2 Release: Khu xem & tìm kiếm YouTube trực tiếp trong Giải trí, Studio Tự Thiết Kế Bố Cục Trang Chủ, hoàn chỉnh Dark Mode toàn web, giữ Wallpaper khi đổi UI và tự đăng nhập ngay sau khi đăng ký.'
   };
 
   const data = {

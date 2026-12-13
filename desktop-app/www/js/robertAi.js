@@ -1,4 +1,4 @@
-// robertAi.js — Trợ lý AI học tập & Hỗ trợ Web "Robert Raumania" (V.1.6.1)
+// robertAi.js — Trợ lý AI học tập & Hỗ trợ Web "Robert Raumania" (V.1.6.2)
 
 let robertAiOpen = false;
 let robertAiWide = false;
@@ -18,7 +18,7 @@ let robertAiMessages = [
     role: 'assistant',
     mode: 'auto',
     text:
-      'Xin chào! Mình là **Robert Raumania** 🤖 — trợ lý học tập và hướng dẫn sử dụng **RMClass Manager V.1.6.1**.\n\n' +
+      'Xin chào! Mình là **Robert Raumania** 🤖 — trợ lý học tập và hướng dẫn sử dụng **RMClass Manager V.1.6.2**.\n\n' +
       'Mình có thể giúp bạn:\n' +
       '• **Giải bài tập từng bước** nhiều môn (nhập đề bài hoặc đính kèm ảnh chụp / dán ảnh `Ctrl+V`).\n' +
       '• **Kiểm tra & soi lỗi sai** trong bài làm của bạn (chỉ rõ sai ở bước nào, vì sao sai và sửa lại cho đúng).\n' +
@@ -291,7 +291,7 @@ function renderRobertAiDrawerBody() {
     ${!currentUser ? `
       <div class="robert-guest-box">
         <div style="margin-bottom:8px">${rmIconBadge('robot', 'blue', 26)}</div>
-        <h4 style="margin:0 0 6px;color:var(--primary-dark)">Trợ lý AI Robert Raumania (V.1.6.1)</h4>
+        <h4 style="margin:0 0 6px;color:var(--primary-dark)">Trợ lý AI Robert Raumania (V.1.6.2)</h4>
         <p class="text-muted" style="font-size:12.5px;line-height:1.5;margin-bottom:12px">
           Hỗ trợ giải bài tập nhiều môn, kiểm tra lỗi sai từng bước từ chữ hoặc ảnh chụp, và hướng dẫn sử dụng toàn bộ tính năng Web RMClass Manager.
         </p>
@@ -468,7 +468,7 @@ function openRobertAiGuideModal() {
   ` : '';
 
   openModal(`
-    <div class="modal-title">${rmIcon('robot', 20)} Hướng Dẫn Sử Dụng AI Robert Raumania (V.1.6.1)</div>
+    <div class="modal-title">${rmIcon('robot', 20)} Hướng Dẫn Sử Dụng AI Robert Raumania (V.1.6.2)</div>
     <div style="max-height:66vh;overflow-y:auto;padding-right:4px">
       <div class="legal-doc-box legal-doc-terms" style="margin-bottom:12px">
         <div style="font-weight:800;margin-bottom:6px">1. Ba chế độ hỗ trợ chính</div>

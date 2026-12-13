@@ -1,4 +1,4 @@
-// appSettings.js — Mục Cài đặt Người dùng (Settings Page & Modal): Hồ sơ, Potato Machine, Giao diện, Bố cục & Hệ thống (V.1.6.1)
+// appSettings.js — Mục Cài đặt Người dùng (Settings Page & Modal): Hồ sơ, Potato Machine, Giao diện, Bố cục & Hệ thống (V.1.6.2)
 
 const RM_UI_PREFS_KEY = 'rm_ui_prefs_v1';
 
@@ -303,7 +303,15 @@ function applyUiPreferences(prefsInput = null) {
   }
 
   if (typeof applyPersonalWallpaper === 'function' && typeof currentUser !== 'undefined') {
-    applyPersonalWallpaper(currentUser?.wallpaper || null, currentUser?.wallpaperDim);
+    if (typeof window !== 'undefined' && window.__rmRevertWallpaperOnModalClose && typeof selectedSettingsWallpaper !== 'undefined') {
+      applyPersonalWallpaper({
+        ...(currentUser || {}),
+        wallpaper: selectedSettingsWallpaper,
+        wallpaperDim: typeof selectedSettingsWallpaperDim === 'number' ? selectedSettingsWallpaperDim : currentUser?.wallpaperDim
+      });
+    } else {
+      applyPersonalWallpaper(currentUser);
+    }
   }
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
@@ -938,7 +946,7 @@ function buildSystemToolsTabHtml() {
         </button>
         <button type="button" class="rm-settings-action-tile" onclick="openRobertAiDrawer('web')">
           ${typeof rmIconBadge === 'function' ? rmIconBadge('robot', 'blue', 22) : ''}
-          <div><strong>Hỏi Trợ lý AI Robert</strong><span>Hỏi cách sử dụng mọi tính năng trên RMClass V.1.6.1</span></div>
+          <div><strong>Hỏi Trợ lý AI Robert</strong><span>Hỏi cách sử dụng mọi tính năng trên RMClass V.1.6.2</span></div>
         </button>
         ${isApp ? '' : `
           <button type="button" class="rm-settings-action-tile hide-when-installed-app" onclick="openInstallGuideModal()">
@@ -948,7 +956,7 @@ function buildSystemToolsTabHtml() {
         `}
         <button type="button" class="rm-settings-action-tile" onclick="openTermsModal('all')">
           ${typeof rmIconBadge === 'function' ? rmIconBadge('file', 'green', 22) : ''}
-          <div><strong>Chính sách &amp; Điều khoản</strong><span>Xem quy định riêng tư &amp; sử dụng dịch vụ V.1.6.1</span></div>
+          <div><strong>Chính sách &amp; Điều khoản</strong><span>Xem quy định riêng tư &amp; sử dụng dịch vụ V.1.6.2</span></div>
         </button>
         <button type="button" class="rm-settings-action-tile" onclick="resetAllUiPrefs()">
           ${typeof rmIconBadge === 'function' ? rmIconBadge('refresh', 'amber', 22) : ''}
@@ -1373,7 +1381,7 @@ function renderAppSettingsModalContent() {
 
   openModal(`
     <div id="rm-settings-modal-root">
-      <div class="modal-title">${typeof rmIcon === 'function' ? rmIcon('sliders', 20) : ''} Cài Đặt Người Dùng &amp; Tối Ưu RAM (V.1.6.1)</div>
+      <div class="modal-title">${typeof rmIcon === 'function' ? rmIcon('sliders', 20) : ''} Cài Đặt Người Dùng &amp; Tối Ưu RAM (V.1.6.2)</div>
       <div class="admin-tabs" style="margin-bottom:14px">
         <button type="button" class="admin-tab ${currentModalSettingsTab === 'potato' ? 'active' : ''}" onclick="switchAppSettingsTab('potato')">
           ${typeof rmIcon === 'function' ? rmIcon('potato', 14) : ''} Potato &amp; RAM

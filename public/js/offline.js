@@ -30,7 +30,7 @@ function buildAppDataPayload() {
   } catch {}
   return {
     schemaVersion: 1,
-    appVersion: '1.6.1',
+    appVersion: '1.6.2',
     config: readOfflineConfig(),
     lastUserUid,
     snapshots,
@@ -569,7 +569,7 @@ async function openOfflineConfigModal() {
       : 'Bản đóng gói sẵn trong App';
 
   openModal(`
-    <div class="modal-title">${rmIcon('offline', 20)} Cấu Hình Chạy Offline &amp; Lưu Tạm (V.1.6.1)</div>
+    <div class="modal-title">${rmIcon('offline', 20)} Cấu Hình Chạy Offline &amp; Lưu Tạm (V.1.6.2)</div>
     <p class="text-muted" style="margin-bottom:12px">
       Bật tính năng này để vẫn mở xem lại Bảng điểm, Sơ đồ lớp, Điểm trật tự và nghe nhạc ngay cả khi mất mạng Wi-Fi / 4G.
     </p>
@@ -604,7 +604,7 @@ async function openOfflineConfigModal() {
           ${rmIcon('laptop', 15)} Kiểm Tra Bản Mới &amp; Bảo Vệ Dữ Liệu (Desktop App)
         </div>
         <div style="font-size:12.5px;line-height:1.55">
-          • Phiên bản ứng dụng: <strong>v${escapeHtml(otaInfo?.activeVersion || '1.6.1')}</strong> (${escapeHtml(sourceLabel)})<br/>
+          • Phiên bản ứng dụng: <strong>v${escapeHtml(otaInfo?.activeVersion || '1.6.2')}</strong> (${escapeHtml(sourceLabel)})<br/>
           • Bộ nhớ Offline an toàn đã tách riêng khỏi trình duyệt nhúng.
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">

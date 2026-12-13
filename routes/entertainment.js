@@ -1415,6 +1415,269 @@ function parseYouTubeEntUrl(rawUrl) {
   };
 }
 
+const YT_SEARCH_CACHE = new Map();
+const YT_SEARCH_CACHE_TTL_MS = 10 * 60 * 1000;
+
+function readYtText(obj) {
+  if (!obj) return '';
+  if (typeof obj === 'string') return obj;
+  if (typeof obj.simpleText === 'string') return obj.simpleText;
+  if (typeof obj.content === 'string') return obj.content;
+  if (Array.isArray(obj.runs)) return obj.runs.map(r => (r && r.text) || '').join('');
+  return '';
+}
+
+function extractYtVideosFromInitialData(root, limit = 18) {
+  const out = [];
+  const seen = new Set();
+  if (!root || typeof root !== 'object') return out;
+  const stack = [root];
+
+  while (stack.length && out.length < limit) {
+    const cur = stack.pop();
+    if (!cur || typeof cur !== 'object') continue;
+
+    if (Array.isArray(cur)) {
+      for (let i = cur.length - 1; i >= 0; i--) {
+        if (cur[i] && typeof cur[i] === 'object') stack.push(cur[i]);
+      }
+      continue;
+    }
+
+    const vr = cur.videoRenderer || cur.compactVideoRenderer || cur.gridVideoRenderer;
+    if (vr && typeof vr.videoId === 'string' && /^[a-zA-Z0-9_-]{6,20}$/.test(vr.videoId)) {
+      const id = vr.videoId;
+      if (!seen.has(id)) {
+        const title = readYtText(vr.title).trim();
+        if (title) {
+          seen.add(id);
+          out.push({
+            id: `ytsearch_${id}`,
+            youtubeId: id,
+            title,
+            channelOrAuthor: readYtText(vr.ownerText || vr.shortBylineText || vr.longBylineText).trim() || 'YouTube',
+            durationText: readYtText(vr.lengthText).trim(),
+            viewCountText: readYtText(vr.shortViewCountText || vr.viewCountText).trim(),
+            publishedText: readYtText(vr.publishedTimeText).trim(),
+            thumbnailUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+            youtubeUrl: `https://www.youtube.com/watch?v=${id}`,
+            source: 'youtube-search'
+          });
+          if (out.length >= limit) break;
+        }
+      }
+    }
+
+    const lk = cur.lockupViewModel;
+    if (lk && typeof lk.contentId === 'string' && /^[a-zA-Z0-9_-]{6,20}$/.test(lk.contentId) &&
+        (!lk.contentType || String(lk.contentType).includes('VIDEO'))) {
+      const id = lk.contentId;
+      if (!seen.has(id)) {
+        const metaVm = lk.metadata?.lockupMetadataViewModel;
+        const title = readYtText(metaVm?.title).trim();
+        if (title) {
+          seen.add(id);
+          const rows = metaVm?.metadata?.contentMetadataViewModel?.metadataRows || [];
+          const rowTexts = rows.map(r => (r?.metadataParts || []).map(p => readYtText(p?.text)).filter(Boolean).join(' • ')).filter(Boolean);
+          out.push({
+            id: `ytsearch_${id}`,
+            youtubeId: id,
+            title,
+            channelOrAuthor: rowTexts[0] || 'YouTube',
+            durationText: '',
+            viewCountText: rowTexts[1] || '',
+            publishedText: '',
+            thumbnailUrl: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+            youtubeUrl: `https://www.youtube.com/watch?v=${id}`,
+            source: 'youtube-search'
+          });
+          if (out.length >= limit) break;
+        }
+      }
+    }
+
+    const keys = Object.keys(cur);
+    for (let i = keys.length - 1; i >= 0; i--) {
+      const val = cur[keys[i]];
+      if (val && typeof val === 'object') stack.push(val);
+    }
+  }
+  return out;
+}
+
+function extractYtInitialDataFromHtml(html) {
+  const markers = ['var ytInitialData = ', 'window["ytInitialData"] = ', 'ytInitialData = '];
+  for (const marker of markers) {
+    const idx = html.indexOf(marker);
+    if (idx === -1) continue;
+    const start = html.indexOf('{', idx + marker.length);
+    if (start === -1) continue;
+    let depth = 0, inStr = false, esc = false;
+    for (let i = start; i < html.length; i++) {
+      const ch = html[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (ch === '\\') esc = true;
+        else if (ch === '"') inStr = false;
+      } else {
+        if (ch === '"') inStr = true;
+        else if (ch === '{') depth++;
+        else if (ch === '}') {
+          depth--;
+          if (depth === 0) {
+            return JSON.parse(html.slice(start, i + 1));
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+async function fetchYouTubeSearchResults(rawQuery, limit = 18) {
+  const q = String(rawQuery || '').trim().slice(0, 100) || 'nhạc lofi chill học bài việt nam';
+  const cacheKey = q.toLowerCase();
+  const cached = YT_SEARCH_CACHE.get(cacheKey);
+  if (cached && (Date.now() - cached.ts) < YT_SEARCH_CACHE_TTL_MS) {
+    return { videos: cached.videos, source: 'youtube-cache' };
+  }
+
+  let videos = [];
+  const fetchFn = typeof fetch === 'function' ? fetch : null;
+  if (fetchFn) {
+    const apiKey = (process.env.YOUTUBE_API_KEY || '').trim();
+    if (apiKey) {
+      try {
+        const apiUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&safeSearch=strict&maxResults=${limit}&q=${encodeURIComponent(q)}&key=${encodeURIComponent(apiKey)}`;
+        const r = await fetchFn(apiUrl, { signal: AbortSignal.timeout(7000) });
+        if (r.ok) {
+          const d = await r.json();
+          videos = (d.items || []).filter(it => it?.id?.videoId).map(it => ({
+            id: `ytsearch_${it.id.videoId}`,
+            youtubeId: it.id.videoId,
+            title: it.snippet?.title || 'YouTube Video',
+            channelOrAuthor: it.snippet?.channelTitle || 'YouTube',
+            durationText: '',
+            viewCountText: '',
+            publishedText: '',
+            thumbnailUrl: it.snippet?.thumbnails?.high?.url || `https://i.ytimg.com/vi/${it.id.videoId}/hqdefault.jpg`,
+            youtubeUrl: `https://www.youtube.com/watch?v=${it.id.videoId}`,
+            source: 'youtube-api'
+          }));
+        }
+      } catch {}
+    }
+
+    if (!videos.length) {
+      try {
+        const r = await fetchFn('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8'
+          },
+          body: JSON.stringify({
+            context: { client: { clientName: 'WEB', clientVersion: '2.20241120.01.00', hl: 'vi', gl: 'VN' } },
+            query: q,
+            params: 'EgIQAQ=='
+          }),
+          signal: AbortSignal.timeout(7500)
+        });
+        if (r.ok) {
+          const json = await r.json();
+          videos = extractYtVideosFromInitialData(json, limit);
+        }
+      } catch {}
+    }
+
+    if (!videos.length) {
+      try {
+        const pageUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}&hl=vi&gl=VN&sp=EgIQAQ%253D%253D`;
+        const r = await fetchFn(pageUrl, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+            'Accept-Language': 'vi-VN,vi;q=0.9,en;q=0.8',
+            Cookie: 'SOCS=CAI'
+          },
+          signal: AbortSignal.timeout(7500)
+        });
+        if (r.ok) {
+          const html = await r.text();
+          const data = extractYtInitialDataFromHtml(html);
+          if (data) videos = extractYtVideosFromInitialData(data, limit);
+        }
+      } catch {}
+    }
+  }
+
+  if (videos.length > 0) {
+    if (YT_SEARCH_CACHE.size >= 40) {
+      const oldestKey = YT_SEARCH_CACHE.keys().next().value;
+      if (oldestKey !== undefined) YT_SEARCH_CACHE.delete(oldestKey);
+    }
+    YT_SEARCH_CACHE.set(cacheKey, { ts: Date.now(), videos });
+    return { videos, source: 'youtube-live' };
+  }
+
+  return { videos: [], source: 'unavailable' };
+}
+
+router.get('/youtube/search', jokeLimiter, async (req, res) => {
+  const q = (req.query?.q || '').toString().trim().slice(0, 100) || 'nhạc chill học đường việt nam';
+  try {
+    const live = await fetchYouTubeSearchResults(q, 18);
+    if (live.videos.length > 0) {
+      return res.json({ success: true, query: q, source: live.source, videos: live.videos });
+    }
+
+    // Dự phòng tìm trong các video YouTube đã lưu trên hệ thống nếu mạng ngoài tạm chặn
+    const db = getDB();
+    const qLower = q.toLowerCase();
+    const [entSnap, lecSnap, musSnap] = await Promise.all([
+      db.ref('entertainmentYoutube').limitToLast(60).once('value'),
+      db.ref('lectureVideos').limitToLast(60).once('value'),
+      db.ref('entertainmentMusic').limitToLast(60).once('value')
+    ]);
+    const pool = [
+      ...Object.values(entSnap.val() || {}),
+      ...Object.values(lecSnap.val() || {}),
+      ...Object.values(musSnap.val() || {})
+    ].filter(x => x && x.youtubeId);
+
+    const seenIds = new Set();
+    const matched = [];
+    for (const item of pool) {
+      if (seenIds.has(item.youtubeId)) continue;
+      const hay = `${item.title || ''} ${item.category || ''} ${item.channelOrAuthor || ''} ${item.artist || ''} ${item.subject || ''}`.toLowerCase();
+      if (!req.query?.q || hay.includes(qLower)) {
+        seenIds.add(item.youtubeId);
+        matched.push({
+          id: item.id || `ytlocal_${item.youtubeId}`,
+          youtubeId: item.youtubeId,
+          title: item.title || 'Video YouTube',
+          channelOrAuthor: item.channelOrAuthor || item.artist || item.teacherOrChannel || 'RMClass',
+          durationText: '',
+          viewCountText: 'Từ kho lớp học',
+          publishedText: '',
+          thumbnailUrl: `https://i.ytimg.com/vi/${item.youtubeId}/hqdefault.jpg`,
+          youtubeUrl: `https://www.youtube.com/watch?v=${item.youtubeId}`,
+          source: 'local-fallback'
+        });
+      }
+    }
+    res.json({
+      success: true,
+      query: q,
+      source: 'local-fallback',
+      offlineFallback: true,
+      videos: matched.slice(0, 18)
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 router.get('/youtube', async (req, res) => {
   try {
     const db = getDB();
