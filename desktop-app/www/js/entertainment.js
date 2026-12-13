@@ -6,7 +6,12 @@ let cachedMinigameData = null; // { status, games }
 let activeJokeCategory = '';
 let activeMinigameGroup = 'all'; // 'all' | 'today' | 'tn' | 'xh' | 'tech' | 'art'
 let activeMiniJokeIndex = 0;
-let activeEntertainmentTab = 'jokes'; // 'jokes' | 'music' | 'games'
+let activeEntertainmentTab = 'jokes'; // 'jokes' | 'music' | 'youtube' | 'games'
+
+let cachedEntYoutubeVideos = [];
+let activeEntYoutubeId = '';
+let activeEntYoutubeCategory = '';
+let quickEntYoutubeWatch = null;
 
 let entCountdownInterval = null;
 let activeGameSession = null; // { game, roundToken, questions, currentIdx, answers, secondsLeft, timerId, submitted, result }
@@ -55,6 +60,19 @@ async function fetchMinigameStatus(force = true) {
   return cachedMinigameData;
 }
 
+async function fetchEntYoutubeVideos(force = false) {
+  if (!force && cachedEntYoutubeVideos.length > 0) return cachedEntYoutubeVideos;
+  try {
+    const res = await apiCall('/api/entertainment/youtube');
+    if (res.success && Array.isArray(res.videos)) {
+      cachedEntYoutubeVideos = sortEntertainmentItemsAZ(res.videos, v => v?.title || '');
+    }
+  } catch (err) {
+    console.error('fetchEntYoutubeVideos error:', err);
+  }
+  return cachedEntYoutubeVideos;
+}
+
 function formatCountdownDHMS(targetMs) {
   if (!targetMs) return '—';
   const diff = Math.max(0, targetMs - Date.now());
@@ -88,17 +106,20 @@ async function renderEntertainmentMiniWidget() {
     <div class="entertainment-mini-card">
       <div class="honor-header" style="margin-bottom:8px">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <h3 style="color:#BF360C;font-size:17px">${rmIcon('jokes', 18)} Giải Trí — Truyện Cười Long MX</h3>
+          <h3 class="ent-mini-heading">${rmIcon('jokes', 18)} Giải Trí — Truyện Cười Long MX</h3>
           ${wkBadge}
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <button type="button" class="btn-secondary btn-sm" style="border-color:#FF8F00;color:#E65100" onclick="nextMiniLongMxJoke()">
+          <button type="button" class="btn-secondary btn-sm ent-btn-amber" onclick="nextMiniLongMxJoke()">
             <i class="fas fa-dice"></i> Số khác
           </button>
-          <button type="button" class="btn-secondary btn-sm" style="border-color:#00897B;color:#00695C" onclick="openEntertainmentMusicTab()">
+          <button type="button" class="btn-secondary btn-sm ent-btn-teal" onclick="openEntertainmentMusicTab()">
             <i class="fas fa-music"></i> Nghe nhạc
           </button>
-          <button type="button" class="btn-secondary btn-sm" style="border-color:#1565C0;color:#0D47A1" onclick="openEntertainmentGamesTab()">
+          <button type="button" class="btn-secondary btn-sm ent-btn-red" onclick="openEntertainmentYoutubeTab()">
+            <i class="fab fa-youtube"></i> YouTube
+          </button>
+          <button type="button" class="btn-secondary btn-sm ent-btn-blue" onclick="openEntertainmentGamesTab()">
             <i class="fas fa-gamepad"></i> 13 Minigame
           </button>
           <button type="button" class="btn-primary btn-sm" style="background:linear-gradient(135deg,#FF6F00,#D81B60);border:none" onclick="navigateTo('entertainment')">
@@ -108,7 +129,7 @@ async function renderEntertainmentMiniWidget() {
       </div>
       <div class="entertainment-mini-preview">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px">
-          <div style="font-weight:800;color:#E65100">${rmIcon('jokes', 16)} ${escapeHtml(joke.title)}</div>
+          <div class="joke-title" style="font-weight:800">${rmIcon('jokes', 16)} ${escapeHtml(joke.title)}</div>
           ${joke.issueNumber ? `<span class="badge badge-warning">${rmIcon('semester', 13)} Số tuần #${joke.issueNumber}</span>` : ''}
         </div>
         <div>${escapeHtml(joke.content)}</div>
@@ -119,6 +140,11 @@ async function renderEntertainmentMiniWidget() {
       </div>
     </div>
   `;
+}
+
+function openEntertainmentYoutubeTab() {
+  activeEntertainmentTab = 'youtube';
+  navigateTo('entertainment');
 }
 
 function openEntertainmentGamesTab() {
@@ -143,6 +169,7 @@ function ensureEntertainmentShell() {
       <div id="ent-hero-wrap"></div>
       <div id="ent-pane-jokes"></div>
       <div id="ent-pane-music" class="hidden"></div>
+      <div id="ent-pane-youtube" class="hidden"></div>
       <div id="ent-pane-games" class="hidden"></div>
     </div>
   `;
@@ -152,9 +179,11 @@ function ensureEntertainmentShell() {
 function syncEntertainmentTabVisibility() {
   const jokesPane = document.getElementById('ent-pane-jokes');
   const musicPane = document.getElementById('ent-pane-music');
+  const youtubePane = document.getElementById('ent-pane-youtube');
   const gamesPane = document.getElementById('ent-pane-games');
   if (jokesPane) jokesPane.classList.toggle('hidden', activeEntertainmentTab !== 'jokes');
   if (musicPane) musicPane.classList.toggle('hidden', activeEntertainmentTab !== 'music');
+  if (youtubePane) youtubePane.classList.toggle('hidden', activeEntertainmentTab !== 'youtube');
   if (gamesPane) gamesPane.classList.toggle('hidden', activeEntertainmentTab !== 'games');
 }
 
@@ -163,15 +192,16 @@ function updateEntertainmentHero() {
   if (!heroWrap) return;
 
   const musicCount = typeof getAllMusicTracks === 'function' ? getAllMusicTracks().length : 0;
+  const ytCount = Array.isArray(cachedEntYoutubeVideos) ? cachedEntYoutubeVideos.length : 0;
   const st = cachedMinigameData?.status || {};
   const openCount = st.openCount || (Array.isArray(st.todayGameIds) ? st.todayGameIds.length : 6);
 
   heroWrap.innerHTML = `
     <div class="longmx-hero">
       <div>
-        <div class="release-banner-badge" style="margin-bottom:8px">GIẢI TRÍ • NHẠC HỌC ĐƯỜNG • 13 MINIGAME • V.1.6.1</div>
-        <h2 style="font-size:26px;font-weight:800;margin-bottom:4px">${rmIcon('jokes', 24)} Long MX, ${rmIcon('music', 24)} Nhạc Học Đường &amp; ${rmIcon('games', 24)} 13 Minigame</h2>
-        <p style="font-size:13.5px;opacity:0.93">Truyện cười Long MX tự động hàng tuần (xóa sau 30 ngày) • Nghe nhạc không reset khi đổi trang • 13 Minigame mở cả tuần (Random ${openCount} môn mỗi ngày)!</p>
+        <div class="release-banner-badge" style="margin-bottom:8px">GIẢI TRÍ • NHẠC • YOUTUBE • 13 MINIGAME • V.1.6.1</div>
+        <h2 style="font-size:26px;font-weight:800;margin-bottom:4px">${rmIcon('jokes', 24)} Long MX, ${rmIcon('music', 24)} Nhạc, ${rmIcon('videos', 24)} YouTube &amp; ${rmIcon('games', 24)} Minigame</h2>
+        <p style="font-size:13.5px;opacity:0.93">Truyện cười hàng tuần • Nghe nhạc không reset • Xem YouTube giải trí trực tiếp • 13 Minigame random ${openCount} môn mỗi ngày!</p>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn-sm ent-hero-tab ${activeEntertainmentTab === 'jokes' ? 'active' : ''}" onclick="switchEntertainmentTab('jokes')">
@@ -179,6 +209,9 @@ function updateEntertainmentHero() {
         </button>
         <button type="button" class="btn-sm ent-hero-tab ${activeEntertainmentTab === 'music' ? 'active' : ''}" onclick="switchEntertainmentTab('music')">
           ${rmIcon('music', 14)} Nghe nhạc (${musicCount})
+        </button>
+        <button type="button" class="btn-sm ent-hero-tab ${activeEntertainmentTab === 'youtube' ? 'active' : ''}" onclick="switchEntertainmentTab('youtube')">
+          <i class="fab fa-youtube"></i> YouTube (${ytCount})
         </button>
         <button type="button" class="btn-sm ent-hero-tab ${activeEntertainmentTab === 'games' ? 'active' : ''}" onclick="switchEntertainmentTab('games')">
           ${rmIcon('games', 14)} Minigame (${openCount}/13)
@@ -194,7 +227,7 @@ async function initEntertainmentPage() {
 
   const alreadyMounted = Boolean(document.getElementById('ent-shell-root'));
   if (!alreadyMounted) {
-    container.innerHTML = `<div class="empty-state">${rmIconBadge('jokes', 'coral', 26)}<p>Đang mở góc Giải trí, Nhạc học đường &amp; 13 Minigame...</p></div>`;
+    container.innerHTML = `<div class="empty-state">${rmIconBadge('jokes', 'coral', 26)}<p>Đang mở góc Giải trí, Nhạc, YouTube &amp; 13 Minigame...</p></div>`;
   } else {
     // Hiển thị tức thì vỏ sẵn có, KHÔNG xóa iframe nhạc đang chạy!
     ensureEntertainmentShell();
@@ -205,6 +238,7 @@ async function initEntertainmentPage() {
   await Promise.all([
     fetchLongMxJokes(true),
     fetchMinigameStatus(true),
+    fetchEntYoutubeVideos(true),
     typeof fetchMusicTracks === 'function' ? fetchMusicTracks(true) : Promise.resolve()
   ]);
 
@@ -255,12 +289,15 @@ function renderEntertainmentPage() {
   syncEntertainmentTabVisibility();
 
   const jokesPane = document.getElementById('ent-pane-jokes');
+  const youtubePane = document.getElementById('ent-pane-youtube');
   const gamesPane = document.getElementById('ent-pane-games');
 
   if (activeEntertainmentTab === 'games' && gamesPane) {
     gamesPane.innerHTML = renderWeekendMinigamesSection();
   } else if (activeEntertainmentTab === 'music' && typeof refreshMusicPaneView === 'function') {
     refreshMusicPaneView();
+  } else if (activeEntertainmentTab === 'youtube' && youtubePane) {
+    youtubePane.innerHTML = renderEntYoutubeSection();
   } else if (jokesPane) {
     jokesPane.innerHTML = renderLongMxJokesSection();
   }
@@ -697,7 +734,7 @@ function renderMinigameArena() {
         </div>
       </div>
 
-      <div style="height:8px;background:#E2E8F0;border-radius:999px;overflow:hidden;margin:12px 0 16px">
+      <div class="mg-progress-track">
         <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#1565C0,#2E7D32);transition:width 0.25s"></div>
       </div>
 
@@ -765,13 +802,13 @@ function openRandomJokeSpotlight() {
   const j = cachedLongMxJokes[idx];
   openModal(`
     <div class="modal-title" style="color:#E65100"><i class="fas fa-laugh-beam"></i> Truyện Cười Long MX Ngẫu Nhiên</div>
-    <div style="background:linear-gradient(155deg,#FFFDF2,#FFF4D4);border:1.5px solid #FFD54F;border-radius:12px;padding:16px">
+    <div class="joke-spotlight-box">
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
         ${j.issueNumber ? `<span class="badge badge-primary">${rmIcon('semester', 12)} Số #${j.issueNumber}</span>` : ''}
         <span class="badge badge-warning">${escapeHtml(j.category)}</span>
         <span class="badge">${rmIcon('clock', 12)} Tự xóa sau ${j.daysLeft ?? 30} ngày</span>
       </div>
-      <div style="font-size:17px;font-weight:800;color:#BF360C;margin-bottom:10px">${rmIcon('jokes', 18)} ${escapeHtml(j.title)}</div>
+      <div class="joke-spotlight-title">${rmIcon('jokes', 18)} ${escapeHtml(j.title)}</div>
       <div style="font-size:14.5px;line-height:1.65;color:var(--text);white-space:pre-line">${escapeHtml(j.content)}</div>
     </div>
     <div class="form-actions" style="justify-content:space-between">
@@ -893,6 +930,8 @@ function cleanupEntertainmentModule(clearDom = true) {
   if (!clearDom) return;
   const jokesPane = document.getElementById('ent-pane-jokes');
   if (jokesPane) jokesPane.innerHTML = '';
+  const youtubePane = document.getElementById('ent-pane-youtube');
+  if (youtubePane) youtubePane.innerHTML = '';
   const gamesPane = document.getElementById('ent-pane-games');
   if (gamesPane && !activeGameSession) gamesPane.innerHTML = '';
   // Tuyệt đối giữ nguyên #ent-pane-music nếu có bài hát đang bật để nhạc không bị reset!
@@ -900,5 +939,370 @@ function cleanupEntertainmentModule(clearDom = true) {
   if (!hasMusic) {
     const musicPane = document.getElementById('ent-pane-music');
     if (musicPane) musicPane.innerHTML = '';
+  }
+}
+
+// ===== MỤC YOUTUBE GIẢI TRÍ TRONG #page-entertainment =====
+const ENT_YOUTUBE_CATEGORIES = [
+  'Hài hước / Vlog',
+  'Âm nhạc / MV',
+  'Khoa học / Khám phá',
+  'Game / Esport',
+  'Học tập & Kỹ năng',
+  'Thể thao / Giải trí'
+];
+
+function parseClientYouTubeId(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  if (/^[a-zA-Z0-9_-]{11}$/.test(s)) return s;
+  try {
+    const u = new URL(s.startsWith('http') ? s : 'https://' + s);
+    const host = u.hostname.replace(/^www\./, '').replace(/^m\./, '').toLowerCase();
+    let id = '';
+    if (host === 'youtu.be') {
+      id = u.pathname.replace(/^\/+/, '').split('/')[0] || '';
+    } else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      if (u.pathname === '/watch') id = u.searchParams.get('v') || '';
+      else if (u.pathname.startsWith('/embed/') || u.pathname.startsWith('/shorts/') || u.pathname.startsWith('/live/')) {
+        id = u.pathname.split('/')[2] || '';
+      }
+    }
+    return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : '';
+  } catch {
+    return '';
+  }
+}
+
+function pauseMusicBeforeYoutubePlay() {
+  if (typeof isMusicPlaying !== 'undefined' && isMusicPlaying && typeof togglePlayPauseMusic === 'function') {
+    togglePlayPauseMusic();
+  }
+}
+
+function renderEntYoutubeSection() {
+  const activeVid = activeEntYoutubeId === '__quick__'
+    ? quickEntYoutubeWatch
+    : (cachedEntYoutubeVideos.find(v => v.id === activeEntYoutubeId) || null);
+  const existingQ = document.getElementById('ent-yt-search-input')?.value || '';
+  const quickRaw = document.getElementById('ent-yt-quick-input')?.value || '';
+
+  const stageHtml = activeVid ? `
+    <div class="ent-yt-stage">
+      <div class="video-iframe-wrap">
+        <iframe src="https://www.youtube.com/embed/${escapeHtml(activeVid.youtubeId)}?autoplay=1&rel=0"
+          title="${escapeHtml(activeVid.title || 'YouTube Giải Trí')}"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          allowfullscreen></iframe>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-top:14px">
+        <div style="flex:1;min-width:220px">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">
+            <span class="badge" style="background:rgba(239,68,68,0.28);color:#FECACA"><i class="fab fa-youtube"></i> ${escapeHtml(activeVid.category || 'YouTube Giải Trí')}</span>
+            <span class="badge" style="background:rgba(255,255,255,0.16);color:#fff">${escapeHtml(activeVid.channelOrAuthor || 'YouTube')}</span>
+          </div>
+          <h3 style="font-size:18px;font-weight:800;color:#fff;margin-bottom:4px">${escapeHtml(activeVid.title || 'Đang phát video YouTube')}</h3>
+          ${activeVid.addedByName ? `<div style="font-size:12.5px;color:#CBD5E1">Chia sẻ bởi <strong>${escapeHtml(activeVid.addedByName)}</strong></div>` : ''}
+          ${activeVid.note ? `<p style="font-size:13px;color:#E2E8F0;margin-top:6px;line-height:1.5">${escapeHtml(activeVid.note)}</p>` : ''}
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          ${activeVid.id !== '__quick__' ? `
+            <button type="button" class="btn-sm" style="background:${activeVid.hasLiked ? '#E11D48' : 'rgba(255,255,255,0.15)'};color:#fff;border:none;padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:700" onclick="toggleEntYoutubeLike('${escapeHtml(activeVid.id)}')">
+              ${rmIcon('heart', 14)} Thích (${activeVid.likeCount || 0})
+            </button>
+          ` : `
+            <button type="button" class="btn-sm" style="background:#2563EB;color:#fff;border:none;padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:700" onclick="openAddEntYoutubeModal('${escapeHtml(activeVid.youtubeUrl || '')}')">
+              <i class="fas fa-bookmark"></i> Lưu lên Góc Chung
+            </button>
+          `}
+          <a href="${escapeHtml(activeVid.youtubeUrl || `https://www.youtube.com/watch?v=${activeVid.youtubeId}`)}" target="_blank" rel="noopener noreferrer" class="btn-sm" style="background:#EF4444;color:#fff;text-decoration:none;padding:8px 12px;border-radius:10px;font-weight:700;display:inline-flex;align-items:center;gap:6px">
+            <i class="fab fa-youtube"></i> Mở YouTube
+          </a>
+          <button type="button" class="btn-sm" style="background:rgba(255,255,255,0.16);color:#fff;border:none;padding:8px 12px;border-radius:10px;cursor:pointer;font-weight:700" onclick="closeEntYoutubePlayer()">
+            <i class="fas fa-times"></i> Đóng (Tiết kiệm RAM)
+          </button>
+        </div>
+      </div>
+    </div>
+  ` : '';
+
+  return `
+    <div class="ent-yt-quick-bar">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <div>
+          <strong style="font-size:15px"><i class="fab fa-youtube" style="color:#EF4444"></i> Xem YouTube Trực Tiếp (Không Rời Web)</strong>
+          <div class="text-muted" style="font-size:12px">Dán link YouTube (Watch, Shorts, youtu.be) hoặc mã Video ID để phát ngay, hoặc tìm &amp; lưu video hay cho cả lớp cùng xem!</div>
+        </div>
+        ${currentUser ? `
+          <button type="button" class="btn-primary btn-sm" style="background:#EF4444;border-color:#DC2626" onclick="openAddEntYoutubeModal()">
+            <i class="fas fa-plus"></i> Chia sẻ Video YouTube
+          </button>
+        ` : `
+          <button type="button" class="btn-primary btn-sm" onclick="openQuickAuthTab('login')">
+            <i class="fas fa-sign-in-alt"></i> Đăng nhập để lưu Video
+          </button>
+        `}
+      </div>
+      <div class="ent-yt-quick-row">
+        <input type="text" id="ent-yt-quick-input" class="form-input" style="flex:1;min-width:220px"
+          placeholder="Dán link YouTube (https://youtube.com/watch?v=... / shorts / youtu.be) hoặc từ khóa..."
+          value="${escapeHtml(quickRaw)}" onkeydown="if(event.key==='Enter') playQuickEntYoutubeUrl()"/>
+        <button type="button" class="btn-primary btn-sm" style="background:#DC2626;border:none" onclick="playQuickEntYoutubeUrl()">
+          <i class="fas fa-play"></i> Phát ngay tại đây
+        </button>
+        <button type="button" class="btn-secondary btn-sm" onclick="searchEntYoutubeExternal()" title="Tìm từ khóa trên YouTube để lấy link">
+          <i class="fas fa-search"></i> Tìm trên YouTube
+        </button>
+      </div>
+    </div>
+
+    ${stageHtml}
+
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+      <div class="subject-pill-bar" style="margin-bottom:0">
+        <button type="button" class="subject-pill ${activeEntYoutubeCategory === '' ? 'active' : ''}" onclick="setEntYoutubeCatFilter('')">
+          ${rmIcon('videos', 13)} Tất cả (${cachedEntYoutubeVideos.length})
+        </button>
+        ${ENT_YOUTUBE_CATEGORIES.map(c => `
+          <button type="button" class="subject-pill ${activeEntYoutubeCategory === c ? 'active' : ''}" onclick="setEntYoutubeCatFilter('${escapeHtml(c)}')">
+            ${escapeHtml(c)}
+          </button>
+        `).join('')}
+      </div>
+      <input type="text" id="ent-yt-search-input" class="form-input" style="max-width:240px;padding:7px 12px"
+        placeholder="Tìm video YouTube đã lưu..." value="${escapeHtml(existingQ)}" oninput="filterEntYoutubeGrid()"/>
+    </div>
+
+    <div id="ent-yt-grid-wrap">${buildEntYoutubeGridHtml()}</div>
+  `;
+}
+
+function getFilteredEntYoutubeVideos() {
+  const q = (document.getElementById('ent-yt-search-input')?.value || '').trim().toLowerCase();
+  return cachedEntYoutubeVideos.filter(v => {
+    if (activeEntYoutubeCategory && v.category !== activeEntYoutubeCategory) return false;
+    if (q) {
+      const hay = `${v.title || ''} ${v.category || ''} ${v.channelOrAuthor || ''} ${v.addedByName || ''} ${v.note || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function buildEntYoutubeGridHtml() {
+  const list = getFilteredEntYoutubeVideos();
+  if (!list.length) {
+    return `
+      <div class="empty-state">
+        ${rmIconBadge('videos', 'coral', 28)}
+        <p>Chưa có video YouTube nào được lưu trong danh mục này. Bạn có thể dán link vào ô phía trên để xem ngay hoặc bấm <strong>"Chia sẻ Video YouTube"</strong>!</p>
+      </div>
+    `;
+  }
+
+  const staff = isStaff();
+  const myUid = currentUser?.uid;
+
+  return `<div class="ent-yt-grid">` + list.map(v => {
+    const isPlaying = activeEntYoutubeId === v.id;
+    const canDelete = staff || (myUid && v.addedByUid === myUid);
+    const thumb = `https://i.ytimg.com/vi/${escapeHtml(v.youtubeId)}/hqdefault.jpg`;
+    return `
+      <div class="ent-yt-card ${isPlaying ? 'active' : ''}">
+        <div class="ent-yt-thumb-box" onclick="selectEntYoutubeVideo('${escapeHtml(v.id)}')">
+          <img src="${thumb}" alt="${escapeHtml(v.title)}" loading="lazy" decoding="async"/>
+          <div class="ent-yt-play-badge">
+            <span class="ent-yt-play-circle"><i class="fas ${isPlaying ? 'fa-volume-up' : 'fa-play'}"></i></span>
+          </div>
+        </div>
+        <div class="ent-yt-card-body">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <span class="badge badge-danger" style="font-size:10.5px"><i class="fab fa-youtube"></i> ${escapeHtml(v.category || 'Giải trí')}</span>
+            <small class="text-muted" style="font-size:11px">${escapeHtml(v.channelOrAuthor || 'YouTube')}</small>
+          </div>
+          <div class="ent-yt-card-title">${escapeHtml(v.title)}</div>
+          ${v.note ? `<div class="text-muted" style="font-size:12px;line-height:1.4">${escapeHtml(v.note)}</div>` : ''}
+          <div class="ent-yt-card-foot">
+            <div style="display:flex;gap:6px;align-items:center">
+              <button type="button" class="btn-primary btn-sm" style="background:#EF4444;border:none;padding:4px 10px" onclick="selectEntYoutubeVideo('${escapeHtml(v.id)}')">
+                <i class="fas fa-play"></i> ${isPlaying ? 'Đang xem' : 'Xem ngay'}
+              </button>
+              <button type="button" class="joke-react-btn ${v.hasLiked ? 'reacted' : ''}" onclick="toggleEntYoutubeLike('${escapeHtml(v.id)}')">
+                ${rmIcon('heart', 12)} ${v.likeCount || 0}
+              </button>
+            </div>
+            <div style="display:flex;gap:6px;align-items:center">
+              <small class="text-muted" style="font-size:11px">${escapeHtml(v.addedByName || 'Thành viên')}</small>
+              ${canDelete ? `<button type="button" class="btn-icon" title="Xóa video" onclick="deleteEntYoutubeVideo('${escapeHtml(v.id)}')"><i class="fas fa-trash" style="color:var(--danger)"></i></button>` : ''}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('') + `</div>`;
+}
+
+function playQuickEntYoutubeUrl() {
+  const inputEl = document.getElementById('ent-yt-quick-input');
+  const raw = inputEl?.value.trim() || '';
+  if (!raw) {
+    showToast('Vui lòng dán link YouTube hoặc mã ID video cần xem!', 'warning');
+    return;
+  }
+  const ytId = parseClientYouTubeId(raw);
+  if (!ytId) {
+    // Nếu người dùng gõ từ khóa tìm kiếm thay vì URL, gợi ý tìm trên YouTube
+    showToast('Chưa nhận diện được link/ID YouTube! Bấm "Tìm trên YouTube" để tìm rồi dán link vào nhé.', 'info');
+    return;
+  }
+  pauseMusicBeforeYoutubePlay();
+  quickEntYoutubeWatch = {
+    id: '__quick__',
+    youtubeId: ytId,
+    youtubeUrl: `https://www.youtube.com/watch?v=${ytId}`,
+    title: 'Đang phát Video YouTube theo link nhanh',
+    category: 'Phát nhanh',
+    channelOrAuthor: 'YouTube Player'
+  };
+  activeEntYoutubeId = '__quick__';
+  renderEntertainmentPage();
+}
+
+function searchEntYoutubeExternal() {
+  const q = document.getElementById('ent-yt-quick-input')?.value.trim() || '';
+  const url = q
+    ? `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`
+    : 'https://www.youtube.com';
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function selectEntYoutubeVideo(vidId) {
+  pauseMusicBeforeYoutubePlay();
+  activeEntYoutubeId = vidId;
+  renderEntertainmentPage();
+  document.querySelector('.ent-yt-stage')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function closeEntYoutubePlayer() {
+  activeEntYoutubeId = '';
+  quickEntYoutubeWatch = null;
+  renderEntertainmentPage();
+}
+
+function setEntYoutubeCatFilter(cat) {
+  activeEntYoutubeCategory = cat;
+  renderEntertainmentPage();
+}
+
+function filterEntYoutubeGrid() {
+  const gridWrap = document.getElementById('ent-yt-grid-wrap');
+  if (gridWrap) gridWrap.innerHTML = buildEntYoutubeGridHtml();
+}
+
+function openAddEntYoutubeModal(prefillUrl = '') {
+  if (!currentUser) {
+    showToast('Vui lòng đăng nhập để chia sẻ video YouTube!', 'info');
+    return;
+  }
+  const urlVal = prefillUrl || document.getElementById('ent-yt-quick-input')?.value.trim() || '';
+  openModal(`
+    <div class="modal-title"><i class="fab fa-youtube" style="color:#EF4444"></i> Thêm Video YouTube Giải Trí</div>
+    <div class="form-group">
+      <label>Tiêu đề video *</label>
+      <input type="text" id="ent-yt-title" class="form-input" maxlength="140" placeholder="VD: Video hài học đường / Nhạc chill cuối tuần / Khoa học vui..."/>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Chuyên mục</label>
+        <select id="ent-yt-cat" class="form-select" style="width:100%">
+          ${ENT_YOUTUBE_CATEGORIES.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Kênh YouTube / Tác giả</label>
+        <input type="text" id="ent-yt-channel" class="form-input" maxlength="80" placeholder="VD: Kurzgesagt, VTV, Khoai Lang Thang..."/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>Link YouTube * (Watch, Shorts, youtu.be hoặc ID)</label>
+      <input type="text" id="ent-yt-url" class="form-input" value="${escapeHtml(urlVal)}" placeholder="https://www.youtube.com/watch?v=..."/>
+    </div>
+    <div class="form-group">
+      <label>Ghi chú ngắn (tuỳ chọn)</label>
+      <textarea id="ent-yt-note" class="form-input" rows="2" maxlength="400" placeholder="Giới thiệu nhanh lý do video này thú vị..."></textarea>
+    </div>
+    <div class="form-actions">
+      <button type="button" class="btn-primary" style="background:#EF4444;border:none" onclick="submitEntYoutubeVideo()"><i class="fas fa-paper-plane"></i> Đăng lên Giải trí</button>
+      <button type="button" class="btn-secondary" onclick="closeModal()">Hủy</button>
+    </div>
+  `);
+}
+
+async function submitEntYoutubeVideo() {
+  const title = document.getElementById('ent-yt-title')?.value.trim() || '';
+  const category = document.getElementById('ent-yt-cat')?.value || 'Hài hước / Vlog';
+  const channelOrAuthor = document.getElementById('ent-yt-channel')?.value.trim() || '';
+  const youtubeUrl = document.getElementById('ent-yt-url')?.value.trim() || '';
+  const note = document.getElementById('ent-yt-note')?.value.trim() || '';
+
+  if (!title || !youtubeUrl) {
+    showToast('Vui lòng nhập đầy đủ Tiêu đề và Link YouTube!', 'warning');
+    return;
+  }
+  try {
+    const res = await apiCall('/api/entertainment/youtube', 'POST', { title, category, channelOrAuthor, youtubeUrl, note });
+    if (res.success && res.video) {
+      closeModal();
+      showToast('Đã chia sẻ video YouTube lên mục Giải trí!', 'success');
+      await fetchEntYoutubeVideos(true);
+      activeEntYoutubeId = res.video.id;
+      activeEntertainmentTab = 'youtube';
+      renderEntertainmentPage();
+    } else {
+      showToast('Lỗi: ' + (res.message || 'Không thể lưu video!'), 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+async function toggleEntYoutubeLike(id) {
+  if (!currentUser) {
+    showToast('Hãy đăng nhập để thích video này!', 'info');
+    return;
+  }
+  try {
+    const res = await apiCall(`/api/entertainment/youtube/${id}/like`, 'POST');
+    if (res.success) {
+      await fetchEntYoutubeVideos(true);
+      renderEntertainmentPage();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
+  }
+}
+
+async function deleteEntYoutubeVideo(id) {
+  const ok = await confirmDialog({
+    title: 'Xóa video YouTube',
+    icon: 'fa-trash',
+    tone: 'danger',
+    message: 'Bạn có chắc muốn xóa video này khỏi Góc YouTube Giải trí?'
+  });
+  if (!ok) return;
+  try {
+    const res = await apiCall(`/api/entertainment/youtube/${id}`, 'DELETE');
+    if (res.success) {
+      if (activeEntYoutubeId === id) activeEntYoutubeId = '';
+      showToast('Đã xóa video khỏi góc Giải trí!', 'success');
+      await fetchEntYoutubeVideos(true);
+      renderEntertainmentPage();
+    } else {
+      showToast('Lỗi: ' + res.message, 'error');
+    }
+  } catch {
+    showToast('Lỗi kết nối!', 'error');
   }
 }

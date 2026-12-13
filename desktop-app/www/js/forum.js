@@ -55,7 +55,7 @@ function renderForumPosts() {
   const list = cachedForumPosts.filter(p => !catFilter || p.category === catFilter);
 
   const staffLockBanner = (staff && isLocked)
-    ? `<div class="admin-notice" style="background:#FFFBEB;border-color:#FCD34D;color:#92400E;margin-bottom:14px">${rmIcon('lock', 15)} <span><strong>Diễn đàn đang KHÓA đối với học sinh.</strong> Chỉ Giáo viên &amp; Admin mới có thể xem/đăng lúc này.</span></div>`
+    ? `<div class="admin-notice" style="margin-bottom:14px">${rmIcon('lock', 15)} <span><strong>Diễn đàn đang KHÓA đối với học sinh.</strong> Chỉ Giáo viên &amp; Admin mới có thể xem/đăng lúc này.</span></div>`
     : '';
 
   if (list.length === 0) {
@@ -209,7 +209,7 @@ function openCreateForumPostModal(defaultCategory = 'Hỏi bài') {
         <input type="text" id="forum-post-img-url" class="form-input" style="flex:1;min-width:170px" placeholder="Hoặc dán link ảnh https://..." oninput="previewForumImageUrl(this.value)"/>
         <button type="button" class="btn-danger btn-sm" id="forum-img-clear" style="display:none" onclick="clearForumImage()"><i class="fas fa-times"></i></button>
       </div>
-      <div id="forum-img-preview-box" style="display:none;text-align:center;background:#F4F8FB;padding:10px;border-radius:8px;border:1px dashed var(--border)">
+      <div id="forum-img-preview-box" class="forum-preview-box">
         <img id="forum-img-preview" src="" alt="Xem trước" style="max-width:100%;max-height:180px;border-radius:6px"/>
       </div>
     </div>

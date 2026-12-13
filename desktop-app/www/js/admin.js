@@ -400,7 +400,7 @@ function renderAdminStudents() {
           </div>
         </div>
         
-        <div class="admin-section-header" style="background:#EEF6FF;padding:14px 16px;border-radius:var(--radius-sm);margin-bottom:16px;border:1px solid #CFE2F7">
+        <div class="admin-section-header admin-quick-add-bar">
           <div class="admin-section-title" style="font-size:14px"><i class="fas fa-user-plus"></i> Thêm nhanh học sinh vào lớp</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <select id="add-student-uid" class="form-select">
@@ -593,10 +593,10 @@ function loadGroupsForClass() {
       <button class="btn-success btn-sm" onclick="openAutoDivideGroups('${classId}')"><i class="fas fa-random"></i> Chia tổ tự động</button>
     </div>
     ${unassignedStudents.length > 0 ? `
-      <div style="background:#FFF8E1;border:1px solid #FFE082;border-radius:10px;padding:10px 12px;margin-bottom:14px">
-        <div style="font-size:12.5px;font-weight:700;color:#92400E;margin-bottom:6px">${rmIcon('warning', 13)} Học sinh chưa được xếp vào tổ (${unassignedStudents.length}):</div>
+      <div class="unassigned-org-box">
+        <div class="unassigned-org-title">${rmIcon('warning', 13)} Học sinh chưa được xếp vào tổ (${unassignedStudents.length}):</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap">
-          ${unassignedStudents.map(s => `<span class="badge" style="background:white;color:#78350F;border:1px solid #FDE68A">${escapeHtml(s.fullName || s.email)}</span>`).join('')}
+          ${unassignedStudents.map(s => `<span class="badge unassigned-org-chip">${escapeHtml(s.fullName || s.email)}</span>`).join('')}
         </div>
       </div>
     ` : ''}
@@ -1013,7 +1013,7 @@ async function loadQuickSubjectGradeTable() {
         <td><small>${escapeHtml(u.studentCode || '—')}</small></td>
         ${[0, 1, 2, 3].map(i => i < txMax
           ? `<td>${renderScoreCell(sub.id, sem, 'thuongXuyen', i, g.thuongXuyen?.[i] ?? '', uid, true, false, 'grade-input')}</td>`
-          : `<td style="color:var(--text-light);background:#FAFAFA">—</td>`).join('')}
+          : `<td class="grade-cell-empty">—</td>`).join('')}
         ${[0, 1].map(i => `<td>${renderScoreCell(sub.id, sem, 'duPhong', i, g.duPhong?.[i] ?? '', uid, true, false, 'grade-input grade-input-backup')}</td>`).join('')}
         <td>${renderScoreCell(sub.id, sem, 'diemCong', null, g.diemCong ?? '', uid, true, false, 'grade-input grade-input-bonus', 5)}</td>
         <td>${renderScoreCell(sub.id, sem, 'giuaKy', null, g.giuaKy ?? '', uid, true, false, 'grade-input')}</td>
@@ -1097,7 +1097,7 @@ function renderAdminAccounts() {
   document.getElementById('admin-content').innerHTML = `
     <div class="admin-panel">
       ${!canEditAccounts ? `
-        <div class="admin-notice" style="background:linear-gradient(135deg,#FFF8E1,#FFF3E0);border-color:#FFB74D;color:#92400E;margin-bottom:14px">
+        <div class="admin-notice tone-amber" style="margin-bottom:14px">
           ${rmIcon('lock', 16)}
           <span><strong>Chế độ Chỉ xem (Modder):</strong> Bạn có thể tra cứu và xuất danh sách tài khoản, nhưng không được phép tạo, sửa, khóa, đổi mật khẩu, xác minh hay xóa bất kỳ tài khoản nào trong mục Tài khoản. Các thao tác chỉnh sửa chỉ dành riêng cho <strong>Admin</strong>.</span>
         </div>
@@ -2415,7 +2415,7 @@ async function renderAdminTools() {
             <p>Theo dõi 5 thao tác Admin mới nhất, cảnh báo dò mã (${secCount} sự kiện), dọn UID mồ côi &amp; sao lưu dữ liệu JSON.</p>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px">
-            <div style="background:white;border:1px solid #C8E6C9;border-radius:8px;padding:8px 10px;max-height:135px;overflow-y:auto">
+            <div class="admin-audit-preview-box">
               ${recentAudit.length === 0 ? `<small class="text-muted">Chưa có thao tác kiểm toán mới.</small>` : recentAudit.map(l => `
                 <div style="font-size:11.5px;padding:3px 0;border-bottom:1px dashed #E2E8F0;display:flex;justify-content:space-between;gap:6px">
                   <span><strong style="color:var(--primary-dark)">${escapeHtml(l.action || '')}</strong>: ${escapeHtml(l.detail || '')}</span>
@@ -2435,7 +2435,7 @@ async function renderAdminTools() {
       </div>
 
       <!-- Panel 4: Bảo trì & Dọn dữ liệu lớp (gom chung 1 chỗ an toàn) -->
-      <div class="admin-section" style="border-top-color:var(--danger);background:linear-gradient(175deg,#FFFDFD,#FFF2F2)">
+      <div class="admin-section admin-danger-zone">
         <div class="admin-section-header">
           <div class="admin-section-title" style="color:var(--danger)"><i class="fas fa-exclamation-triangle"></i> 4. Vùng Bảo Trì Dữ Liệu Theo Lớp (Danger Zone)</div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">

@@ -113,9 +113,9 @@ function renderConductBoard(data) {
         <span class="badge badge-success">≥ 90đ: Tốt</span>
         <span class="badge badge-primary">70–89đ: Khá</span>
         <span class="badge badge-warning">50–69đ: TB</span>
-        <span class="badge badge-warning" style="background:#FFF3E0;color:#E65100">30–49đ: Yếu</span>
+        <span class="badge badge-warning conduct-chip-weak">30–49đ: Yếu</span>
         <span class="badge badge-danger">&lt; 30đ: Kém</span>
-        <span class="badge" style="background:#EDE7F6;color:#4A148C">${rmIcon('grades', 14)} Xếp loại tháng = TB 4 tuần</span>
+        <span class="badge conduct-chip-count">${rmIcon('grades', 14)} Xếp loại tháng = TB 4 tuần</span>
       </div>
       ${canManage
         ? `<p style="margin-top:10px;font-size:13px;color:var(--success);font-weight:600"><i class="fas fa-check-circle"></i> Bạn có quyền chấm điểm trật tự (Admin / Giáo viên / Ban cán sự).</p>`
@@ -189,7 +189,7 @@ function renderConductBoard(data) {
       <tr data-conduct-row="1" data-hay="${hay}" data-score="${s.weekScore}">
         <td>
           <div style="display:flex;align-items:center;gap:8px">
-            <span style="width:32px;height:32px;border-radius:50%;background:#E3F2FD;display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0">${renderAvatarHtml(u, 'student')}</span>
+            <span class="conduct-avatar-fallback">${renderAvatarHtml(u, 'student')}</span>
             <div>
               <strong>${escapeHtml(u.fullName || u.email || uid)}</strong>
               ${u.nickname ? `<span class="nickname-badge" style="margin-left:4px">${rmIcon('tag', 11)} ${escapeHtml(u.nickname)}</span>` : ''}

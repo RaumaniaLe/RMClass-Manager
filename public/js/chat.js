@@ -24,10 +24,10 @@ function initChatPage() {
       if (lockedBadge) lockedBadge.style.display = 'none';
       if (chatContent) {
         chatContent.innerHTML = `
-          <div class="module-locked-screen" style="background:linear-gradient(160deg,#EFF6FF,#DBEAFE);border-color:#93C5FD">
+          <div class="module-locked-screen tone-blue">
             ${rmIconBadge('school', 'blue', 30)}
-            <h3 style="color:#1E3A8A">Bạn Chưa Tham Gia Lớp Học Nào</h3>
-            <p style="color:#1E40AF">Khung Chat hoạt động theo từng lớp: bạn cần tham gia lớp học trước để xem và trò chuyện cùng bạn bè trong lớp đó.</p>
+            <h3 class="locked-blue-title">Bạn Chưa Tham Gia Lớp Học Nào</h3>
+            <p class="locked-blue-desc">Khung Chat hoạt động theo từng lớp: bạn cần tham gia lớp học trước để xem và trò chuyện cùng bạn bè trong lớp đó.</p>
             <button type="button" class="btn-primary" onclick="openJoinClassByCodeModal()"><i class="fas fa-key"></i> Nhập mã vào lớp ngay</button>
           </div>
         `;

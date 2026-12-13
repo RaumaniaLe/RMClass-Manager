@@ -159,9 +159,9 @@ function renderSeatingMap(cls) {
 
   let html = `
     <div class="seating-legend">
-      <div class="legend-item"><div class="legend-box" style="background:#E3F2FD;border:2px solid var(--primary-light)"></div> Có HS (${seatedUids.size}/${classStudentUids.length})</div>
+      <div class="legend-item"><div class="legend-box occupied"></div> Có HS (${seatedUids.size}/${classStudentUids.length})</div>
       <div class="legend-item"><div class="legend-box" style="background:var(--bg);border:2px solid var(--border)"></div> Chỗ trống (${Math.max(0, totalSeats - seatedUids.size)})</div>
-      ${staff ? '<div class="legend-item"><div class="legend-box" style="background:#FFF8E1;border:2px solid var(--secondary)"></div> Đang chọn</div>' : ''}
+      ${staff ? '<div class="legend-item"><div class="legend-box selected"></div> Đang chọn</div>' : ''}
       <span style="margin-left:auto;color:var(--text-secondary);font-size:12px">
         ${rmIcon('ruler', 13)} Dãy 1: ${map.aisle1.rows}×${map.aisle1.cols} &nbsp;|&nbsp; Dãy 2: ${map.aisle2.rows}×${map.aisle2.cols}
       </span>
@@ -298,7 +298,7 @@ function openSeatStudentModal(uid, aisleNum, r, c) {
   if (!u) return;
   openModal(`
     <div class="modal-title"><i class="fas fa-chair"></i> Thông Tin Vị Trí Ngồi</div>
-    <div style="display:flex;align-items:center;gap:14px;background:#F4F8FB;padding:14px;border-radius:10px;border:1px solid var(--border-light);margin-bottom:14px">
+    <div class="seat-modal-profile-box">
       <div class="podium-avatar clickable-user-trigger" onclick="closeModal(); openUserProfileModal('${escapeHtml(uid)}')" title="Xem hồ sơ &amp; nhạc chủ đề" style="width:52px;height:52px;font-size:24px">${renderAvatarHtml(u, 'student')}</div>
       <div>
         <div class="clickable-user-trigger" onclick="closeModal(); openUserProfileModal('${escapeHtml(uid)}')" style="font-size:16px;font-weight:800;color:var(--primary-dark)">${escapeHtml(u.fullName || u.email)}</div>
@@ -479,7 +479,7 @@ function openSeatingConfig() {
 
   openModal(`
     <div class="modal-title"><i class="fas fa-th"></i> Cấu hình sơ đồ 2 dãy</div>
-    <div style="background:#F8FBFF;padding:12px;border-radius:8px;margin-bottom:14px">
+    <div class="aisle-config-box">
       <strong style="color:var(--primary-dark);display:block;margin-bottom:8px"><i class="fas fa-columns"></i> Dãy 1 (Bên trái)</strong>
       <div class="form-row">
         <div class="form-group">
@@ -492,7 +492,7 @@ function openSeatingConfig() {
         </div>
       </div>
     </div>
-    <div style="background:#F8FBFF;padding:12px;border-radius:8px;margin-bottom:14px">
+    <div class="aisle-config-box">
       <strong style="color:var(--primary-dark);display:block;margin-bottom:8px"><i class="fas fa-columns"></i> Dãy 2 (Bên phải)</strong>
       <div class="form-row">
         <div class="form-group">

@@ -663,7 +663,7 @@ function openSystemNoticePopupModal(noticeArg = null) {
       ${timeStr ? `<small class="text-muted">${rmIcon('clock', 12)} ${escapeHtml(timeStr)}</small>` : ''}
       ${notice.authorName ? `<small class="text-muted">• Đăng bởi: <strong>${escapeHtml(notice.authorName)}</strong></small>` : ''}
     </div>
-    <div style="background:#F8FAFC;border:1.5px solid #CBD5E1;border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.6;white-space:pre-line;color:var(--text)">${escapeHtml(notice.message || '')}</div>
+    <div class="sys-notice-detail-box" style="font-size:14px;line-height:1.6;white-space:pre-line">${escapeHtml(notice.message || '')}</div>
     <div class="form-actions" style="justify-content:space-between;flex-wrap:wrap">
       ${'Notification' in window && Notification.permission === 'default' ? `
         <button type="button" class="btn-secondary btn-sm" onclick="requestSystemBrowserNotification()"><i class="fas fa-bell"></i> Bật thông báo trình duyệt</button>
@@ -1649,20 +1649,24 @@ function applyCustomHomeWorkspaceLayout(prefsInput = null) {
   });
 }
 
-let homeShowcaseActiveTab = ''; // '' | 'lectures' | 'music'
+let homeShowcaseActiveTab = ''; // '' | 'lectures' | 'music' | 'youtube'
 let homeShowcaseSelectedVidId = '';
 let homeShowcasePlayingVidId = '';
+let homeShowcaseSelectedEntYtId = '';
+let homeShowcasePlayingEntYtId = '';
 let homeShowcaseLoadedOnce = false;
 
 function cleanupHomeShowcaseModule() {
   homeShowcasePlayingVidId = '';
+  homeShowcasePlayingEntYtId = '';
   const el = document.getElementById('home-media-showcase');
   if (el) el.innerHTML = '';
 }
 
 function setHomeShowcaseQuickMode(mode) {
-  homeShowcaseActiveTab = mode === 'music' ? 'music' : 'lectures';
+  homeShowcaseActiveTab = ['music', 'youtube', 'lectures'].includes(mode) ? mode : 'lectures';
   homeShowcasePlayingVidId = '';
+  homeShowcasePlayingEntYtId = '';
   renderHomeMediaShowcase(false);
 }
 
@@ -1670,6 +1674,14 @@ function selectHomeShowcaseLecture(vidId, autoPlay = false) {
   homeShowcaseSelectedVidId = vidId || '';
   homeShowcasePlayingVidId = autoPlay ? (vidId || '') : '';
   homeShowcaseActiveTab = 'lectures';
+  renderHomeMediaShowcase(false);
+}
+
+function selectHomeShowcaseEntYt(vidId, autoPlay = false) {
+  homeShowcaseSelectedEntYtId = vidId || '';
+  homeShowcasePlayingEntYtId = autoPlay ? (vidId || '') : '';
+  homeShowcaseActiveTab = 'youtube';
+  if (autoPlay && typeof pauseMusicBeforeYoutubePlay === 'function') pauseMusicBeforeYoutubePlay();
   renderHomeMediaShowcase(false);
 }
 
@@ -1717,7 +1729,7 @@ function renderHomeMediaShowcase(triggerFetch = false) {
   const shouldShow =
     mediaPref !== 'hidden' &&
     (!customShowcaseEntry || customShowcaseEntry.visible !== false) &&
-    (['bento', 'media-split', 'cinema', 'focus-left', 'three-col-board', 'custom'].includes(dashMode) || mediaPref === 'lectures' || mediaPref === 'music');
+    (['bento', 'media-split', 'cinema', 'focus-left', 'three-col-board', 'custom'].includes(dashMode) || ['lectures', 'music', 'youtube'].includes(mediaPref));
 
   if (!shouldShow) {
     wrap.classList.add('hidden');
@@ -1731,6 +1743,7 @@ function renderHomeMediaShowcase(triggerFetch = false) {
     const jobs = [];
     if (typeof fetchLectureVideos === 'function') jobs.push(fetchLectureVideos(false).catch(() => {}));
     if (typeof fetchMusicTracks === 'function') jobs.push(fetchMusicTracks(false).catch(() => {}));
+    if (typeof fetchEntYoutubeVideos === 'function') jobs.push(fetchEntYoutubeVideos(false).catch(() => {}));
     if (jobs.length) {
       Promise.all(jobs).then(() => {
         if (document.getElementById('page-home')?.classList.contains('active')) {
@@ -1743,6 +1756,7 @@ function renderHomeMediaShowcase(triggerFetch = false) {
   let activeTab = homeShowcaseActiveTab;
   if (!activeTab) {
     if (mediaPref === 'music') activeTab = 'music';
+    else if (mediaPref === 'youtube') activeTab = 'youtube';
     else if (mediaPref === 'lectures') activeTab = 'lectures';
     else {
       const musicActive = typeof activeTrackId !== 'undefined' && Boolean(activeTrackId);
@@ -1754,10 +1768,13 @@ function renderHomeMediaShowcase(triggerFetch = false) {
     <div class="home-showcase-head">
       <div class="home-showcase-tabs">
         <button type="button" class="home-sc-tab ${activeTab === 'lectures' ? 'active' : ''}" onclick="setHomeShowcaseQuickMode('lectures')">
-          ${rmIcon('videos', 14)} <span>Bài Giảng Hay</span>
+          ${rmIcon('videos', 14)} <span>Bài Giảng</span>
         </button>
         <button type="button" class="home-sc-tab ${activeTab === 'music' ? 'active' : ''}" onclick="setHomeShowcaseQuickMode('music')">
-          ${rmIcon('music', 14)} <span>Nhạc Học Đường</span>
+          ${rmIcon('music', 14)} <span>Nhạc</span>
+        </button>
+        <button type="button" class="home-sc-tab ${activeTab === 'youtube' ? 'active' : ''}" onclick="setHomeShowcaseQuickMode('youtube')">
+          <i class="fab fa-youtube"></i> <span>YouTube</span>
         </button>
       </div>
       <div style="display:flex;gap:6px;align-items:center">
@@ -1814,6 +1831,63 @@ function renderHomeMediaShowcase(triggerFetch = false) {
         <div class="home-showcase-foot">
           <span class="text-muted" style="font-size:12px">Nhạc giữ nguyên đoạn khi chuyển trang</span>
           <button type="button" class="btn-secondary btn-sm" onclick="openEntertainmentMusicTab()">Mở Phòng Nhạc Đầy Đủ →</button>
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  if (activeTab === 'youtube') {
+    const ytList = typeof cachedEntYoutubeVideos !== 'undefined' && Array.isArray(cachedEntYoutubeVideos) ? cachedEntYoutubeVideos : [];
+    const curYt = ytList.find(v => v.id === homeShowcaseSelectedEntYtId) || ytList[0] || null;
+    const playingNow = Boolean(curYt && homeShowcasePlayingEntYtId === curYt.id);
+    const ytBodyHtml = curYt ? `
+      <div class="home-showcase-video-split">
+        <div class="home-showcase-stage">
+          ${playingNow ? `
+            <div class="home-showcase-iframe-wrap">
+              <iframe src="https://www.youtube.com/embed/${escapeHtml(curYt.youtubeId)}?autoplay=1&rel=0"
+                title="${escapeHtml(curYt.title)}"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowfullscreen></iframe>
+            </div>
+          ` : `
+            <div class="home-showcase-thumb-wrap" onclick="selectHomeShowcaseEntYt('${escapeHtml(curYt.id)}', true)">
+              <img src="https://i.ytimg.com/vi/${escapeHtml(curYt.youtubeId)}/hqdefault.jpg" alt="${escapeHtml(curYt.title)}" loading="lazy" decoding="async"/>
+              <div class="home-showcase-thumb-overlay">
+                <span class="home-showcase-play-btn" style="background:#EF4444"><i class="fab fa-youtube"></i></span>
+                <div class="home-showcase-thumb-title">${escapeHtml(curYt.title)}</div>
+                <div class="home-showcase-thumb-sub">${escapeHtml(curYt.category || 'YouTube Giải Trí')} • Bấm để phát ngay</div>
+              </div>
+            </div>
+          `}
+        </div>
+        <div class="home-showcase-list">
+          ${ytList.slice(0, 5).map(v => `
+            <button type="button" class="home-showcase-list-item ${curYt.id === v.id ? 'active' : ''}" onclick="selectHomeShowcaseEntYt('${escapeHtml(v.id)}', false)">
+              <span><i class="fab fa-youtube" style="color:#EF4444"></i> ${escapeHtml(v.title)}</span>
+              <small class="text-muted">${escapeHtml(v.category || '')}</small>
+            </button>
+          `).join('')}
+        </div>
+      </div>
+    ` : `
+      <div class="empty-state" style="padding:26px 12px">
+        ${rmIconBadge('videos', 'coral', 26)}
+        <p style="margin-bottom:10px">Xem <strong>YouTube Giải Trí</strong> trực tiếp hoặc chia sẻ link YouTube yêu thích cùng cả lớp!</p>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap">
+          <button type="button" class="btn-primary btn-sm" style="background:#EF4444;border:none" onclick="openEntertainmentYoutubeTab()"><i class="fab fa-youtube"></i> Mở YouTube Giải Trí</button>
+          <button type="button" class="btn-secondary btn-sm" onclick="if(typeof openAddEntYoutubeModal==='function') openAddEntYoutubeModal()">+ Chia sẻ Video YouTube</button>
+        </div>
+      </div>
+    `;
+    wrap.innerHTML = `
+      <div class="home-showcase-card">
+        ${headerHtml}
+        ${ytBodyHtml}
+        <div class="home-showcase-foot">
+          <span class="text-muted" style="font-size:12px">Dán mọi link YouTube &amp; xem không rời trang</span>
+          <button type="button" class="btn-secondary btn-sm" onclick="openEntertainmentYoutubeTab()">Mở Góc YouTube Đầy Đủ →</button>
         </div>
       </div>
     `;
@@ -2857,12 +2931,12 @@ async function openUserProfileModal(uid) {
             ${getRoleDisplayPill(u.role)}
             ${u.classRole ? getClassRoleBadge(u.classRole) : ''}
             ${clsName ? `<span class="badge badge-primary">${rmIcon('school', 11)} Lớp ${escapeHtml(clsName)}</span>` : ''}
-            ${u.studentCode ? `<span class="badge" style="background:#EFF6FF;color:#1E40AF">${rmIcon('book', 11)} ${escapeHtml(u.studentCode)}</span>` : ''}
+            ${u.studentCode ? `<span class="badge profile-code-badge">${rmIcon('book', 11)} ${escapeHtml(u.studentCode)}</span>` : ''}
           </div>
         </div>
       </div>
 
-      <div style="margin-top:14px;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;padding:11px 14px">
+      <div class="profile-bio-box" style="margin-top:14px">
         <div style="font-size:11.5px;font-weight:700;color:var(--text-light);margin-bottom:3px;text-transform:uppercase">Khẩu hiệu / Giới thiệu</div>
         <div style="font-size:13.5px;color:var(--text);line-height:1.5">
           ${u.bio ? escapeHtml(u.bio) : '<span class="text-muted">Chưa viết khẩu hiệu cá nhân.</span>'}
@@ -2873,7 +2947,7 @@ async function openUserProfileModal(uid) {
         <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1">
           ${rmIconBadge('headphones', 'indigo', 20)}
           <div style="min-width:0">
-            <div style="font-size:11px;font-weight:800;color:#5B21B6;text-transform:uppercase">Nhạc chủ đề tài khoản</div>
+            <div class="profile-theme-song-label">Nhạc chủ đề tài khoản</div>
             ${song ? `
               <div style="font-weight:800;font-size:14px;color:var(--primary-dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(song.title || 'Nhạc chủ đề')}</div>
               <div class="text-muted" style="font-size:12px">
@@ -3059,7 +3133,7 @@ async function openAccountSettings(initialTab = 'avatar') {
           <button type="button" class="btn-secondary btn-sm" onclick="selectPresetWallpaper('', null)">Về mặc định</button>
         </div>
       </div>
-      <div class="form-group" style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px">
+      <div class="form-group wallpaper-dim-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
           <label style="margin:0;font-size:12.5px">Độ dịu nền tối (giúp dễ đọc chữ trên Wallpaper)</label>
           <strong id="settings-wp-dim-label" style="font-size:12.5px;color:var(--primary)">${selectedSettingsWallpaperDim}%</strong>
@@ -3106,8 +3180,8 @@ async function openAccountSettings(initialTab = 'avatar') {
     </div>
 
     <div class="divider"></div>
-    <div style="background:linear-gradient(155deg,#EFF6FF,#F1FAF2);padding:14px;border-radius:12px;border:1.5px solid #C8DDF4;margin-bottom:14px">
-      <div style="font-weight:700;font-size:14px;color:var(--primary-dark);margin-bottom:10px">
+    <div class="acct-sec-card acct-sec-pwd">
+      <div class="acct-sec-title">
         <i class="fas fa-key"></i> Đổi mật khẩu tài khoản
       </div>
       <div class="form-group">
@@ -3131,9 +3205,9 @@ async function openAccountSettings(initialTab = 'avatar') {
       </button>
     </div>
 
-    <div style="background:linear-gradient(155deg,#FFF5F5,#FFFDF5);padding:14px;border-radius:12px;border:1.5px solid #FFCDD2;margin-bottom:14px">
+    <div class="acct-sec-card acct-sec-security">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-        <div style="font-weight:700;font-size:14px;color:#B71C1C"><i class="fas fa-shield-alt"></i> Trung Tâm Bảo Mật Tài Khoản</div>
+        <div class="acct-sec-title danger" style="margin-bottom:0"><i class="fas fa-shield-alt"></i> Trung Tâm Bảo Mật Tài Khoản</div>
         <button type="button" class="btn-danger btn-sm" onclick="revokeAllMySessions()">
           <i class="fas fa-sign-out-alt"></i> Đăng xuất mọi thiết bị
         </button>
@@ -3143,9 +3217,9 @@ async function openAccountSettings(initialTab = 'avatar') {
       </div>
     </div>
 
-    <div style="background:linear-gradient(155deg,#EEF2FF,#EFF6FF);padding:14px;border-radius:12px;border:1.5px solid #A5B4FC">
+    <div class="acct-sec-card acct-sec-ota" style="margin-bottom:0">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
-        <div style="font-weight:700;font-size:14px;color:#312E81">${rmIcon('sync', 15)} Cập Nhật Ứng Dụng &amp; Chế Độ Offline</div>
+        <div class="acct-sec-title indigo" style="margin-bottom:0">${rmIcon('sync', 15)} Cập Nhật Ứng Dụng &amp; Chế Độ Offline</div>
         <span class="version-pill-dark">V.1.6.1</span>
       </div>
       <p class="text-muted" style="margin:0 0 10px;font-size:12px">

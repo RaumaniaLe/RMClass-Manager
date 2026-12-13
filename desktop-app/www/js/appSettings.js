@@ -756,11 +756,12 @@ function buildLayoutTabHtml(prefs) {
 
       <div class="rm-media-slot-box" style="margin-bottom:16px">
         <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">${typeof rmIcon === 'function' ? rmIcon('videos', 16) : ''} Nội dung hiển thị trong Khung TO (Bố cục Media Lớn):</div>
-        <div class="rm-seg-row" style="grid-template-columns:repeat(4,1fr)">
-          <button type="button" class="rm-seg-btn ${mediaType === 'auto' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'auto')">Tự động (Nhạc ↔ Bài giảng)</button>
-          <button type="button" class="rm-seg-btn ${mediaType === 'lectures' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'lectures')">📺 Video Bài Giảng</button>
-          <button type="button" class="rm-seg-btn ${mediaType === 'music' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'music')">🎵 Nhạc Học Đường</button>
-          <button type="button" class="rm-seg-btn ${mediaType === 'hidden' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'hidden')">Ẩn (Tiết kiệm RAM)</button>
+        <div class="rm-seg-row" style="grid-template-columns:repeat(5,1fr)">
+          <button type="button" class="rm-seg-btn ${mediaType === 'auto' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'auto')">Tự động</button>
+          <button type="button" class="rm-seg-btn ${mediaType === 'lectures' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'lectures')">📺 Bài Giảng</button>
+          <button type="button" class="rm-seg-btn ${mediaType === 'music' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'music')">🎵 Nhạc</button>
+          <button type="button" class="rm-seg-btn ${mediaType === 'youtube' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'youtube')">▶️ YouTube</button>
+          <button type="button" class="rm-seg-btn ${mediaType === 'hidden' ? 'active' : ''}" onclick="setLayoutPref('showcaseMediaType', 'hidden')">Ẩn</button>
         </div>
       </div>
 

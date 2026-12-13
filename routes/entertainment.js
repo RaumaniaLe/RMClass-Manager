@@ -1367,4 +1367,161 @@ router.delete('/music/:id', requireAuth, validateParams('id'), async (req, res) 
   }
 });
 
+// ===== API YOUTUBE GIẢI TRÍ (XEM NHANH & CHIA SẺ VIDEO TRONG MỤC GIẢI TRÍ) =====
+const VALID_YT_ENT_CATEGORIES = new Set([
+  'Hài hước / Vlog',
+  'Âm nhạc / MV',
+  'Khoa học / Khám phá',
+  'Game / Esport',
+  'Học tập & Kỹ năng',
+  'Thể thao / Giải trí'
+]);
+
+function parseYouTubeEntUrl(rawUrl) {
+  const s = String(rawUrl || '').trim();
+  if (/^[a-zA-Z0-9_-]{11}$/.test(s)) {
+    return {
+      youtubeId: s,
+      youtubeUrl: `https://www.youtube.com/watch?v=${s}`,
+      thumbnailUrl: `https://i.ytimg.com/vi/${s}/hqdefault.jpg`
+    };
+  }
+  const u = new URL(s);
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') {
+    throw new Error('Link YouTube phải bắt đầu bằng https://');
+  }
+  const host = u.hostname.replace(/^www\./, '').replace(/^m\./, '').toLowerCase();
+  let videoId = '';
+  if (host === 'youtu.be') {
+    videoId = u.pathname.replace(/^\/+/, '').split('/')[0] || '';
+  } else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    if (u.pathname === '/watch') {
+      videoId = u.searchParams.get('v') || '';
+    } else if (
+      u.pathname.startsWith('/embed/') ||
+      u.pathname.startsWith('/shorts/') ||
+      u.pathname.startsWith('/live/')
+    ) {
+      videoId = u.pathname.split('/')[2] || '';
+    }
+  }
+  if (!videoId || !/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) {
+    throw new Error('Link hoặc ID YouTube không hợp lệ! (VD: https://www.youtube.com/watch?v=... hoặc https://youtu.be/...)');
+  }
+  return {
+    youtubeId: videoId,
+    youtubeUrl: `https://www.youtube.com/watch?v=${videoId}`,
+    thumbnailUrl: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`
+  };
+}
+
+router.get('/youtube', async (req, res) => {
+  try {
+    const db = getDB();
+    const [vidSnap, likesSnap] = await Promise.all([
+      db.ref('entertainmentYoutube').limitToLast(120).once('value'),
+      db.ref('entertainmentYoutubeLikes').once('value')
+    ]);
+    const raw = Object.values(vidSnap.val() || {}).filter(Boolean);
+    const likesRaw = likesSnap.val() || {};
+    const myUid = req.session?.user?.uid || '';
+
+    const videos = raw
+      .sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'vi', { numeric: true, sensitivity: 'base' }))
+      .map(v => {
+        const lMap = likesRaw[v.id] || {};
+        return {
+          ...v,
+          likeCount: Object.keys(lMap).length,
+          hasLiked: Boolean(myUid && lMap[myUid])
+        };
+      });
+
+    res.json({ success: true, videos });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/youtube', requireAuth, jokeLimiter, async (req, res) => {
+  const title = (req.body?.title || '').toString().trim().slice(0, 140);
+  const category = VALID_YT_ENT_CATEGORIES.has(req.body?.category) ? req.body.category : 'Hài hước / Vlog';
+  const channelOrAuthor = (req.body?.channelOrAuthor || '').toString().trim().slice(0, 80);
+  const note = (req.body?.note || '').toString().trim().slice(0, 400);
+  const rawUrl = (req.body?.youtubeUrl || '').toString().trim();
+
+  if (!title || !rawUrl) {
+    return res.status(400).json({ success: false, message: 'Vui lòng nhập Tiêu đề và Link/ID YouTube!' });
+  }
+
+  let parsed;
+  try {
+    parsed = parseYouTubeEntUrl(rawUrl);
+  } catch (err) {
+    return res.status(400).json({ success: false, message: err.message });
+  }
+
+  try {
+    const db = getDB();
+    const uSnap = await db.ref(`users/${req.session.user.uid}`).once('value');
+    const uData = uSnap.val() || {};
+    const ref = db.ref('entertainmentYoutube').push();
+    const item = {
+      id: ref.key,
+      title,
+      category,
+      channelOrAuthor: channelOrAuthor || 'YouTube Giải Trí',
+      note,
+      youtubeId: parsed.youtubeId,
+      youtubeUrl: parsed.youtubeUrl,
+      thumbnailUrl: parsed.thumbnailUrl,
+      addedByUid: req.session.user.uid,
+      addedByName: uData.nickname || uData.fullName || req.session.user.fullName || req.session.user.email,
+      createdAt: Date.now()
+    };
+    await ref.set(item);
+    res.json({ success: true, video: { ...item, likeCount: 0, hasLiked: false } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/youtube/:id/like', requireAuth, jokeLimiter, validateParams('id'), async (req, res) => {
+  try {
+    const db = getDB();
+    const uid = req.session.user.uid;
+    const ref = db.ref(`entertainmentYoutubeLikes/${req.params.id}/${uid}`);
+    const snap = await ref.once('value');
+    if (snap.exists()) {
+      await ref.remove();
+      return res.json({ success: true, liked: false });
+    }
+    await ref.set(true);
+    res.json({ success: true, liked: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.delete('/youtube/:id', requireAuth, validateParams('id'), async (req, res) => {
+  try {
+    const db = getDB();
+    const ref = db.ref(`entertainmentYoutube/${req.params.id}`);
+    const snap = await ref.once('value');
+    if (!snap.exists()) {
+      return res.status(404).json({ success: false, message: 'Không tìm thấy video YouTube này!' });
+    }
+    const item = snap.val();
+    const isStaff = ['admin', 'modder', 'teacher'].includes(req.session.user.role);
+    if (!isStaff && item.addedByUid !== req.session.user.uid) {
+      return res.status(403).json({ success: false, message: 'Bạn không có quyền xóa video này!' });
+    }
+    await ref.remove();
+    await db.ref(`entertainmentYoutubeLikes/${req.params.id}`).remove();
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 module.exports = router;

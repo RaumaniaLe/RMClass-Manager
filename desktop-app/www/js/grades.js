@@ -143,7 +143,7 @@ async function loadGradesForClass() {
         : 'Chọn học sinh để xem và nhập điểm';
 
     const chipsHtml = (isTT || isLT) && viewableUids.length > 0 ? `
-      <div style="margin-top:14px;text-align:left;max-width:680px;margin-left:auto;margin-right:auto;background:white;padding:14px;border-radius:10px;border:1px solid var(--border-light)">
+      <div class="grade-quick-chips-box">
         <strong style="font-size:13px;color:var(--primary-dark)">${isTT ? `${rmIcon('flag', 13)} Chọn nhanh tổ viên để kiểm tra điểm:` : `${rmIcon('star', 13)} Chọn nhanh học sinh trong lớp:`}</strong>
         <div class="member-check-chips">
           ${viewableUids.map(uid => {
@@ -183,13 +183,13 @@ async function loadStudentGrades() {
       <div class="module-locked-screen" style="margin:0 0 14px;padding:16px 18px;max-width:none;text-align:left;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
         ${rmIconBadge('lock', 'amber', 22)}
         <div style="flex:1;min-width:220px">
-          <div style="font-weight:800;font-size:14.5px;color:#92400E">Chức Năng Học Sinh Tự Nhập Điểm Đang Tạm Tắt</div>
-          <div style="font-size:12.5px;color:#78350F;margin-top:2px">Quản trị viên đã tắt công tắc học sinh tự điền ô điểm trống. Bạn vẫn có thể xem, xuất Excel/Word bảng điểm hiện tại; nếu cần cập nhật hãy liên hệ Giáo viên hoặc Ban cán sự.</div>
+          <div class="locked-sub-title">Chức Năng Học Sinh Tự Nhập Điểm Đang Tạm Tắt</div>
+          <div class="locked-sub-desc">Quản trị viên đã tắt công tắc học sinh tự điền ô điểm trống. Bạn vẫn có thể xem, xuất Excel/Word bảng điểm hiện tại; nếu cần cập nhật hãy liên hệ Giáo viên hoặc Ban cán sự.</div>
         </div>
       </div>
     ` : ''}
     ${reportPerm.isGroupLeader && !isSelfStudent ? `
-      <div class="admin-notice" style="background:linear-gradient(135deg,#FFF8E1,#FFF3E0);border-color:#FFB74D;color:#BF360C;margin-bottom:14px">
+      <div class="admin-notice tone-amber" style="margin-bottom:14px">
         <i class="fas fa-flag"></i>
         <span><strong>Chế độ Tổ trưởng kiểm tra điểm (${escapeHtml(reportPerm.groupName || 'Tổ của bạn')}):</strong> Đối chiếu các cột điểm tổ viên đã nhập; nếu phát hiện nhập sai, bấm nút <strong>Báo cáo sai điểm</strong> hoặc biểu tượng cảnh báo cạnh tên môn để gửi thông báo cho <strong>Lớp trưởng trở lên</strong>.</span>
       </div>
@@ -495,7 +495,7 @@ function buildVerticalScoreTable(subjects, gradesData, uid, sem, staff, isSelfSt
         const val = subGrades.thuongXuyen?.[i] ?? '';
         html += `<td>${renderScoreCell(sub.id, sem, 'thuongXuyen', i, val, uid, staff, isSelfStudent, 'grade-input')}</td>`;
       } else {
-        html += `<td style="color:var(--text-light);background:#FAFAFA">—</td>`;
+        html += `<td class="grade-cell-empty">—</td>`;
       }
     }
 
@@ -1946,7 +1946,7 @@ function openGradeReportModal(classId, targetUid, preSubjectId = '', preSem = 1)
     <p style="font-size:13px;color:var(--text-secondary);margin-bottom:14px">
       Thông báo sẽ được gửi ngay tới <strong>Lớp trưởng, Giáo viên, Modder và Admin</strong> để kiểm tra và xử lý.
     </p>
-    <div style="background:#FFF5F5;border:1px solid #FFCDD2;padding:10px 12px;border-radius:8px;margin-bottom:14px;font-size:13px">
+    <div class="grade-report-target-box">
       <div>${rmIcon('student', 13)} Học sinh: <strong>${escapeHtml(targetUser.fullName || targetUser.email || targetUid)}</strong> ${targetUser.studentCode ? `(${escapeHtml(targetUser.studentCode)})` : ''}</div>
       <div>${rmIcon('school', 13)} Lớp: <strong>${escapeHtml(cls.name || '')}</strong></div>
     </div>
